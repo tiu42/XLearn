@@ -561,6 +561,77 @@ class TeachQuizOut(TeachQuizIn):
     question_count: int
 
 
+# --------------------------------------------------------------------------- #
+# Soạn bài kiểm tra (giảng viên)
+# --------------------------------------------------------------------------- #
+ReviewPolicy = Literal["after_submit", "after_close", "never"]
+
+
+class TeachQuizOptionIn(BaseModel):
+    """Phương án trắc nghiệm, hoặc đáp án chấp nhận của câu tự luận ngắn (luôn được coi là đúng)."""
+
+    id: int | None = None  # None = phương án mới
+    content: str = Field(max_length=1000)
+    is_correct: bool = False
+
+
+class TeachQuizQuestionIn(BaseModel):
+    id: int | None = None  # None = câu mới
+    question_type: QuestionType
+    content: str = Field(max_length=10_000)
+    explanation: str | None = Field(default=None, max_length=10_000)
+    points: int = Field(default=1, ge=0, le=100)
+    options: list[TeachQuizOptionIn] = Field(default_factory=list, max_length=6)
+
+
+class TeachQuizEditIn(TeachQuizIn):
+    """Toàn bộ bài kiểm tra: tên, cài đặt và bộ câu hỏi theo thứ tự.
+
+    Câu / phương án có id được sửa, không có id được thêm, không còn trong danh sách bị xóa.
+    """
+
+    title: SectionTitle
+    shuffle_questions: bool = False
+    opens_at: datetime | None = None  # None = mở ngay
+    closes_at: datetime | None = None  # None = không đóng
+    review_policy: ReviewPolicy = "after_submit"
+    questions: list[TeachQuizQuestionIn] = Field(default_factory=list, max_length=200)
+
+
+class TeachQuizOptionOut(BaseModel):
+    id: int
+    content: str
+    is_correct: bool
+
+
+class TeachQuizQuestionOut(BaseModel):
+    id: int
+    question_type: QuestionType
+    content: str
+    explanation: str | None
+    points: int
+    options: list[TeachQuizOptionOut]  # short_text: các đáp án chấp nhận
+    answered: bool  # đã có học viên trả lời → không xóa / đổi dạng được
+
+
+class TeachQuizDetailOut(BaseModel):
+    lesson_id: int
+    section_id: int
+    title: str
+    status: LessonStatus
+    can_edit: bool
+    is_graded: bool
+    pass_score_percent: float
+    time_limit_seconds: int | None
+    max_attempts: int | None
+    shuffle_questions: bool
+    opens_at: datetime | None
+    closes_at: datetime | None
+    review_policy: ReviewPolicy
+    attempt_count: int  # số lượt làm của học viên (kể cả đang làm)
+    questions: list[TeachQuizQuestionOut]
+
+
 class TeachLessonIn(BaseModel):
     lesson_type: LessonType
     title: SectionTitle
