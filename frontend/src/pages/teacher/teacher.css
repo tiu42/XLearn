@@ -71,3 +71,5 @@
 .att-edit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .att-edit li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid var(--border-soft); border-radius: 6px; font-size: 14px; }
 .file-input.is-invalid { border-color: var(--danger); }
+fieldset.qe-body { margin: 0; min-width: 0; border-width: 1px 0 0; border-style: solid; border-color: var(--border-soft); }
+.qe-fields { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }

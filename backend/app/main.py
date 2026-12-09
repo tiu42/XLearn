@@ -21,6 +21,7 @@ from .routers import (
     teach_content,
     teach_courses,
     teach_learners,
+    teach_quizzes,
     teach_students,
     teach_uploads,
     timeline,
@@ -63,6 +64,7 @@ app.include_router(timeline.router)
 app.include_router(departments.router)
 app.include_router(teach_courses.router)
 app.include_router(teach_content.router)
+app.include_router(teach_quizzes.router)
 app.include_router(teach_uploads.router)
 app.include_router(teach_learners.router)
 app.include_router(teach_students.router)
