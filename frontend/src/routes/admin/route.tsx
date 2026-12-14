@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router'
 
 import { AppShell, type NavItem } from '@/components/app/AppShell'
+import { requireRole } from '@/features/auth/guards'
 
 const NAV: NavItem[] = [
   { label: 'Tổng quan', to: '/admin' },
@@ -10,11 +11,19 @@ const NAV: NavItem[] = [
   { label: 'Hệ thống' },
 ]
 
-// TODO(UC-01): beforeLoad blocks users without the Admin role (10.2).
+// Admin space: Admin only.
 export const Route = createFileRoute('/admin')({
-  component: () => (
-    <AppShell space="admin" nav={NAV}>
+  beforeLoad: ({ context, location }) => ({
+    me: requireRole(context.me, 'ADMIN', location.href),
+  }),
+  component: AdminLayout,
+})
+
+function AdminLayout() {
+  const { me } = Route.useRouteContext()
+  return (
+    <AppShell space="admin" nav={NAV} me={me}>
       <Outlet />
     </AppShell>
-  ),
-})
+  )
+}

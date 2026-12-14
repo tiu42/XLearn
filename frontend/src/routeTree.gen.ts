@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LearnerRouteRouteImport } from './routes/_learner/route'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
+import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as TeachRouteRouteImport } from './routes/teach/route'
 import { Route as LearnerIndexRouteImport } from './routes/_learner/index'
@@ -24,6 +25,11 @@ const LearnerRouteRoute = LearnerRouteRouteImport.update({
 const AdminRouteRoute = AdminRouteRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChangePasswordRoute = ChangePasswordRouteImport.update({
+  id: '/change-password',
+  path: '/change-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -56,11 +62,13 @@ export interface FileRoutesByFullPath {
   '/': typeof LearnerIndexRoute
   '/admin': typeof AdminRouteRouteWithChildren
   '/teach': typeof TeachRouteRouteWithChildren
+  '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/admin/': typeof AdminIndexRoute
   '/teach/': typeof TeachIndexRoute
 }
 export interface FileRoutesByTo {
+  '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/': typeof LearnerIndexRoute
   '/admin': typeof AdminIndexRoute
@@ -71,6 +79,7 @@ export interface FileRoutesById {
   '/_learner': typeof LearnerRouteRouteWithChildren
   '/admin': typeof AdminRouteRouteWithChildren
   '/teach': typeof TeachRouteRouteWithChildren
+  '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/_learner/': typeof LearnerIndexRoute
   '/admin/': typeof AdminIndexRoute
@@ -78,14 +87,22 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/teach' | '/login' | '/admin/' | '/teach/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/teach'
+    | '/change-password'
+    | '/login'
+    | '/admin/'
+    | '/teach/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/' | '/admin' | '/teach'
+  to: '/change-password' | '/login' | '/' | '/admin' | '/teach'
   id:
     | '__root__'
     | '/_learner'
     | '/admin'
     | '/teach'
+    | '/change-password'
     | '/login'
     | '/_learner/'
     | '/admin/'
@@ -96,6 +113,7 @@ export interface RootRouteChildren {
   LearnerRouteRoute: typeof LearnerRouteRouteWithChildren
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   TeachRouteRoute: typeof TeachRouteRouteWithChildren
+  ChangePasswordRoute: typeof ChangePasswordRoute
   LoginRoute: typeof LoginRoute
 }
 
@@ -113,6 +131,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/change-password': {
+      id: '/change-password'
+      path: '/change-password'
+      fullPath: '/change-password'
+      preLoaderRoute: typeof ChangePasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -193,6 +218,7 @@ const rootRouteChildren: RootRouteChildren = {
   LearnerRouteRoute: LearnerRouteRouteWithChildren,
   AdminRouteRoute: AdminRouteRouteWithChildren,
   TeachRouteRoute: TeachRouteRouteWithChildren,
+  ChangePasswordRoute: ChangePasswordRoute,
   LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport
