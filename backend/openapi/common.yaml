@@ -1,0 +1,59 @@
+# openapi/common.yaml — shared components (8.8). Only what the built paths use.
+openapi: 3.1.0
+info:
+  title: Xlearn API — thành phần dùng chung
+  version: 1.0.0
+paths: {}
+components:
+  headers:
+    RetryAfter:
+      description: Số giây nên chờ trước khi thử lại
+      schema: { type: integer, minimum: 1 }
+  responses:
+    BadRequest:
+      description: Dữ liệu không hợp lệ (VALIDATION_FAILED)
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
+    Unauthorized:
+      description: Thiếu hoặc hết hạn access token
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
+    Forbidden:
+      description: Không đủ vai trò hoặc không thuộc phạm vi khóa (x-scope)
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+      description: UUID v7
+    Timestamp:
+      type: string
+      format: date-time
+    Role:
+      type: string
+      enum: [LEARNER, INSTRUCTOR, ADMIN]
+    Problem:
+      type: object
+      description: RFC 9457 + mở rộng của Xlearn (8.3)
+      required: [type, title, status, code, traceId]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string }
+        instance: { type: string }
+        code:
+          type: string
+          pattern: '^[A-Z][A-Z0-9_]+$'
+          description: Mã máy đọc, danh sách đầy đủ ở bảng 8.3
+        traceId: { type: string, pattern: '^[0-9a-f]{32}$' }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, code]
+            properties:
+              field: { type: string, examples: ['title'] }
+              code: { type: string, examples: ['REQUIRED'] }
+              message: { type: string }
