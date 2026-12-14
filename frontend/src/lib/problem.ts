@@ -1,0 +1,81 @@
+/** RFC 9457 errors from the API (8.3). The UI picks its text from `code`, never `detail`. */
+
+export type FieldError = { field: string; code: string; message?: string }
+
+export type Problem = {
+  type: string
+  title: string
+  status: number
+  code: string
+  traceId: string
+  detail?: string
+  errors?: FieldError[]
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+  readonly problem: Problem | null
+  /** Seconds, from the Retry-After header (429). */
+  readonly retryAfter: number | null
+
+  constructor(status: number, problem: Problem | null, retryAfter: number | null = null) {
+    super(problem?.title ?? `HTTP ${status}`)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = problem?.code ?? (status >= 500 ? 'INTERNAL_ERROR' : 'HTTP_ERROR')
+    this.problem = problem
+    this.retryAfter = retryAfter
+  }
+
+  fieldErrors(field: string): FieldError[] {
+    return this.problem?.errors?.filter((e) => e.field === field) ?? []
+  }
+}
+
+/**
+ * Build an ApiError from an openapi-fetch result: `body` is its already-parsed `error`
+ * (the response body can only be read once, and openapi-fetch has read it).
+ */
+export function toApiError(response: Response, body: unknown): ApiError {
+  const problem =
+    body && typeof body === 'object' && 'code' in body ? (body as Problem) : null
+  const retry = Number(response.headers.get('Retry-After'))
+  return new ApiError(response.status, problem, Number.isFinite(retry) && retry > 0 ? retry : null)
+}
+
+const MESSAGES: Record<string, string> = {
+  INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng.',
+  ACCOUNT_DISABLED:
+    'Tài khoản đã bị vô hiệu hóa. Liên hệ quản trị viên nếu bạn cho rằng đây là nhầm lẫn.',
+  UNAUTHENTICATED: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+  FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
+  WRONG_CURRENT_PASSWORD: 'Mật khẩu hiện tại không đúng.',
+  WEAK_PASSWORD: 'Mật khẩu mới chưa đạt yêu cầu.',
+  VALIDATION_FAILED: 'Dữ liệu chưa hợp lệ, vui lòng kiểm tra lại.',
+  NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
+}
+
+/** Vietnamese text for an error, by code. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'LOGIN_LOCKED') {
+      const minutes = Math.max(1, Math.ceil((error.retryAfter ?? 900) / 60))
+      return `Tài khoản tạm khóa do đăng nhập sai 5 lần. Thử lại sau ${minutes} phút hoặc liên hệ quản trị viên.`
+    }
+    return MESSAGES[error.code] ?? 'Đã có lỗi xảy ra. Vui lòng thử lại.'
+  }
+  if (error instanceof TypeError) return MESSAGES.NETWORK_ERROR
+  return 'Đã có lỗi xảy ra. Vui lòng thử lại.'
+}
+
+/** Messages for password rule failures (errors[].code from WEAK_PASSWORD). */
+export const PASSWORD_RULE_MESSAGES: Record<string, string> = {
+  TOO_SHORT: 'Mật khẩu cần ít nhất 12 ký tự.',
+  TOO_LONG: 'Mật khẩu tối đa 128 ký tự.',
+  CONTAINS_EMAIL: 'Mật khẩu không được chứa email của bạn.',
+  CONTAINS_PRODUCT_NAME: 'Mật khẩu không được chứa tên hệ thống.',
+  TOO_COMMON: 'Mật khẩu quá phổ biến, dễ đoán.',
+  TOO_SIMPLE: 'Mật khẩu quá đơn giản (lặp ký tự hoặc dãy phím liền nhau).',
+  SAME_AS_CURRENT: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
+}
