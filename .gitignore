@@ -46,3 +46,15 @@ draft/
 .venv/
 design/
 CLAUDE.md
+AGENTS.md
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local JWT signing keys (xlearn_core.cli gen-keys)
+.keys/
