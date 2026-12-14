@@ -1,0 +1,72 @@
+"""Schema access per role (9.9). Needs the local database, migrated to head.
+
+Skipped when PostgreSQL is not reachable, so unit runs stay offline.
+"""
+
+import pytest
+from pydantic_settings import SettingsConfigDict
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
+
+from xlearn_shared.settings import XlSettings
+
+SCHEMAS = ("core", "content", "bank", "learning", "ai", "exam", "ops")
+
+
+class GrantTestSettings(XlSettings):
+    model_config = SettingsConfigDict(env_prefix="XL_")
+
+    migrate_db_url: str = "postgresql+psycopg://xlearn:xlearn@localhost:5432/xlearn"
+    core_db_url: str = "postgresql+psycopg://xl_core:xl_core@localhost:5432/xlearn"
+    ai_db_url: str = "postgresql+psycopg://xl_ai:xl_ai@localhost:5432/xlearn"
+    report_db_url: str = "postgresql+psycopg://xl_report:xl_report@localhost:5432/xlearn"
+
+
+settings = GrantTestSettings()
+
+
+def _usage(url: str) -> dict[str, bool]:
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT s, has_schema_privilege(s, 'USAGE')"
+                    " FROM unnest(CAST(:schemas AS text[])) AS s"
+                ),
+                {"schemas": list(SCHEMAS)},
+            )
+            return {s: ok for s, ok in rows}
+    except OperationalError as exc:
+        pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
+    finally:
+        engine.dispose()
+
+
+def test_schemas_exist() -> None:
+    usage = _usage(settings.migrate_db_url)
+    assert all(usage.values()), usage
+
+
+def test_core_and_report_reach_every_schema() -> None:
+    for url in (settings.core_db_url, settings.report_db_url):
+        usage = _usage(url)
+        assert all(usage.values()), usage
+
+
+def test_ai_role_cannot_reach_exam() -> None:
+    usage = _usage(settings.ai_db_url)
+    assert usage.pop("exam") is False
+    assert all(usage.values()), usage
+
+
+def test_ai_role_query_on_exam_is_denied() -> None:
+    engine = create_engine(settings.ai_db_url)
+    try:
+        with engine.connect() as conn:
+            with pytest.raises(Exception, match="permission denied for schema exam"):
+                conn.execute(text("SELECT * FROM exam.anything"))
+    except OperationalError as exc:
+        pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
+    finally:
+        engine.dispose()

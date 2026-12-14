@@ -1,0 +1,35 @@
+# Local environment (11.1). Only what features built so far need:
+# object storage, Mailpit and OTel are added when a feature uses them.
+name: xlearn
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: xlearn
+      POSTGRES_USER: xlearn # owner: runs migrations
+      POSTGRES_PASSWORD: xlearn
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Creates the app login roles xl_core, xl_ai, xl_report (dev passwords).
+      - ./backend/db/local/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xlearn -d xlearn"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
