@@ -1,0 +1,83 @@
+# openapi/paths/courses.yaml — Tag Courses. Served by Core API (Course Module).
+# Only the UC-02 reads; authoring paths (UC-15) are added with that feature.
+openapi: 3.1.0
+info: { title: 'Xlearn API — Courses', version: 1.0.0 }
+paths: {}
+components:
+  pathItems:
+    catalogCourses:
+      get:
+        tags: [Courses]
+        operationId: listCatalogCourses
+        summary: Danh mục khóa học (SCR-L04) — khóa người gọi được tự đăng ký
+        description: 'Chỉ khóa PUBLISHED có selfEnrollEnabled = true và selfEnrollScope = COMPANY hoặc gắn phòng ban của người gọi (kèm phòng ban con) (Q-13, UC-02). Khóa đã tham gia vẫn hiện, gắn nhãn Đã tham gia. Mới xuất bản lên trước; có q thì xếp theo khớp tiêu đề > tag > phần còn lại, cùng hạng thì khóa được chỉ định lên trước (4.8).'
+        x-roles: [LEARNER]
+        x-uc: [UC-02]
+        x-db-table: content.courses, learning.enrollments
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, description: 'Tìm không phân biệt dấu trong tiêu đề, mô tả, tag, tên giảng viên', schema: { type: string, maxLength: 100 } }
+          - { name: categoryId, in: query, description: Danh mục cấp 1 gồm cả danh mục con, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+          - { name: level, in: query, schema: { $ref: '#/components/schemas/CourseLevel' } }
+          - { name: maxMinutes, in: query, schema: { type: integer, minimum: 1, maximum: 100000 } }
+        responses:
+          '200':
+            description: Thẻ khóa học (khóa đã tham gia có progressPct)
+            content:
+              application/json:
+                schema:
+                  type: object
+                  required: [items, page, totalCount]
+                  properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/CourseCard' } }
+                    page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+                    totalCount: { type: integer, description: Tổng số khóa khớp bộ lọc trên mọi trang }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    categories:
+      get:
+        tags: [Courses]
+        operationId: listCategories
+        summary: Cây danh mục (tối đa 2 cấp)
+        x-roles: [LEARNER]
+        x-uc: [UC-02, UC-22]
+        x-db-table: content.categories
+        responses:
+          '200': { description: Cây danh mục, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Category' } } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+  schemas:
+    CourseLevel: { type: string, enum: [BASIC, INTERMEDIATE, ADVANCED] }
+    EnrollmentType: { type: string, enum: [SELF, ASSIGNED] }
+    EnrollmentStatus: { type: string, enum: [ACTIVE, COMPLETED, REMOVED] }
+    DueState: { type: string, enum: [NONE, DUE_SOON, OVERDUE], description: 'DUE_SOON khi còn ≤ 7 ngày; luôn NONE khi đã hoàn thành' }
+    CourseCard:
+      type: object
+      x-db-table: content.courses
+      required: [id, slug, title, shortDescription, coverUrl, categoryId, level, estimatedMinutes, lessonCount, instructorNames, enrolled, enrollmentType, progressPct, dueDate, dueState]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        slug: { type: string }
+        title: { type: string }
+        shortDescription: { type: [string, 'null'] }
+        coverUrl: { type: [string, 'null'], format: uri, description: null thì web dùng ảnh mặc định }
+        categoryId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        level: { $ref: '#/components/schemas/CourseLevel' }
+        estimatedMinutes: { type: [integer, 'null'] }
+        lessonCount: { type: integer, description: Số bài đã xuất bản }
+        instructorNames: { type: array, items: { type: string }, description: Người phụ trách chính đứng đầu }
+        enrolled: { type: boolean, description: Nhãn Đã tham gia }
+        enrollmentType: { oneOf: [ { $ref: '#/components/schemas/EnrollmentType' }, { type: 'null' } ] }
+        progressPct: { type: [number, 'null'], minimum: 0, maximum: 100, description: null nếu chưa tham gia }
+        dueDate: { type: [string, 'null'], format: date }
+        dueState: { $ref: '#/components/schemas/DueState' }
+    Category:
+      type: object
+      x-db-table: content.categories
+      required: [id, parentId, name, slug, sortOrder]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        parentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        name: { type: string }
+        slug: { type: string }
+        sortOrder: { type: integer }

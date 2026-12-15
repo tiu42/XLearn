@@ -5,6 +5,16 @@ info:
   version: 1.0.0
 paths: {}
 components:
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      description: Con trỏ trang kế tiếp, lấy từ page.nextCursor
+      schema: { type: string, maxLength: 200 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
   headers:
     RetryAfter:
       description: Số giây nên chờ trước khi thử lại
@@ -30,6 +40,12 @@ components:
     Timestamp:
       type: string
       format: date-time
+    PageInfo:
+      type: object
+      required: [hasMore]
+      properties:
+        nextCursor: { type: [string, 'null'] }
+        hasMore: { type: boolean }
     Role:
       type: string
       enum: [LEARNER, INSTRUCTOR, ADMIN]

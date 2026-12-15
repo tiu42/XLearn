@@ -21,12 +21,19 @@ security:
 tags:
   - name: Auth
     description: Đăng nhập email + mật khẩu, phiên, đổi mật khẩu, thông tin người dùng hiện tại (UC-01)
+  - name: Courses
+    description: Danh mục khóa học và cây danh mục (UC-02)
+  - name: Enrollment & Progress
+    description: Khóa học của tôi (UC-02)
 paths:
   /auth/login: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogin' }
   /me/password: { $ref: './paths/auth-users.yaml#/components/pathItems/myPassword' }
   /auth/refresh: { $ref: './paths/auth-users.yaml#/components/pathItems/authRefresh' }
   /auth/logout: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogout' }
   /me: { $ref: './paths/auth-users.yaml#/components/pathItems/me' }
+  /catalog/courses: { $ref: './paths/courses.yaml#/components/pathItems/catalogCourses' }
+  /categories: { $ref: './paths/courses.yaml#/components/pathItems/categories' }
+  /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
 components:
   securitySchemes:
     bearerAuth:
