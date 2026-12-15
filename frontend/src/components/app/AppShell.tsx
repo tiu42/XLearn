@@ -2,24 +2,21 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { LinkProps } from '@tanstack/react-router'
 
-import { cn } from '@/lib/utils'
+import logoIcon from '@/assets/brand/logo-icon.svg'
 import { UserMenu } from '@/features/auth/UserMenu'
 import type { Me } from '@/features/auth/api'
+import { cn } from '@/lib/utils'
+
+import { SidebarIcon, type SidebarIconName } from './SidebarIcon'
+import { SPACES, type Space } from './spaces'
+import { useSidebarCollapsed } from './use-sidebar-collapsed'
 
 export type NavItem = {
   label: string
-  /** Leave out while the page is not built yet: the item shows as disabled. */
+  icon: SidebarIconName
+  /** Leave out while the page is not built yet: the item shows but cannot be opened. */
   to?: LinkProps['to']
 }
-
-export type Space = 'learn' | 'teach' | 'admin'
-
-const SPACES: { id: Space; label: string; to: LinkProps['to']; role?: 'INSTRUCTOR' | 'ADMIN' }[] =
-  [
-    { id: 'learn', label: 'Học tập', to: '/' },
-    { id: 'teach', label: 'Giảng dạy', to: '/teach', role: 'INSTRUCTOR' },
-    { id: 'admin', label: 'Quản trị', to: '/admin', role: 'ADMIN' },
-  ]
 
 type AppShellProps = {
   space: Space
@@ -28,67 +25,125 @@ type AppShellProps = {
   children: ReactNode
 }
 
+const FOCUS = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset'
+const ITEM =
+  'group/nav relative flex h-11 shrink-0 items-center gap-3 overflow-hidden rounded-[10px] px-3 text-sm leading-[21px] font-medium whitespace-nowrap text-text-secondary'
+
+function NavEntry({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+  const content = (
+    <>
+      <span className="absolute top-2.5 left-0 hidden h-6 w-[3px] rounded-r-[3px] bg-primary group-data-[status=active]/nav:block" />
+      <SidebarIcon name={item.icon} />
+      <span className={cn(collapsed && 'sr-only')}>{item.label}</span>
+    </>
+  )
+  if (!item.to) {
+    return (
+      <span
+        aria-disabled="true"
+        title={`${item.label} (đang được xây dựng)`}
+        className={cn(ITEM, 'cursor-not-allowed')}
+      >
+        {content}
+      </span>
+    )
+  }
+  return (
+    <Link
+      to={item.to}
+      title={collapsed ? item.label : undefined}
+      // A space's home page would otherwise match every page under it.
+      activeOptions={{ exact: SPACES.some((s) => s.to === item.to), includeSearch: false }}
+      className={cn(
+        ITEM,
+        FOCUS,
+        'hover:bg-subtle data-[status=active]:bg-brand-subtle data-[status=active]:font-semibold data-[status=active]:text-primary-700',
+      )}
+    >
+      {content}
+    </Link>
+  )
+}
+
 /**
- * Layout of the three spaces (4.3): sidebar of 240 px with the space's first-level
- * items. The space switcher shows only the spaces the user's roles open, and only
- * when there are at least two. Admin can open the Teaching space too (2.1).
+ * Layout of the three spaces (4.3). Sidebar from Figma: 248 px (318:17170) or 72 px with
+ * icons only (318:17408). The account card opens the role switcher.
  */
 export function AppShell({ space, nav, me, children }: AppShellProps) {
-  const isAdmin = me.roles.includes('ADMIN')
-  const spaces = SPACES.filter((s) => !s.role || me.roles.includes(s.role) || isAdmin)
+  const [collapsed, setCollapsed] = useSidebarCollapsed(me.id)
 
   return (
     <div className="flex min-h-svh">
-      <aside className="sticky top-0 flex h-svh w-60 shrink-0 flex-col border-r bg-sidebar">
-        <div className="flex h-14 items-center px-4 text-lg font-bold text-primary-700">
-          XLearn
-        </div>
-        {spaces.length > 1 ? (
-          <div className="flex gap-1 px-3 pb-3">
-            {spaces.map((s) => (
-              <Link
-                key={s.id}
-                to={s.to}
-                className={cn(
-                  'rounded-md px-2 py-1 text-xs font-medium',
-                  s.id === space
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:bg-muted',
-                )}
-              >
-                {s.label}
-              </Link>
-            ))}
+      <aside
+        className={cn(
+          'sticky top-0 flex h-svh shrink-0 flex-col gap-7 overflow-hidden bg-surface px-3.5 pt-[22px] pb-4 transition-[width] duration-200 motion-reduce:transition-none',
+          collapsed ? 'w-[72px]' : 'w-[248px]',
+        )}
+      >
+        {collapsed ? (
+          <button
+            type="button"
+            aria-label="Mở rộng thanh bên"
+            title="Mở rộng thanh bên"
+            aria-expanded={false}
+            onClick={() => setCollapsed(false)}
+            className={cn(
+              'group/brand flex h-10 w-11 shrink-0 items-center justify-center rounded-[10px] hover:bg-subtle',
+              FOCUS,
+            )}
+          >
+            <img
+              src={logoIcon}
+              alt=""
+              className="size-10 group-hover/brand:hidden group-focus-visible/brand:hidden"
+            />
+            <span className="hidden group-hover/brand:flex group-focus-visible/brand:flex">
+              <SidebarIcon name="expand" />
+            </span>
+          </button>
+        ) : (
+          <div className="flex h-10 shrink-0 items-center justify-between">
+            <div role="img" aria-label="XLearn" className="flex items-center">
+              <img src={logoIcon} alt="" className="mr-px ml-0.5 size-10" />
+              <span className="text-[22px] leading-none font-semibold tracking-[1px]">LEARN</span>
+            </div>
+            <button
+              type="button"
+              aria-label="Thu gọn thanh bên"
+              title="Thu gọn thanh bên"
+              aria-expanded
+              onClick={() => setCollapsed(true)}
+              className={cn(
+                'flex size-8 items-center justify-center rounded-[10px] hover:bg-subtle',
+                FOCUS,
+              )}
+            >
+              <SidebarIcon name="collapse" />
+            </button>
           </div>
-        ) : null}
-        <nav className="flex flex-1 flex-col gap-0.5 px-3">
-          {nav.map((item) =>
-            item.to ? (
-              <Link
-                key={item.label}
-                to={item.to}
-                activeOptions={{ exact: true }}
-                className="rounded-md px-3 py-2 text-sm hover:bg-muted"
-                activeProps={{ className: 'bg-muted font-medium text-primary-700' }}
-              >
-                {item.label}
-              </Link>
-            ) : (
-              <span
-                key={item.label}
-                aria-disabled="true"
-                className="cursor-not-allowed rounded-md px-3 py-2 text-sm text-muted-foreground/60"
-              >
-                {item.label}
-              </span>
-            ),
-          )}
+        )}
+        <nav
+          aria-label="Điều hướng chính"
+          className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto"
+        >
+          {nav.map((item) => (
+            <NavEntry key={item.label} item={item} collapsed={collapsed} />
+          ))}
         </nav>
-        <div className="p-3">
-          <UserMenu me={me} />
-        </div>
+        <UserMenu me={me} space={space} collapsed={collapsed} />
       </aside>
-      <main className="flex-1 p-6">{children}</main>
+      <main className="min-w-0 flex-1 px-10 py-7">
+        {/* Learner pages keep their width when the sidebar collapses: the 176 px it frees
+            (248 - 72) become margins. Same transition as the sidebar, so nothing resizes. */}
+        <div
+          className={cn(
+            'mx-auto max-w-full transition-[max-width] duration-200 motion-reduce:transition-none',
+            collapsed && space === 'learn' && 'lg:max-w-[calc(100%-176px)]',
+          )}
+        >
+          {children}
+        </div>
+      </main>
     </div>
   )
 }

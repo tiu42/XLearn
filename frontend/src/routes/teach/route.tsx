@@ -4,11 +4,12 @@ import { AppShell, type NavItem } from '@/components/app/AppShell'
 import { requireRole } from '@/features/auth/guards'
 
 const NAV: NavItem[] = [
-  { label: 'Trang chủ', to: '/teach' },
-  { label: 'Khóa học phụ trách' },
-  { label: 'Ngân hàng câu hỏi' },
-  { label: 'Kỳ thi' },
-  { label: 'Báo cáo' },
+  { label: 'Trang chủ', icon: 'home', to: '/teach' },
+  { label: 'Khóa học của tôi', icon: 'book' },
+  { label: 'Ngân hàng câu hỏi', icon: 'document' },
+  { label: 'Kỳ thi', icon: 'exam' },
+  { label: 'Báo cáo', icon: 'report' },
+  { label: 'Thông báo', icon: 'bell' },
 ]
 
 // Teaching space: Instructor (Admin passes too, 2.1).

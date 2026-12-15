@@ -70,3 +70,26 @@ def test_ai_role_query_on_exam_is_denied() -> None:
         pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
     finally:
         engine.dispose()
+
+
+def test_content_and_learning_privileges() -> None:
+    """Core writes; AI and reports only read (9.9)."""
+    sql = text(
+        "SELECT t, has_table_privilege(t, 'SELECT'), has_table_privilege(t, 'INSERT, UPDATE')"
+        " FROM unnest(ARRAY['content.courses', 'content.lessons', 'learning.enrollments',"
+        " 'learning.lesson_progress']) AS t"
+    )
+    for url, writes in (
+        (settings.core_db_url, True),
+        (settings.ai_db_url, False),
+        (settings.report_db_url, False),
+    ):
+        engine = create_engine(url)
+        try:
+            with engine.connect() as conn:
+                for table, can_read, can_write in conn.execute(sql):
+                    assert (can_read, can_write) == (True, writes), (url, table)
+        except OperationalError as exc:
+            pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
+        finally:
+            engine.dispose()

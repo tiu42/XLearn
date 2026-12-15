@@ -247,6 +247,11 @@ async def get_me(db: AsyncSession, user_id: uuid.UUID) -> Me:
         email=user.email,
         employee_code=user.employee_code,
         department_id=user.department_id,
+        department_name=(
+            await repository.get_department_name(db, user.department_id)
+            if user.department_id
+            else None
+        ),
         job_title_id=user.job_title_id,
         roles=roles,
         # TODO(UC-15): from content.course_instructors once courses exist.

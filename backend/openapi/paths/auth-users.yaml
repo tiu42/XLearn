@@ -139,3 +139,4 @@ components:
         aiEnabled: { type: boolean, description: false khi đang có lượt thi IN_PROGRESS hoặc Admin tắt AI }
         mustChangePassword: { type: boolean }
         privacyNoticeAcceptedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        departmentName: { type: [string, 'null'], description: 'Tên phòng ban, hiện ở thẻ tài khoản trên sidebar' }

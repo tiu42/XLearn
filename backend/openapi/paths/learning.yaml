@@ -1,0 +1,74 @@
+# openapi/paths/learning.yaml — Tag Enrollment & Progress. Served by Core API (Learning Progress Module).
+# Only the UC-02 read; enrolling and progress are added with UC-04, UC-05.
+openapi: 3.1.0
+info: { title: 'Xlearn API — Enrollment & Progress', version: 1.0.0 }
+paths: {}
+components:
+  pathItems:
+    myEnrollments:
+      get:
+        tags: [Enrollment & Progress]
+        operationId: listMyEnrollments
+        summary: 'Khóa học của tôi (SCR-L02): khóa tự tham gia và khóa được chỉ định, nhãn Sắp đến hạn / Quá hạn'
+        description: 'Không trả enrollment REMOVED. Sắp xếp: quá hạn, sắp đến hạn (≤ 7 ngày), rồi học gần nhất (UC-02).'
+        x-roles: [LEARNER]
+        x-uc: [UC-02]
+        x-db-table: learning.enrollments, content.courses
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, description: 'Tìm không phân biệt dấu trong tiêu đề, mô tả, tag, tên giảng viên', schema: { type: string, maxLength: 100 } }
+          - { name: status, in: query, schema: { $ref: '#/components/schemas/LearningStatus' } }
+          - { name: type, in: query, schema: { $ref: './courses.yaml#/components/schemas/EnrollmentType' } }
+        responses:
+          '200':
+            description: Khóa của tôi
+            content:
+              application/json:
+                schema:
+                  type: object
+                  required: [items, page, totalCount, counts]
+                  properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/EnrollmentRow' } }
+                    page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+                    totalCount: { type: integer, description: Tổng số khóa khớp bộ lọc trên mọi trang }
+                    counts: { $ref: '#/components/schemas/LearningStatusCounts' }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+  schemas:
+    LearningStatus:
+      type: string
+      enum: [NOT_STARTED, IN_PROGRESS, COMPLETED]
+      description: 'NOT_STARTED: enrollment ACTIVE, tiến độ 0% và chưa mở bài nào. COMPLETED: enrollment COMPLETED'
+    LearningStatusCounts:
+      type: object
+      description: 'Số khóa theo trạng thái học, tính theo q và type, không tính status'
+      required: [all, notStarted, inProgress, completed]
+      properties:
+        all: { type: integer }
+        notStarted: { type: integer }
+        inProgress: { type: integer }
+        completed: { type: integer }
+    EnrollmentRow:
+      type: object
+      x-db-table: learning.enrollments
+      required: [id, courseId, courseSlug, courseTitle, coverUrl, level, instructorNames, type, status, learningStatus, dueDate, dueState, progressPct, lessonCount, completedLessonCount, lastLessonId, enrolledAt, completedAt]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        courseSlug: { type: string }
+        courseTitle: { type: string }
+        coverUrl: { type: [string, 'null'], format: uri, description: null thì web dùng ảnh mặc định }
+        level: { $ref: './courses.yaml#/components/schemas/CourseLevel' }
+        instructorNames: { type: array, items: { type: string }, description: Người phụ trách chính đứng đầu }
+        type: { $ref: './courses.yaml#/components/schemas/EnrollmentType' }
+        status: { $ref: './courses.yaml#/components/schemas/EnrollmentStatus' }
+        learningStatus: { $ref: '#/components/schemas/LearningStatus' }
+        dueDate: { type: [string, 'null'], format: date }
+        dueState: { $ref: './courses.yaml#/components/schemas/DueState' }
+        progressPct: { type: number, minimum: 0, maximum: 100, description: Chỉ tính bài bắt buộc }
+        lessonCount: { type: integer, description: Số bài đã xuất bản }
+        completedLessonCount: { type: integer }
+        lastLessonId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        enrolledAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        completedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }

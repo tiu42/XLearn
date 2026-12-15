@@ -50,9 +50,10 @@ from sqlalchemy.exc import OperationalError  # noqa: E402
 from xlearn_core.modules.auth import tokens  # noqa: E402
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-CORE_TABLES = (
+# CASCADE also empties what references users: courses, enrollments, progress.
+TABLES = (
     "core.login_events, core.user_sessions, core.user_roles, core.users, "
-    "core.job_titles, core.departments"
+    "core.job_titles, core.departments, content.categories, content.tags"
 )
 
 
@@ -93,9 +94,9 @@ def owner_engine() -> Iterator[Engine]:
 
 @pytest.fixture
 def db(owner_engine: Engine) -> Iterator[Engine]:
-    """Empty core tables and Redis db 15 before each test."""
+    """Empty tables and Redis db 15 before each test."""
     with owner_engine.begin() as conn:
-        conn.execute(text(f"TRUNCATE {CORE_TABLES} CASCADE"))
+        conn.execute(text(f"TRUNCATE {TABLES} CASCADE"))
     import redis
 
     r = redis.Redis.from_url(os.environ["XL_CORE_REDIS_URL"])
