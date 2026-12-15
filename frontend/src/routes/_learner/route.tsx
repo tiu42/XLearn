@@ -3,13 +3,13 @@ import { createFileRoute, Outlet } from '@tanstack/react-router'
 import { AppShell, type NavItem } from '@/components/app/AppShell'
 import { requireUser } from '@/features/auth/guards'
 
-// 4.3: Learner sidebar has 5 items.
+// Order and icons from Figma 318:17170.
 const NAV: NavItem[] = [
-  { label: 'Trang chủ', to: '/' },
-  { label: 'Khóa học của tôi' },
-  { label: 'Danh mục khóa học' },
-  { label: 'Kỳ thi' },
-  { label: 'Chứng chỉ' },
+  { label: 'Trang chủ', icon: 'home', to: '/' },
+  { label: 'Danh mục khóa học', icon: 'library', to: '/courses' },
+  { label: 'Khóa học của tôi', icon: 'myCourses', to: '/my-courses' },
+  { label: 'Kỳ thi', icon: 'exam' },
+  { label: 'Chứng chỉ', icon: 'certificate' },
 ]
 
 // Pathless layout of the Learning space: every signed-in user (LEARNER is implicit).

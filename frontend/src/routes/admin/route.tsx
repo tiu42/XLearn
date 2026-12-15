@@ -4,11 +4,15 @@ import { AppShell, type NavItem } from '@/components/app/AppShell'
 import { requireRole } from '@/features/auth/guards'
 
 const NAV: NavItem[] = [
-  { label: 'Tổng quan', to: '/admin' },
-  { label: 'Người dùng' },
-  { label: 'Tổ chức' },
-  { label: 'Danh mục khóa học' },
-  { label: 'Hệ thống' },
+  { label: 'Tổng quan', icon: 'home', to: '/admin' },
+  { label: 'Người dùng', icon: 'user' },
+  { label: 'Phòng ban', icon: 'building' },
+  { label: 'Chức danh', icon: 'flag' },
+  { label: 'Nhóm người dùng', icon: 'users' },
+  { label: 'Mẫu chứng chỉ', icon: 'certificate' },
+  { label: 'Cấu hình AI', icon: 'sparkle' },
+  { label: 'Nhật ký hoạt động', icon: 'document' },
+  { label: 'Cài đặt hệ thống', icon: 'settings' },
 ]
 
 // Admin space: Admin only.
