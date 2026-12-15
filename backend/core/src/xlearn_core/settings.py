@@ -1,0 +1,36 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import SettingsConfigDict
+
+from xlearn_shared.settings import BACKEND_DIR, XlSettings
+
+
+class CoreSettings(XlSettings):
+    """Core API + Core Worker settings, read from XL_CORE_* variables."""
+
+    model_config = SettingsConfigDict(env_prefix="XL_CORE_")
+
+    # Connects as role xl_core (9.9).
+    db_url: str = "postgresql+psycopg://xl_core:xl_core@localhost:5432/xlearn"
+    redis_url: str = "redis://localhost:6379/0"
+
+    # --- Auth (NFR-SEC-01, 8.2) ---
+    # RSA key pair for RS256 access tokens. Local: `uv run python -m xlearn_core.cli gen-keys`.
+    jwt_private_key_path: Path = BACKEND_DIR / ".keys" / "jwt_private.pem"
+    jwt_public_key_path: Path = BACKEND_DIR / ".keys" / "jwt_public.pem"
+    access_token_ttl_seconds: int = 900
+    refresh_token_ttl_days: int = 7
+    refresh_cookie_name: str = "xl_rt"
+    # Path as the browser sees it: the ingress (or Vite proxy) serves the API under /api/v1.
+    refresh_cookie_path: str = "/api/v1/auth"
+    # Browsers accept Secure cookies on http://localhost, so this stays on in dev too.
+    refresh_cookie_secure: bool = True
+    login_max_failures: int = 5
+    login_lock_seconds: int = 900
+    bcrypt_rounds: int = 12
+
+
+@lru_cache
+def get_settings() -> CoreSettings:
+    return CoreSettings()

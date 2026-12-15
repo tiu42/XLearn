@@ -1,0 +1,41 @@
+# openapi/openapi.yaml — root (8.7). Bundle: pnpm gen:api (frontend/) → dist/xlearn.yaml
+# Only the paths built so far are listed; the rest of 8.7 is added feature by feature.
+openapi: 3.1.0
+info:
+  title: Xlearn API
+  version: 1.0.0
+  summary: API nội bộ của nền tảng LMS Xlearn
+  description: |
+    REST/JSON cho web app Xlearn. Mọi endpoint nằm dưới `/api/v1`.
+
+    **Xác thực.** Đăng nhập bằng email + mật khẩu (`POST /auth/login`, UC-01).
+    Access token JWT RS256 15 phút (header `Authorization: Bearer`), refresh token xoay vòng
+    7 ngày trong cookie `xl_rt` HttpOnly (NFR-SEC-01). Sai 5 lần thì email bị khóa đăng nhập 15 phút.
+
+    **Lỗi.** RFC 9457 (`application/problem+json`) kèm `code` và `traceId`.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local dev
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+    description: Đăng nhập email + mật khẩu, phiên, đổi mật khẩu, thông tin người dùng hiện tại (UC-01)
+paths:
+  /auth/login: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogin' }
+  /me/password: { $ref: './paths/auth-users.yaml#/components/pathItems/myPassword' }
+  /auth/refresh: { $ref: './paths/auth-users.yaml#/components/pathItems/authRefresh' }
+  /auth/logout: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogout' }
+  /me: { $ref: './paths/auth-users.yaml#/components/pathItems/me' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token Xlearn cấp sau đăng nhập (RS256, 15 phút). Claim roles quyết định x-roles.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: xl_rt
+      description: Refresh token xoay vòng 7 ngày, chỉ gửi tới /auth/*. Lưu hash ở user_sessions.refresh_token_hash.

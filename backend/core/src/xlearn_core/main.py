@@ -1,0 +1,44 @@
+"""Core API: FastAPI app on :8080. Module routers are mounted here (10.3)."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from sqlalchemy import text
+
+from xlearn_core.common.db.session import dispose_engine, get_engine
+from xlearn_core.common.redis import close_redis, get_redis
+from xlearn_core.modules.auth.router import router as auth_router
+from xlearn_shared.problem import ProblemError, install_problem_handlers
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    yield
+    await dispose_engine()
+    await close_redis()
+
+
+app = FastAPI(title="XLearn Core API", lifespan=lifespan)
+install_problem_handlers(app)
+app.include_router(auth_router)
+
+
+@app.get("/health", operation_id="getHealth", tags=["Health"])
+async def get_health() -> dict[str, str]:
+    """Liveness: the process is up."""
+    return {"status": "ok"}
+
+
+@app.get("/health/ready", operation_id="getReadiness", tags=["Health"])
+async def get_readiness() -> dict[str, str]:
+    """Readiness: PostgreSQL and Redis answer."""
+    try:
+        async with get_engine().connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        await get_redis().ping()
+    except Exception as exc:
+        raise ProblemError(
+            503, "DEPENDENCY_UNAVAILABLE", "Dịch vụ phụ thuộc chưa sẵn sàng"
+        ) from exc
+    return {"status": "ready"}

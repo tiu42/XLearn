@@ -1,0 +1,17 @@
+[project]
+name = "xlearn-ai"
+version = "0.1.0"
+description = "XLearn AI Service + Content Worker"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "xlearn-shared",
+    "fastapi[standard]>=0.115",
+    "redis>=5.2",
+]
+
+[tool.uv.sources]
+xlearn-shared = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

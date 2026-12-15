@@ -1,0 +1,141 @@
+# openapi/paths/auth-users.yaml — Tag Auth (8.9). Served by Core API (Auth Module).
+# Users & Org (UC-22) paths are added with that feature.
+openapi: 3.1.0
+info: { title: 'Xlearn API — Auth, Users', version: 1.0.0 }
+paths: {}
+components:
+  pathItems:
+    authLogin:
+      post:
+        tags: [Auth]
+        operationId: login
+        summary: Đăng nhập bằng email + mật khẩu, tạo phiên, đặt refresh cookie
+        description: 'Sai email hoặc mật khẩu đều trả cùng một lỗi 401 INVALID_CREDENTIALS (UC-01 2a). Sai 5 lần liên tiếp thì email bị khóa đăng nhập 15 phút, trả 429 LOGIN_LOCKED kèm Retry-After (UC-01 2b, NFR-SEC-01). Mọi lần thử ghi login_events.'
+        security: []
+        x-roles: [PUBLIC]
+        x-uc: [UC-01]
+        x-db-table: core.users, core.user_sessions, core.login_events
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginRequest' }
+        responses:
+          '200':
+            description: Đăng nhập thành công; refresh token 7 ngày đặt trong cookie xl_rt
+            headers:
+              Set-Cookie: { schema: { type: string }, description: 'xl_rt=…; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth; Max-Age chỉ khi rememberMe' }
+            content: { application/json: { schema: { $ref: '#/components/schemas/LoginResponse' } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { description: Email hoặc mật khẩu không đúng (INVALID_CREDENTIALS), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '403': { description: Tài khoản bị vô hiệu hóa (ACCOUNT_DISABLED, UC-01 3a), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '429':
+            description: Email đang bị khóa đăng nhập tạm thời (LOGIN_LOCKED)
+            headers: { Retry-After: { $ref: '../common.yaml#/components/headers/RetryAfter' } }
+            content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } }
+    myPassword:
+      post:
+        tags: [Auth]
+        operationId: changeMyPassword
+        summary: Đổi mật khẩu của tôi; thành công thì thu hồi mọi phiên (UC-01 6a)
+        description: 'Mật khẩu mới 12–128 ký tự, không nằm trong danh sách mật khẩu phổ biến, không chứa email, khác mật khẩu hiện tại (NIST SP 800-63B; thay cho Q-57, quyết định 14/12/2026). Sau khi đổi, mọi user_sessions bị thu hồi; response đặt cookie phiên mới cho thiết bị hiện tại. Dùng cả cho lần đổi bắt buộc khi mustChangePassword = true.'
+        x-roles: [LEARNER]
+        x-uc: [UC-01]
+        x-db-table: core.users, core.user_sessions
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PasswordChange' }
+        responses:
+          '200':
+            description: Đã đổi; phiên mới cho thiết bị hiện tại
+            headers:
+              Set-Cookie: { schema: { type: string }, description: Refresh cookie mới }
+            content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '422': { description: Mật khẩu hiện tại sai (WRONG_CURRENT_PASSWORD) hoặc mật khẩu mới không đạt quy tắc (WEAK_PASSWORD), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+    authRefresh:
+      post:
+        tags: [Auth]
+        operationId: refreshToken
+        summary: Cấp access token mới từ refresh cookie (xoay vòng refresh token)
+        description: Refresh token sống 7 ngày, gia hạn khi xoay vòng; phiên đã bị thu hồi (đăng xuất, đổi/cấp lại mật khẩu, vô hiệu hóa) trả 401.
+        security: [ { refreshCookie: [] } ]
+        x-roles: [PUBLIC]
+        x-uc: [UC-01]
+        x-db-table: core.user_sessions
+        responses:
+          '200': { description: Access token mới; refresh cookie được xoay vòng, content: { application/json: { schema: { $ref: '#/components/schemas/TokenResponse' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    authLogout:
+      post:
+        tags: [Auth]
+        operationId: logout
+        summary: Thu hồi phiên hiện tại (đặt user_sessions.revoked_at) và xóa refresh cookie
+        x-roles: [LEARNER]
+        x-uc: [UC-01]
+        x-db-table: core.user_sessions
+        responses:
+          '204': { description: Đã thu hồi phiên }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    me:
+      get:
+        tags: [Auth]
+        operationId: getMe
+        summary: 'Thông tin người dùng hiện tại, vai trò và khóa được giảng dạy'
+        x-roles: [LEARNER]
+        x-uc: [UC-01]
+        x-db-table: core.users, core.user_roles, content.course_instructors
+        responses:
+          '200': { description: Người dùng hiện tại, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+  schemas:
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 200 }
+        password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+        rememberMe:
+          type: boolean
+          default: false
+          description: 'true: cookie xl_rt có Max-Age 7 ngày; false: cookie phiên, mất khi đóng trình duyệt (Figma "Ghi nhớ đăng nhập", quyết định 14/12/2026)'
+    LoginResponse:
+      allOf:
+        - { $ref: '#/components/schemas/TokenResponse' }
+        - type: object
+          required: [mustChangePassword]
+          properties:
+            mustChangePassword: { type: boolean, description: true thì client chuyển tới màn hình Đổi mật khẩu trước khi vào Trang chủ }
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, maxLength: 128, writeOnly: true }
+        newPassword: { type: string, minLength: 12, maxLength: 128, writeOnly: true }
+    TokenResponse:
+      type: object
+      required: [accessToken, expiresIn]
+      properties:
+        accessToken: { type: string, description: JWT RS256 }
+        expiresIn: { type: integer, const: 900 }
+    Me:
+      type: object
+      x-db-table: core.users
+      required: [id, displayName, email, roles, instructorCourseIds, aiEnabled, mustChangePassword]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        displayName: { type: string }
+        email: { type: string, format: email }
+        employeeCode: { type: [string, 'null'] }
+        departmentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        jobTitleId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        roles: { type: array, items: { $ref: '../common.yaml#/components/schemas/Role' } }
+        instructorCourseIds: { type: array, description: Khóa phụ trách (course_instructors), items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+        aiEnabled: { type: boolean, description: false khi đang có lượt thi IN_PROGRESS hoặc Admin tắt AI }
+        mustChangePassword: { type: boolean }
+        privacyNoticeAcceptedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
