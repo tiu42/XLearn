@@ -16,8 +16,11 @@
     --color-primary-700: #b42318;
     /* Figma XLearn v4 variables (--xl-color-*) not covered by the shadcn tokens */
     --color-brand-subtle: #fef3f2;
+    --color-brand-border: #fecdca;
     --color-surface: #ffffff;
+    --color-subtle: #f0eeea;
     --color-text-secondary: #4a4640;
+    --color-success: #12805c;
     --color-warning: #c2570c;
     --color-warning-subtle: #fff1e6;
     --color-sidebar-ring: var(--sidebar-ring);
