@@ -15,8 +15,11 @@ import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as TeachRouteRouteImport } from './routes/teach/route'
 import { Route as LearnerIndexRouteImport } from './routes/_learner/index'
+import { Route as LearnerMyCoursesRouteImport } from './routes/_learner/my-courses'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as TeachIndexRouteImport } from './routes/teach/index'
+import { Route as LearnerCoursesIndexRouteImport } from './routes/_learner/courses.index'
+import { Route as LearnerCoursesSlugRouteImport } from './routes/_learner/courses.$slug'
 
 const LearnerRouteRoute = LearnerRouteRouteImport.update({
   id: '/_learner',
@@ -47,6 +50,11 @@ const LearnerIndexRoute = LearnerIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LearnerRouteRoute,
 } as any)
+const LearnerMyCoursesRoute = LearnerMyCoursesRouteImport.update({
+  id: '/my-courses',
+  path: '/my-courses',
+  getParentRoute: () => LearnerRouteRoute,
+} as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -57,6 +65,16 @@ const TeachIndexRoute = TeachIndexRouteImport.update({
   path: '/',
   getParentRoute: () => TeachRouteRoute,
 } as any)
+const LearnerCoursesIndexRoute = LearnerCoursesIndexRouteImport.update({
+  id: '/courses/',
+  path: '/courses/',
+  getParentRoute: () => LearnerRouteRoute,
+} as any)
+const LearnerCoursesSlugRoute = LearnerCoursesSlugRouteImport.update({
+  id: '/courses/$slug',
+  path: '/courses/$slug',
+  getParentRoute: () => LearnerRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LearnerIndexRoute
@@ -64,15 +82,21 @@ export interface FileRoutesByFullPath {
   '/teach': typeof TeachRouteRouteWithChildren
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
+  '/my-courses': typeof LearnerMyCoursesRoute
   '/admin/': typeof AdminIndexRoute
   '/teach/': typeof TeachIndexRoute
+  '/courses/$slug': typeof LearnerCoursesSlugRoute
+  '/courses/': typeof LearnerCoursesIndexRoute
 }
 export interface FileRoutesByTo {
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
+  '/my-courses': typeof LearnerMyCoursesRoute
   '/': typeof LearnerIndexRoute
   '/admin': typeof AdminIndexRoute
   '/teach': typeof TeachIndexRoute
+  '/courses/$slug': typeof LearnerCoursesSlugRoute
+  '/courses': typeof LearnerCoursesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -81,9 +105,12 @@ export interface FileRoutesById {
   '/teach': typeof TeachRouteRouteWithChildren
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
+  '/_learner/my-courses': typeof LearnerMyCoursesRoute
   '/_learner/': typeof LearnerIndexRoute
   '/admin/': typeof AdminIndexRoute
   '/teach/': typeof TeachIndexRoute
+  '/_learner/courses/$slug': typeof LearnerCoursesSlugRoute
+  '/_learner/courses/': typeof LearnerCoursesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -93,10 +120,21 @@ export interface FileRouteTypes {
     | '/teach'
     | '/change-password'
     | '/login'
+    | '/my-courses'
     | '/admin/'
     | '/teach/'
+    | '/courses/$slug'
+    | '/courses/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/change-password' | '/login' | '/' | '/admin' | '/teach'
+  to:
+    | '/change-password'
+    | '/login'
+    | '/my-courses'
+    | '/'
+    | '/admin'
+    | '/teach'
+    | '/courses/$slug'
+    | '/courses'
   id:
     | '__root__'
     | '/_learner'
@@ -104,9 +142,12 @@ export interface FileRouteTypes {
     | '/teach'
     | '/change-password'
     | '/login'
+    | '/_learner/my-courses'
     | '/_learner/'
     | '/admin/'
     | '/teach/'
+    | '/_learner/courses/$slug'
+    | '/_learner/courses/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -161,6 +202,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LearnerIndexRouteImport
       parentRoute: typeof LearnerRouteRoute
     }
+    '/_learner/my-courses': {
+      id: '/_learner/my-courses'
+      path: '/my-courses'
+      fullPath: '/my-courses'
+      preLoaderRoute: typeof LearnerMyCoursesRouteImport
+      parentRoute: typeof LearnerRouteRoute
+    }
     '/admin/': {
       id: '/admin/'
       path: '/'
@@ -175,15 +223,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TeachIndexRouteImport
       parentRoute: typeof TeachRouteRoute
     }
+    '/_learner/courses/': {
+      id: '/_learner/courses/'
+      path: '/courses'
+      fullPath: '/courses/'
+      preLoaderRoute: typeof LearnerCoursesIndexRouteImport
+      parentRoute: typeof LearnerRouteRoute
+    }
+    '/_learner/courses/$slug': {
+      id: '/_learner/courses/$slug'
+      path: '/courses/$slug'
+      fullPath: '/courses/$slug'
+      preLoaderRoute: typeof LearnerCoursesSlugRouteImport
+      parentRoute: typeof LearnerRouteRoute
+    }
   }
 }
 
 interface LearnerRouteRouteChildren {
+  LearnerMyCoursesRoute: typeof LearnerMyCoursesRoute
   LearnerIndexRoute: typeof LearnerIndexRoute
+  LearnerCoursesSlugRoute: typeof LearnerCoursesSlugRoute
+  LearnerCoursesIndexRoute: typeof LearnerCoursesIndexRoute
 }
 
 const LearnerRouteRouteChildren: LearnerRouteRouteChildren = {
+  LearnerMyCoursesRoute: LearnerMyCoursesRoute,
   LearnerIndexRoute: LearnerIndexRoute,
+  LearnerCoursesSlugRoute: LearnerCoursesSlugRoute,
+  LearnerCoursesIndexRoute: LearnerCoursesIndexRoute,
 }
 
 const LearnerRouteRouteWithChildren = LearnerRouteRoute._addFileChildren(
