@@ -39,11 +39,11 @@ class LoginResult(enum.StrEnum):
     DISABLED = "DISABLED"
 
 
-def _pg_enum(enum_cls: type[enum.Enum], name: str) -> Enum:
+def pg_enum(enum_cls: type[enum.Enum], name: str, schema: str = "core") -> Enum:
     return Enum(
         enum_cls,
         name=name,
-        schema="core",
+        schema=schema,
         create_type=False,
         values_callable=lambda e: [m.value for m in e],
     )
@@ -101,9 +101,9 @@ class User(Base):
     )
     must_change_password: Mapped[bool] = mapped_column(Boolean, server_default="true")
     status: Mapped[UserStatus] = mapped_column(
-        _pg_enum(UserStatus, "user_status"), server_default=UserStatus.ACTIVE.value
+        pg_enum(UserStatus, "user_status"), server_default=UserStatus.ACTIVE.value
     )
-    source: Mapped[UserSource] = mapped_column(_pg_enum(UserSource, "user_source"))
+    source: Mapped[UserSource] = mapped_column(pg_enum(UserSource, "user_source"))
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     disabled_reason: Mapped[str | None] = mapped_column(String(300))
     privacy_notice_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -119,7 +119,7 @@ class UserRole(Base):
     __table_args__ = {"schema": "core"}
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"), primary_key=True)
-    role: Mapped[AppRole] = mapped_column(_pg_enum(AppRole, "app_role"), primary_key=True)
+    role: Mapped[AppRole] = mapped_column(pg_enum(AppRole, "app_role"), primary_key=True)
     granted_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
     granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -150,6 +150,6 @@ class LoginEvent(Base):
     )
     email: Mapped[str] = mapped_column(CITEXT)
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
-    result: Mapped[LoginResult] = mapped_column(_pg_enum(LoginResult, "login_result"))
+    result: Mapped[LoginResult] = mapped_column(pg_enum(LoginResult, "login_result"))
     ip: Mapped[IpAddress | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(String(500))
