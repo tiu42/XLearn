@@ -43,6 +43,7 @@ class Me(ApiModel):
     email: str
     employee_code: str | None
     department_id: uuid.UUID | None
+    department_name: str | None
     job_title_id: uuid.UUID | None
     roles: list[Role]
     instructor_course_ids: list[uuid.UUID]

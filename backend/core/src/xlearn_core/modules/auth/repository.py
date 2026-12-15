@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.db.models.core import (
     AppRole,
+    Department,
     LoginEvent,
     LoginResult,
     User,
@@ -30,6 +31,10 @@ async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
 
 async def get_user(db: AsyncSession, user_id: uuid.UUID) -> User | None:
     return await db.get(User, user_id)
+
+
+async def get_department_name(db: AsyncSession, department_id: uuid.UUID) -> str | None:
+    return await db.scalar(select(Department.name).where(Department.id == department_id))
 
 
 async def list_roles(db: AsyncSession, user_id: uuid.UUID) -> list[AppRole]:

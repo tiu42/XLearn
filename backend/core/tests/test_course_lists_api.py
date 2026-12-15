@@ -149,6 +149,12 @@ def test_catalog_shows_only_published_self_enroll_courses(world: World) -> None:
     assert world.catalog() == ["Mở"]
 
 
+def test_me_has_the_department_name(world: World) -> None:
+    assert world.get("/me")["departmentName"] == "Kinh doanh Hà Nội"
+    world.execute("UPDATE core.users SET department_id = NULL")
+    assert world.get("/me")["departmentName"] is None
+
+
 def test_catalog_department_scope_includes_sub_departments(world: World) -> None:
     world.course("Khối cha", departments=(world.sales,))
     world.course("Phòng mình", departments=(world.sales_hn,))
