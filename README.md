@@ -24,7 +24,7 @@ cp .env.example .env
 uv sync
 uv run alembic -c db/alembic.ini upgrade head
 uv run python -m xlearn_core.cli gen-keys                  # RSA keys for access tokens (.keys/)
-uv run python -m xlearn_core.cli seed-dev                  # dev accounts, see below
+uv run python -m xlearn_core.cli seed-dev                  # dev accounts + sample courses, see below
 uv run uvicorn xlearn_core.main:app --reload --port 8080   # Core API
 uv run uvicorn xlearn_ai.main:app --reload --port 8000     # AI Service
 uv run python -m xlearn_core.worker                        # Core Worker
@@ -45,6 +45,9 @@ Tài khoản dev (`seed-dev`), mật khẩu chung `Hoc-tap-moi-ngay-2026`:
 | `learner@x.internal` | Learner |
 | `multi@x.internal` | Instructor + Admin |
 | `newbie@x.internal` | Learner, phải đổi mật khẩu ở lần đăng nhập đầu |
+
+`seed-dev` cũng tạo phòng ban, danh mục và 13 khóa học mẫu; `learner@x.internal` (Phòng Kinh doanh
+Hà Nội) đã tham gia 6 khóa. Chạy lại không tạo trùng.
 
 Tạo user khác: `uv run python -m xlearn_core.cli create-user --email … --name … [--role ADMIN]`.
 

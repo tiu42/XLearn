@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 from xlearn_core.common.db.models.core import AppRole, User, UserRole, UserSource
 from xlearn_core.common.db.session import _sessionmaker, dispose_engine
+from xlearn_core.dev_seed import seed_courses
 from xlearn_core.modules.auth import passwords, tokens
 from xlearn_core.settings import get_settings
 from xlearn_shared.ids import uuid7
@@ -84,6 +85,8 @@ async def seed_dev() -> None:
             email, name, DEV_PASSWORD, roles, must_change_password=must_change
         )
         print(f"{'created' if created else 'exists '}  {email}")
+    async with _sessionmaker()() as db:
+        print(f"created  {await seed_courses(db)} sample courses")
     print(f"Password for all: {DEV_PASSWORD}")
 
 
@@ -102,7 +105,7 @@ def main(argv: list[str] | None = None) -> None:
         "--no-must-change", action="store_true", help="Do not force a change at first login"
     )
 
-    sub.add_parser("seed-dev", help="Create the local development accounts")
+    sub.add_parser("seed-dev", help="Create the local development accounts and sample courses")
 
     args = parser.parse_args(argv)
 
