@@ -603,7 +603,6 @@ async def _add_slide_decks(db: AsyncSession, instructor: User, now: datetime) ->
             lesson_id=lesson.id,
             version=1,
             status=SlideDeckStatus.ACCEPTED,
-            speaker_notes_visible=seed.notes_visible,
             created_by=instructor.id,
             accepted_by=instructor.id,
             accepted_at=now,

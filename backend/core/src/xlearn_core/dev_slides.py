@@ -18,7 +18,7 @@ IMAGES = Path(__file__).parent / "dev_slide_images"
 class SeedSlide:
     title: str
     text: str  # below the title
-    notes: str | None = None
+    notes: str | None = None  # learners never get them
 
 
 @dataclass(frozen=True)
@@ -26,12 +26,10 @@ class SeedDeck:
     name: str  # folder in IMAGES
     slides: tuple[SeedSlide, ...]
     about: tuple[Node, ...]
-    notes_visible: bool = False
 
 
 INCIDENT = SeedDeck(
     name="bao-cao-su-co",
-    notes_visible=True,
     slides=(
         SeedSlide(
             "Quy trình báo cáo sự cố",
@@ -86,7 +84,7 @@ INCIDENT = SeedDeck(
     ),
 )
 
-# Other sample slide lessons. Its notes stay hidden, the default.
+# Other sample slide lessons.
 SAMPLE = SeedDeck(
     name="mau",
     slides=(

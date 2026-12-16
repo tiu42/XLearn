@@ -310,7 +310,6 @@ class SlideDeck(Base):
         ForeignKey("content.media_assets.id")
     )
     tts_voice: Mapped[str | None] = mapped_column(String(50))
-    speaker_notes_visible: Mapped[bool] = mapped_column(Boolean, server_default="false")
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
     accepted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -333,6 +332,7 @@ class Slide(Base):
     title: Mapped[str | None] = mapped_column(String(250))
     body: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     text_content: Mapped[str | None] = mapped_column(Text)
+    # For instructors and the voice of AI videos (UC-18); learners never get them.
     speaker_notes: Mapped[str | None] = mapped_column(Text)
     source_refs: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     image_media_asset_id: Mapped[uuid.UUID | None] = mapped_column(
