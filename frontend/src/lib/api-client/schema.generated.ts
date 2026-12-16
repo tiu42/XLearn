@@ -135,6 +135,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/course-slugs/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Trang chi tiết khóa học (SCR-L03) — mục lục đã xuất bản và tiến độ của tôi
+         * @description Người đã tham gia xem được cả khóa đã lưu trữ. Người đã bị gỡ xem được khóa còn PUBLISHED, kèm enrollment REMOVED. Người chưa tham gia chỉ xem được khóa đang hiện trong Danh mục của mình. Khóa khác trả 404 (UC-03).
+         */
+        get: operations["getCourseBySlug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tự tham gia khóa học (không chờ duyệt, UC-04)
+         * @description Khóa không bật tự đăng ký hoặc người gọi ngoài đối tượng trả 403 SELF_ENROLL_NOT_ALLOWED (Q-13). Người đã bị gỡ khỏi khóa trả 403 ENROLLMENT_REMOVED (UC-04 1a). Khóa không tồn tại hoặc chưa xuất bản trả 404. Không có API rời khóa.
+         */
+        post: operations["enrollCourse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/enrollments": {
         parameters: {
             query?: never;
@@ -275,13 +319,107 @@ export interface components {
             slug: string;
             sortOrder: number;
         };
+        /** @enum {string} */
+        SelfEnrollScope: "COMPANY" | "DEPARTMENTS";
+        /** @enum {string} */
+        CompletionRule: "ALL_LESSONS" | "PASS_EXAM" | "ALL_LESSONS_AND_EXAM";
+        CourseInstructorRef: {
+            id: components["schemas"]["Uuid"];
+            fullName: string;
+            departmentName: string | null;
+        };
+        /** @enum {string} */
+        LessonType: "VIDEO" | "TEXT" | "SLIDES" | "QUIZ";
+        /** @enum {string} */
+        LessonProgressStatus: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+        LessonOutline: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            type: components["schemas"]["LessonType"];
+            /** @description Bài tùy chọn không tính vào hoàn thành khóa (UC-16 bước 4) */
+            isRequired: boolean;
+            estimatedMinutes: number | null;
+            /** @description null khi chưa tham gia hoặc đã bị gỡ */
+            progressStatus: components["schemas"]["LessonProgressStatus"] | null;
+            /** @description Chưa hoàn thành bài điều kiện (UC-03 3b) */
+            locked: boolean;
+            /** @description Bài điều kiện, luôn là một bài có trong mục lục này */
+            prerequisiteLessonId: components["schemas"]["Uuid"] | null;
+        };
+        ModuleOutline: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            /** @description Module ẩn của khóa ngắn (Q-19) */
+            isDefault: boolean;
+            lessons: components["schemas"]["LessonOutline"][];
+        };
+        /** @enum {string} */
+        EnrollmentStatus: "ACTIVE" | "COMPLETED" | "REMOVED";
+        CourseDetailEnrollment: {
+            id: components["schemas"]["Uuid"];
+            type: components["schemas"]["EnrollmentType"];
+            status: components["schemas"]["EnrollmentStatus"];
+            /** @description Chỉ tính bài bắt buộc */
+            progressPct: number;
+            completedLessonCount: number;
+            /** Format: date */
+            dueDate: string | null;
+            dueState: components["schemas"]["DueState"];
+            enrolledAt: components["schemas"]["Timestamp"];
+            removedAt: components["schemas"]["Timestamp"] | null;
+            /** @description Bài mở khi bấm Tiếp tục học: bài mở gần nhất nếu chưa xong, không thì bài kế tiếp chưa xong và không bị khóa; đã học hết thì bài đầu tiên. null khi đã bị gỡ hoặc khóa chưa có bài */
+            resumeLessonId: components["schemas"]["Uuid"] | null;
+        };
+        CourseDetail: {
+            id: components["schemas"]["Uuid"];
+            slug: string;
+            title: string;
+            shortDescription: string | null;
+            /** @description Văn bản thuần */
+            description: string | null;
+            /**
+             * Format: uri
+             * @description null thì web dùng ảnh mặc định
+             */
+            coverUrl: string | null;
+            level: components["schemas"]["CourseLevel"];
+            estimatedMinutes: number | null;
+            publishedAt: components["schemas"]["Timestamp"] | null;
+            selfEnrollEnabled: boolean;
+            selfEnrollScope: components["schemas"]["SelfEnrollScope"];
+            /** @description Hiện nút Tham gia: khóa cho tự đăng ký, người gọi thuộc đối tượng và chưa có enrollment (kể cả REMOVED, UC-04 1a) */
+            canSelfEnroll: boolean;
+            completionRule: components["schemas"]["CompletionRule"];
+            issuesCertificate: boolean;
+            /** @description null = vô thời hạn */
+            certificateValidityMonths: number | null;
+            /** @description Số bài đã xuất bản, gồm cả quiz */
+            lessonCount: number;
+            quizCount: number;
+            /** @description Người phụ trách chính đứng đầu */
+            instructors: components["schemas"]["CourseInstructorRef"][];
+            /** @description Chỉ module có bài đã xuất bản */
+            modules: components["schemas"]["ModuleOutline"][];
+            enrollment: components["schemas"]["CourseDetailEnrollment"] | null;
+        };
+        Enrollment: {
+            id: components["schemas"]["Uuid"];
+            courseId: components["schemas"]["Uuid"];
+            type: components["schemas"]["EnrollmentType"];
+            status: components["schemas"]["EnrollmentStatus"];
+            /** Format: date */
+            dueDate: string | null;
+            /** @description Chỉ tính bài bắt buộc */
+            progressPct: number;
+            lastLessonId: components["schemas"]["Uuid"] | null;
+            enrolledAt: components["schemas"]["Timestamp"];
+            completedAt: components["schemas"]["Timestamp"] | null;
+        };
         /**
          * @description NOT_STARTED: enrollment ACTIVE, tiến độ 0% và chưa mở bài nào. COMPLETED: enrollment COMPLETED
          * @enum {string}
          */
         LearningStatus: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
-        /** @enum {string} */
-        EnrollmentStatus: "ACTIVE" | "COMPLETED" | "REMOVED";
         EnrollmentRow: {
             id: components["schemas"]["Uuid"];
             courseId: components["schemas"]["Uuid"];
@@ -337,11 +475,30 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Không tồn tại hoặc người gọi không được biết là có (NOT_FOUND) */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Không đủ vai trò hoặc không thuộc phạm vi khóa (x-scope) */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
         Cursor: string;
         Limit: number;
+        CourseId: components["schemas"]["Uuid"];
     };
     requestBodies: never;
     headers: {
@@ -561,6 +718,66 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getCourseBySlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Khóa theo slug */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    enrollCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã tham gia từ trước */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Enrollment"];
+                };
+            };
+            /** @description Đã tham gia, vào học ngay (type = SELF) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Enrollment"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listMyEnrollments: {
