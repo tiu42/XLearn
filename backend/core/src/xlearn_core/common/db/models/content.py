@@ -9,6 +9,8 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    CHAR,
+    BigInteger,
     Boolean,
     DateTime,
     ForeignKey,
@@ -62,6 +64,33 @@ class LessonType(enum.StrEnum):
     QUIZ = "QUIZ"
 
 
+class MediaKind(enum.StrEnum):
+    VIDEO = "VIDEO"
+    IMAGE = "IMAGE"
+    DOCUMENT = "DOCUMENT"
+
+
+class MediaStatus(enum.StrEnum):
+    UPLOADING = "UPLOADING"
+    PROCESSING = "PROCESSING"
+    READY = "READY"
+    FAILED = "FAILED"
+
+
+class SlideDeckStatus(enum.StrEnum):
+    DRAFT = "DRAFT"
+    ACCEPTED = "ACCEPTED"
+    SUPERSEDED = "SUPERSEDED"
+
+
+class SlideLayout(enum.StrEnum):
+    TITLE = "TITLE"
+    BULLETS = "BULLETS"
+    TWO_COLUMN = "TWO_COLUMN"
+    IMAGE_CAPTION = "IMAGE_CAPTION"
+    QUOTE = "QUOTE"
+
+
 class Category(Base):
     """Tree of at most 2 levels (4.7)."""
 
@@ -94,7 +123,7 @@ class Course(Base):
     title: Mapped[str] = mapped_column(String(250))
     short_description: Mapped[str | None] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text)
-    cover_image_id: Mapped[uuid.UUID | None]  # FK comes with content.media_assets
+    cover_image_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.media_assets.id"))
     category_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.categories.id"))
     level: Mapped[CourseLevel] = mapped_column(
         pg_enum(CourseLevel, "course_level", "content"), server_default=CourseLevel.BASIC.value
@@ -231,3 +260,86 @@ class LessonRevision(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MediaAsset(Base):
+    """A file in object storage (common/storage.py)."""
+
+    __tablename__ = "media_assets"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    kind: Mapped[MediaKind] = mapped_column(pg_enum(MediaKind, "media_kind", "content"))
+    storage_key: Mapped[str] = mapped_column(String(500))
+    original_filename: Mapped[str | None] = mapped_column(String(300))
+    mime_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[MediaStatus] = mapped_column(
+        pg_enum(MediaStatus, "media_status", "content"), server_default=MediaStatus.UPLOADING.value
+    )
+    hls_manifest_key: Mapped[str | None] = mapped_column(String(500))
+    checksum_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class SlideDeck(Base):
+    """One version of a lesson's slides. Learners see the ACCEPTED one; a lesson has at most one."""
+
+    __tablename__ = "slide_decks"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.lessons.id"))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[SlideDeckStatus] = mapped_column(
+        pg_enum(SlideDeckStatus, "slide_deck_status", "content"),
+        server_default=SlideDeckStatus.DRAFT.value,
+    )
+    theme: Mapped[str] = mapped_column(String(50), server_default="xlearn-default")
+    ai_assisted: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    generation_job_id: Mapped[uuid.UUID | None]  # FK comes with ai.ai_generation_jobs
+    source_media_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("content.media_assets.id")
+    )
+    video_media_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("content.media_assets.id")
+    )
+    tts_voice: Mapped[str | None] = mapped_column(String(50))
+    speaker_notes_visible: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    accepted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Slide(Base):
+    """A page of a deck; positions start at 1. Learners see the image (Q-59)."""
+
+    __tablename__ = "slides"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    deck_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.slide_decks.id"))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    # Only slides the AI wrote have a layout and a body; pages of an uploaded file do not.
+    layout: Mapped[SlideLayout | None] = mapped_column(
+        pg_enum(SlideLayout, "slide_layout", "content")
+    )
+    title: Mapped[str | None] = mapped_column(String(250))
+    body: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    text_content: Mapped[str | None] = mapped_column(Text)
+    speaker_notes: Mapped[str | None] = mapped_column(Text)
+    source_refs: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    image_media_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("content.media_assets.id")
+    )
+    audio_media_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("content.media_assets.id")
+    )
+    audio_hash: Mapped[str | None] = mapped_column(CHAR(64))
+    audio_duration_ms: Mapped[int | None] = mapped_column(Integer)
