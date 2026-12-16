@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowRight, Maximize, Minimize } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Maximize, Minimize } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import type { components } from '@/lib/api-client/client'
@@ -80,6 +80,7 @@ export function SlideViewer({
           disabled={isFirst}
           onClick={() => onSlideChange(slideNo - 1)}
         >
+          <ArrowLeft />
           Trang trước
         </Button>
         <Button
