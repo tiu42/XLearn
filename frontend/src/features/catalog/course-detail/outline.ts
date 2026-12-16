@@ -51,3 +51,8 @@ export function hasStarted(course: CourseDetail): boolean {
     module.lessons.some((l) => l.progressStatus && l.progressStatus !== 'NOT_STARTED'),
   )
 }
+
+/** Q-19: a short course has one default module, which learners do not see. */
+export function isFlat(course: CourseDetail): boolean {
+  return course.modules.length === 1 && course.modules[0].isDefault
+}

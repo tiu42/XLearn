@@ -11,6 +11,7 @@ from xlearn_core.common.course_queries import count_lessons, instructor_names
 from xlearn_core.common.db.models.content import CourseStatus, LessonType
 from xlearn_core.common.db.models.learning import EnrollmentStatus, ProgressStatus
 from xlearn_core.common.due import due_state, today_in_vietnam
+from xlearn_core.common.lesson_access import is_locked
 from xlearn_core.common.pagination import Cursor, PageInfo
 from xlearn_core.modules.courses import repository
 from xlearn_core.modules.courses.repository import CatalogFilter, CourseAccess
@@ -136,11 +137,7 @@ async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) ->
                 is_required=lesson.is_required,
                 estimated_minutes=lesson.estimated_minutes,
                 progress_status=(status or ProgressStatus.NOT_STARTED) if member else None,
-                locked=(
-                    prerequisite is not None
-                    and prerequisite not in completed
-                    and lesson.id not in completed
-                ),
+                locked=is_locked(lesson.id, prerequisite, completed),
                 prerequisite_lesson_id=prerequisite,
             )
         )

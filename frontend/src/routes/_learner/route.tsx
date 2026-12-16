@@ -5,6 +5,7 @@ import { AppShell, type NavItem } from '@/components/app/AppShell'
 import { requireUser } from '@/features/auth/guards'
 import { courseDetailQuery } from '@/features/catalog/api'
 import { membership } from '@/features/catalog/course-detail/outline'
+import { useProgressSync } from '@/features/lesson/progress-sync'
 
 // Order and icons from Figma 318:17170.
 const NAV: NavItem[] = [
@@ -40,6 +41,7 @@ function useActiveNav(): NavItem['to'] | null {
 function LearnerLayout() {
   const activeTo = useActiveNav()
   const { me } = Route.useRouteContext()
+  useProgressSync(me.id)
   return (
     <AppShell space="learn" nav={NAV} activeTo={activeTo} me={me}>
       <Outlet />

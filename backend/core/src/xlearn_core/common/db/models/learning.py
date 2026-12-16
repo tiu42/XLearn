@@ -75,6 +75,7 @@ class LessonProgress(Base):
         pg_enum(ProgressStatus, "progress_status", "learning"),
         server_default=ProgressStatus.NOT_STARTED.value,
     )
+    # Video: milliseconds. Text lesson: index of the top-level block being read.
     position_ms: Mapped[int | None] = mapped_column(Integer)
     watched_ms: Mapped[int] = mapped_column(Integer, server_default="0")
     max_position_ms: Mapped[int] = mapped_column(Integer, server_default="0")

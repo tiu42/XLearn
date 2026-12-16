@@ -55,6 +55,8 @@ const MESSAGES: Record<string, string> = {
   VALIDATION_FAILED: 'Dữ liệu chưa hợp lệ, vui lòng kiểm tra lại.',
   ENROLLMENT_REMOVED:
     'Bạn đã bị gỡ khỏi khóa này. Liên hệ giảng viên phụ trách để được thêm lại.',
+  NOT_ENROLLED: 'Bạn cần tham gia khóa học để mở bài này.',
+  PREREQUISITE_REQUIRED: 'Bạn cần học xong bài điều kiện trước khi mở bài này.',
   SELF_ENROLL_NOT_ALLOWED: 'Khóa học này không còn mở tự đăng ký cho bạn.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }

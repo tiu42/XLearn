@@ -46,7 +46,7 @@ Tài khoản dev (`seed-dev`), mật khẩu chung `Hoc-tap-moi-ngay-2026`:
 | `multi@x.internal` | Instructor + Admin |
 | `newbie@x.internal` | Learner, phải đổi mật khẩu ở lần đăng nhập đầu |
 
-`seed-dev` cũng tạo phòng ban, danh mục và 13 khóa học mẫu; `learner@x.internal` (Phòng Kinh doanh
+`seed-dev` cũng tạo phòng ban, danh mục và 14 khóa học mẫu; `learner@x.internal` (Phòng Kinh doanh
 Hà Nội) đã tham gia 6 khóa. Chạy lại không tạo trùng.
 
 Tạo user khác: `uv run python -m xlearn_core.cli create-user --email … --name … [--role ADMIN]`.

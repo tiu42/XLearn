@@ -23,8 +23,10 @@ tags:
     description: Đăng nhập email + mật khẩu, phiên, đổi mật khẩu, thông tin người dùng hiện tại (UC-01)
   - name: Courses
     description: Danh mục khóa học, cây danh mục (UC-02) và chi tiết khóa học (UC-03)
+  - name: Lessons
+    description: Nội dung bài học cho người học (UC-06)
   - name: Enrollment & Progress
-    description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04)
+    description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04), sự kiện học (UC-06)
 paths:
   /auth/login: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogin' }
   /me/password: { $ref: './paths/auth-users.yaml#/components/pathItems/myPassword' }
@@ -35,6 +37,8 @@ paths:
   /categories: { $ref: './paths/courses.yaml#/components/pathItems/categories' }
   /course-slugs/{slug}: { $ref: './paths/courses.yaml#/components/pathItems/courseBySlug' }
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
+  /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
+  /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
 components:
   securitySchemes:

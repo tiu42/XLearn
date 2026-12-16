@@ -156,3 +156,40 @@ async def add_self_enrollment(db: AsyncSession, user_id: uuid.UUID, course_id: u
         .returning(Enrollment.id)
     )
     return inserted is not None
+
+
+async def lock_enrollments(
+    db: AsyncSession, user_id: uuid.UUID, lesson_ids: Collection[uuid.UUID]
+) -> None:
+    """Makes writers of the same progress wait for each other. Always in id order, so two
+    batches that touch the same courses cannot deadlock."""
+    courses = select(Lesson.course_id).where(Lesson.id.in_(lesson_ids))
+    await db.execute(
+        select(Enrollment)
+        .where(Enrollment.user_id == user_id, Enrollment.course_id.in_(courses))
+        .order_by(Enrollment.id)
+        .with_for_update()
+    )
+
+
+async def count_for_completion(db: AsyncSession, enrollment: Enrollment) -> tuple[int, int]:
+    """(finished, total) lessons that count: the required ones, or all of them in a course
+    where every lesson is optional."""
+    done = func.count().filter(LessonProgress.status == ProgressStatus.COMPLETED)
+    required = Lesson.is_required
+    row = (
+        await db.execute(
+            select(done.filter(required), func.count().filter(required), done, func.count())
+            .select_from(Lesson)
+            .join(Module, Module.id == Lesson.module_id)
+            .outerjoin(
+                LessonProgress,
+                and_(
+                    LessonProgress.lesson_id == Lesson.id,
+                    LessonProgress.user_id == enrollment.user_id,
+                ),
+            )
+            .where(Lesson.course_id == enrollment.course_id, visible_lesson())
+        )
+    ).one()
+    return (row[0], row[1]) if row[1] else (row[2], row[3])

@@ -13,9 +13,14 @@ from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.learning import EnrollmentType, ProgressStatus
 from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
-from xlearn_core.modules.learning import service
+from xlearn_core.modules.learning import events, service
 from xlearn_core.modules.learning.repository import MyEnrollmentsFilter
-from xlearn_core.modules.learning.schemas import EnrollmentOut, MyEnrollmentsPage
+from xlearn_core.modules.learning.schemas import (
+    EnrollmentOut,
+    LearningEventBatch,
+    LearningEventResult,
+    MyEnrollmentsPage,
+)
 
 router = APIRouter(tags=["Enrollment & Progress"])
 
@@ -52,3 +57,12 @@ async def enroll_course(
     if not created:
         response.status_code = 200
     return enrollment
+
+
+@router.post(
+    "/learning-events", operation_id="postLearningEvents", response_model=LearningEventResult
+)
+async def post_learning_events(
+    user: AuthenticatedUser, db: Db, batch: LearningEventBatch
+) -> LearningEventResult:
+    return await events.record(db, user.user_id, batch.events)

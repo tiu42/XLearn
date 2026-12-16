@@ -20,6 +20,11 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Uuid' }
+    LessonId:
+      name: lessonId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
   headers:
     RetryAfter:
       description: Số giây nên chờ trước khi thử lại

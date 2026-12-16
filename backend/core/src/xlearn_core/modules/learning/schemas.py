@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from enum import StrEnum
+from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from xlearn_core.common.db.models.content import CourseLevel
 from xlearn_core.common.db.models.learning import EnrollmentStatus, EnrollmentType, ProgressStatus
@@ -59,3 +61,42 @@ class MyEnrollmentsPage(ApiModel):
     page: PageInfo
     total_count: int
     counts: LearningStatusCounts
+
+
+class LearningEventType(StrEnum):
+    LESSON_OPEN = "LESSON_OPEN"
+    TEXT_PROGRESS = "TEXT_PROGRESS"
+    TEXT_SCROLL_END = "TEXT_SCROLL_END"
+
+
+class LearningEvent(ApiModel):
+    client_event_id: uuid.UUID
+    lesson_id: uuid.UUID
+    type: LearningEventType
+    block_index: int | None = Field(default=None, ge=0, le=100_000)
+
+    @model_validator(mode="after")
+    def _progress_has_a_position(self) -> Self:
+        if self.type == LearningEventType.TEXT_PROGRESS and self.block_index is None:
+            raise ValueError("blockIndex is required for TEXT_PROGRESS")
+        return self
+
+
+class LearningEventBatch(ApiModel):
+    events: list[LearningEvent] = Field(min_length=1, max_length=100)
+
+
+class RejectedEvent(ApiModel):
+    client_event_id: uuid.UUID
+    code: str
+
+
+class LessonProgressOut(ApiModel):
+    lesson_id: uuid.UUID
+    status: ProgressStatus
+
+
+class LearningEventResult(ApiModel):
+    accepted: int
+    rejected: list[RejectedEvent]
+    lessons: list[LessonProgressOut]

@@ -2,16 +2,18 @@ import { cn } from '@/lib/utils'
 
 const TONES = { brand: 'bg-primary', success: 'bg-success', warning: 'bg-warning' }
 
-/** Figma Progress (59:56), with the percentage on the right. */
+/** Figma Progress (59:56), with the percentage on the right, or `text` instead. */
 export function ProgressBar({
   label,
   pct,
+  text,
   tone = 'brand',
   trackClassName = 'bg-subtle',
   className,
 }: {
   label: string
   pct: number
+  text?: string
   tone?: keyof typeof TONES
   trackClassName?: string
   className?: string
@@ -30,7 +32,9 @@ export function ProgressBar({
       >
         <div className={cn('h-full rounded-full', TONES[tone])} style={{ width: `${pct}%` }} />
       </div>
-      <span className="w-10 text-right text-[13px] leading-5 font-semibold">{shown}%</span>
+      <span className="min-w-10 shrink-0 text-right text-[13px] leading-5 font-semibold">
+        {text ?? `${shown}%`}
+      </span>
     </div>
   )
 }

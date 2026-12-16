@@ -1,5 +1,5 @@
 # openapi/paths/learning.yaml — Tag Enrollment & Progress. Served by Core API (Learning Progress Module).
-# Only UC-02 and UC-04; lesson progress is added with UC-05.
+# UC-02, UC-04 and the events of text lessons (UC-06); video and slide events come with UC-05.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Enrollment & Progress', version: 1.0.0 }
 paths: {}
@@ -22,6 +22,20 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    learningEventsBatch:
+      post:
+        tags: [Enrollment & Progress]
+        operationId: postLearningEvents
+        summary: 'Gửi lô sự kiện học của bài đọc (mở bài, vị trí đọc, đọc tới cuối)'
+        description: 'Xử lý theo thứ tự, gửi lại lô cũ không đổi kết quả (UC-06 3a). Bài TEXT hoàn thành khi nhận TEXT_SCROLL_END: client gửi khi đã mở bài ≥ 5 giây và đã thấy cuối bài. Sự kiện không được phép (chưa tham gia, đã bị gỡ, bài còn khóa, không phải bài TEXT) bị bỏ qua và liệt kê ở rejected, các sự kiện khác vẫn được ghi. Đủ điều kiện hoàn thành khóa ALL_LESSONS thì enrollment chuyển COMPLETED.'
+        x-roles: [LEARNER]
+        x-uc: [UC-06]
+        x-db-table: learning.lesson_progress, learning.enrollments
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LearningEventBatch' } } } }
+        responses:
+          '200': { description: Kết quả ghi và trạng thái bài sau khi tính, content: { application/json: { schema: { $ref: '#/components/schemas/LearningEventResult' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
     myEnrollments:
       get:
         tags: [Enrollment & Progress]
@@ -53,6 +67,41 @@ components:
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
   schemas:
+    LearningEvent:
+      type: object
+      required: [clientEventId, lessonId, type]
+      properties:
+        clientEventId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        lessonId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        type: { type: string, enum: [LESSON_OPEN, TEXT_PROGRESS, TEXT_SCROLL_END] }
+        blockIndex: { type: integer, minimum: 0, maximum: 100000, description: 'Thứ tự khối cấp 1 đang đọc, bắt buộc với TEXT_PROGRESS' }
+    LearningEventBatch:
+      type: object
+      required: [events]
+      properties:
+        events: { type: array, minItems: 1, maxItems: 100, items: { $ref: '#/components/schemas/LearningEvent' } }
+    LearningEventResult:
+      type: object
+      required: [accepted, rejected, lessons]
+      properties:
+        accepted: { type: integer }
+        rejected:
+          type: array
+          items:
+            type: object
+            required: [clientEventId, code]
+            properties:
+              clientEventId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              code: { type: string, description: 'NOT_FOUND, NOT_ENROLLED, ENROLLMENT_REMOVED, PREREQUISITE_REQUIRED, LESSON_TYPE_MISMATCH' }
+        lessons:
+          type: array
+          description: Các bài vừa được cập nhật
+          items:
+            type: object
+            required: [lessonId, status]
+            properties:
+              lessonId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              status: { $ref: './courses.yaml#/components/schemas/LessonProgressStatus' }
     LearningStatus:
       type: string
       enum: [NOT_STARTED, IN_PROGRESS, COMPLETED]

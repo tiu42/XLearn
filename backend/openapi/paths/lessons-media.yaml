@@ -1,0 +1,41 @@
+# openapi/paths/lessons-media.yaml — Tag Lessons. Served by Core API (Lesson & Media Module).
+# Only what a text lesson needs (UC-06); video and attachments come with UC-05 and UC-16.
+openapi: 3.1.0
+info: { title: 'Xlearn API — Lessons & Media', version: 1.0.0 }
+paths: {}
+components:
+  pathItems:
+    lessonById:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      get:
+        tags: [Lessons]
+        operationId: getLesson
+        summary: Nội dung bài học bản đã xuất bản cho Learner
+        description: 'Trả bản published_revision. Chưa tham gia khóa → 403 NOT_ENROLLED; đã bị gỡ → 403 ENROLLMENT_REMOVED; chưa xong bài điều kiện → 403 PREREQUISITE_REQUIRED (UC-06 1a). Bài chưa xuất bản hoặc thuộc khóa người gọi không được xem → 404.'
+        x-roles: [LEARNER]
+        x-uc: [UC-06]
+        x-db-table: content.lessons, content.lesson_revisions, learning.lesson_progress
+        responses:
+          '200': { description: Bài học cho Learner, content: { application/json: { schema: { $ref: '#/components/schemas/LessonLearnerView' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+  schemas:
+    LessonLearnerView:
+      type: object
+      x-db-table: content.lessons, content.lesson_revisions
+      required: [id, courseId, title, type, body, updatedAt, progressStatus, resumeBlockIndex]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        type: { $ref: './courses.yaml#/components/schemas/LessonType' }
+        body:
+          description: 'Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định. null khi không phải bài TEXT hoặc bài chưa có nội dung'
+          oneOf: [ { type: object, additionalProperties: true }, { type: 'null' } ]
+        updatedAt:
+          description: Lúc xuất bản bản đang xem
+          oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ]
+        progressStatus: { $ref: './courses.yaml#/components/schemas/LessonProgressStatus' }
+        resumeBlockIndex: { type: [integer, 'null'], minimum: 0, description: 'Bài TEXT: thứ tự khối cấp 1 đang đọc dở, đếm từ 0' }
