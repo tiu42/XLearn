@@ -10,16 +10,8 @@ from typing import Any
 from sqlalchemy import ColumnElement, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.course_queries import CourseSearch
-from xlearn_core.common.db.models.content import (
-    Category,
-    Course,
-    CourseDepartment,
-    CourseLevel,
-    CourseStatus,
-    SelfEnrollScope,
-)
-from xlearn_core.common.db.models.core import Department, User
+from xlearn_core.common.course_queries import CourseSearch, self_enrollable_by
+from xlearn_core.common.db.models.content import Category, Course, CourseLevel
 from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus, EnrollmentType
 from xlearn_core.common.pagination import Cursor, after
 
@@ -43,33 +35,6 @@ async def list_categories(db: AsyncSession) -> Sequence[Category]:
     return (await db.scalars(select(Category).order_by(Category.sort_order, Category.name))).all()
 
 
-def _self_enrollable_by(user_id: uuid.UUID) -> ColumnElement[bool]:
-    """Q-13: published, open to self-enrolment, and open to the user: the whole company,
-    or a department that is the user's own or one above it."""
-    own = (
-        select(Department.id, Department.parent_id)
-        .join(User, User.department_id == Department.id)
-        .where(User.id == user_id)
-        .cte("own_and_above", recursive=True)
-    )
-    # UNION, not UNION ALL: a cycle in the department tree must not loop forever.
-    own_and_above = own.union(
-        select(Department.id, Department.parent_id).join(own, Department.id == own.c.parent_id)
-    )
-    return and_(
-        Course.status == CourseStatus.PUBLISHED,
-        Course.self_enroll_enabled,
-        or_(
-            Course.self_enroll_scope == SelfEnrollScope.COMPANY,
-            Course.id.in_(
-                select(CourseDepartment.course_id).where(
-                    CourseDepartment.department_id.in_(select(own_and_above.c.id))
-                )
-            ),
-        ),
-    )
-
-
 async def list_catalog(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -79,7 +44,7 @@ async def list_catalog(
     limit: int,
 ) -> tuple[list[CatalogRow], int]:
     """Up to ``limit`` rows after ``cursor`` and the number of rows on all pages."""
-    conditions = [_self_enrollable_by(user_id)]
+    conditions = [self_enrollable_by(user_id)]
     if flt.category_id:
         # A parent category covers its children (4.7).
         conditions.append(
