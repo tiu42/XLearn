@@ -6,7 +6,6 @@ is already there (by slug) is left as it is, with its enrollments.
 
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -16,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.db.models.content import (
     Category,
+    CompletionRule,
     ContentStatus,
     Course,
     CourseDepartment,
@@ -64,11 +64,28 @@ BASIC, MID, HIGH = CourseLevel.BASIC, CourseLevel.INTERMEDIATE, CourseLevel.ADVA
 
 @dataclass(frozen=True)
 class SeedEnrollment:
-    """The dev learner's enrollment: ``done`` finished lessons out of the course's."""
+    """The dev learner's enrollment: the first ``done`` lessons are finished."""
 
     assigned: bool
     done: int
     due_in_days: int | None = None
+    opened_next: bool = False  # the lesson after them is in progress
+    removed: bool = False
+
+
+@dataclass(frozen=True)
+class SeedLesson:
+    title: str
+    type: LessonType
+    minutes: int
+    required: bool = True
+    after_previous: bool = False  # locked until the lesson before it is finished
+
+
+@dataclass(frozen=True)
+class SeedModule:
+    title: str
+    lessons: tuple[SeedLesson, ...]
 
 
 @dataclass(frozen=True)
@@ -85,6 +102,61 @@ class SeedCourse:
     departments: tuple[str, ...] = ()
     enrollment: SeedEnrollment | None = None
     status: CourseStatus = CourseStatus.PUBLISHED
+    description: str | None = None
+    completion_rule: CompletionRule = CompletionRule.ALL_LESSONS
+    certificate: bool = False
+    certificate_months: int | None = None
+    modules: tuple[SeedModule, ...] = ()  # empty: ``lessons`` generated ones in a hidden module
+
+
+VIDEO, TEXT, SLIDES, QUIZ = LessonType.VIDEO, LessonType.TEXT, LessonType.SLIDES, LessonType.QUIZ
+
+SECURITY_MODULES = (
+    SeedModule(
+        "Nhận thức về an toàn thông tin",
+        (
+            SeedLesson("Vì sao dữ liệu công ty cần được bảo vệ", VIDEO, 8),
+            SeedLesson("Phân loại thông tin nội bộ", TEXT, 7),
+            SeedLesson("Trách nhiệm của mỗi nhân viên", SLIDES, 10),
+        ),
+    ),
+    SeedModule(
+        "Lừa đảo qua email & mạng xã hội",
+        (
+            SeedLesson("Phishing là gì và vì sao nguy hiểm", VIDEO, 6),
+            SeedLesson("Mạo danh qua tin nhắn & mạng xã hội", VIDEO, 7),
+            SeedLesson("Kiểm tra liên kết và tệp đính kèm", TEXT, 5),
+            SeedLesson("Nhận diện email lừa đảo", VIDEO, 8),
+            SeedLesson("Kiểm tra cuối chương 2", QUIZ, 10, after_previous=True),
+        ),
+    ),
+    SeedModule(
+        "Mật khẩu, thiết bị & báo cáo sự cố",
+        (
+            SeedLesson("Đặt mật khẩu mạnh và dùng trình quản lý mật khẩu", VIDEO, 12),
+            SeedLesson("Dùng thiết bị cá nhân an toàn", TEXT, 13, required=False),
+            SeedLesson("Quy trình báo cáo sự cố", SLIDES, 10),
+        ),
+    ),
+)
+HYBRID_MODULES = (
+    SeedModule(
+        "Viết rõ ràng",
+        (
+            SeedLesson("Nguyên tắc viết ngắn gọn", VIDEO, 12),
+            SeedLesson("Email và tin nhắn công việc", TEXT, 10),
+            SeedLesson("Kiểm tra nhanh chương 1", QUIZ, 8, after_previous=True),
+        ),
+    ),
+    SeedModule(
+        "Họp hiệu quả từ xa",
+        (
+            SeedLesson("Chuẩn bị chương trình họp", VIDEO, 15),
+            SeedLesson("Ghi biên bản và theo dõi việc sau họp", SLIDES, 20),
+            SeedLesson("Mẫu biên bản họp tham khảo", TEXT, 15, required=False),
+        ),
+    ),
+)
 
 
 COURSES: list[SeedCourse] = [
@@ -108,7 +180,16 @@ COURSES: list[SeedCourse] = [
         11,
         "Nhận biết lừa đảo, đặt mật khẩu tốt và bảo vệ dữ liệu công ty.",
         ("bao-mat",),
-        enrollment=SeedEnrollment(assigned=True, done=7, due_in_days=30),
+        enrollment=SeedEnrollment(assigned=True, done=6, due_in_days=30, opened_next=True),
+        description=(
+            "Nhận diện các rủi ro an toàn thông tin thường gặp ở văn phòng: email lừa đảo, "
+            "mật khẩu yếu, thiết bị cá nhân.\n\n"
+            "Sau khóa học, bạn biết cách xử lý và báo cáo sự cố đúng quy trình của công ty."
+        ),
+        completion_rule=CompletionRule.ALL_LESSONS_AND_EXAM,
+        certificate=True,
+        certificate_months=12,
+        modules=SECURITY_MODULES,
     ),
     SeedCourse(
         "quy-tac-ung-xu",
@@ -163,6 +244,9 @@ COURSES: list[SeedCourse] = [
         80,
         6,
         "Viết và họp hiệu quả khi đồng nghiệp làm việc ở nhiều nơi.",
+        description="Dành cho nhóm có thành viên làm việc tại văn phòng và từ xa.",
+        certificate=True,
+        modules=HYBRID_MODULES,
     ),
     SeedCourse(
         "kem-cap-va-phan-hoi",
@@ -220,6 +304,7 @@ COURSES: list[SeedCourse] = [
         50,
         5,
         "Giữ bình tĩnh, ghi nhận vấn đề và đưa phương án phù hợp.",
+        enrollment=SeedEnrollment(assigned=False, done=1, removed=True),
     ),
 ]
 
@@ -274,6 +359,10 @@ async def seed_courses(db: AsyncSession) -> int:
             slug=seed.slug,
             title=seed.title,
             short_description=seed.summary,
+            description=seed.description,
+            completion_rule=seed.completion_rule,
+            issues_certificate=seed.certificate,
+            certificate_validity_months=seed.certificate_months,
             category_id=categories[seed.category].id,
             level=seed.level,
             estimated_minutes=seed.minutes,
@@ -304,39 +393,64 @@ async def seed_courses(db: AsyncSession) -> int:
                 db.add(tags[name])
                 await db.flush()
             db.add(CourseTag(course_id=course.id, tag_id=tags[name].id))
-        lesson_ids = await _add_lessons(db, course, seed)
+        lessons = await _add_lessons(db, course, seed)
         if seed.enrollment:
-            await _enroll(db, learner, instructor, course, lesson_ids, seed.enrollment, now, index)
+            await _enroll(db, learner, instructor, course, lessons, seed.enrollment, now, index)
     await db.commit()
     return created
 
 
-async def _add_lessons(db: AsyncSession, course: Course, seed: SeedCourse) -> list[uuid.UUID]:
+def _generated_lessons(seed: SeedCourse) -> tuple[SeedLesson, ...]:
+    kinds = (
+        ("Giới thiệu chủ đề", VIDEO),
+        ("Khái niệm chính", TEXT),
+        ("Ví dụ minh họa", SLIDES),
+        ("Kiểm tra nhanh", QUIZ),
+    )
+    return tuple(
+        SeedLesson(
+            f"{kinds[n % 4][0]} (phần {n // 4 + 1})",
+            kinds[n % 4][1],
+            max(1, seed.minutes // seed.lessons),
+        )
+        for n in range(seed.lessons)
+    )
+
+
+async def _add_lessons(db: AsyncSession, course: Course, seed: SeedCourse) -> list[Lesson]:
     status = (
         ContentStatus.PUBLISHED if seed.status == CourseStatus.PUBLISHED else ContentStatus.DRAFT
     )
-    module = Module(
-        id=uuid7(), course_id=course.id, title="Nội dung khóa học", position=1, status=status
-    )
-    db.add(module)
-    await db.flush()
-    types = (LessonType.VIDEO, LessonType.TEXT, LessonType.SLIDES, LessonType.QUIZ)
-    lessons = [
-        Lesson(
+    modules = seed.modules or (SeedModule("Nội dung khóa học", _generated_lessons(seed)),)
+    lessons: list[Lesson] = []
+    for m, seed_module in enumerate(modules):
+        module = Module(
             id=uuid7(),
-            module_id=module.id,
             course_id=course.id,
-            title=f"Bài {n + 1}",
-            type=types[n % len(types)],
-            position=n + 1,
+            title=seed_module.title,
+            position=m + 1,
+            is_default=not seed.modules,
             status=status,
-            estimated_minutes=max(1, seed.minutes // seed.lessons),
         )
-        for n in range(seed.lessons)
-    ]
-    db.add_all(lessons)
-    await db.flush()
-    return [lesson.id for lesson in lessons]
+        db.add(module)
+        await db.flush()
+        for n, seed_lesson in enumerate(seed_module.lessons):
+            lesson = Lesson(
+                id=uuid7(),
+                module_id=module.id,
+                course_id=course.id,
+                title=seed_lesson.title,
+                type=seed_lesson.type,
+                position=n + 1,
+                status=status,
+                is_required=seed_lesson.required,
+                estimated_minutes=seed_lesson.minutes,
+                prerequisite_lesson_id=lessons[-1].id if seed_lesson.after_previous else None,
+            )
+            db.add(lesson)
+            await db.flush()
+            lessons.append(lesson)
+    return lessons
 
 
 async def _enroll(
@@ -344,39 +458,50 @@ async def _enroll(
     learner: User,
     instructor: User,
     course: Course,
-    lesson_ids: list[uuid.UUID],
+    lessons: list[Lesson],
     seed: SeedEnrollment,
     now: datetime,
     index: int,
 ) -> None:
-    finished = seed.done == len(lesson_ids)
+    finished = seed.done == len(lessons)
+    required = [lesson for lesson in lessons if lesson.is_required]
+    done_required = sum(lesson.is_required for lesson in lessons[: seed.done])
+    opened = seed.done + (1 if seed.opened_next else 0)
+    if seed.removed:
+        status = EnrollmentStatus.REMOVED
+    else:
+        status = EnrollmentStatus.COMPLETED if finished else EnrollmentStatus.ACTIVE
     enrollment = Enrollment(
         id=uuid7(),
         user_id=learner.id,
         course_id=course.id,
         type=EnrollmentType.ASSIGNED if seed.assigned else EnrollmentType.SELF,
-        status=EnrollmentStatus.COMPLETED if finished else EnrollmentStatus.ACTIVE,
+        status=status,
         due_date=(
             (now + timedelta(days=seed.due_in_days)).date()
             if seed.due_in_days is not None
             else None
         ),
-        progress_pct=Decimal(100 * seed.done) / len(lesson_ids),
-        last_lesson_id=lesson_ids[seed.done - 1] if seed.done else None,
+        progress_pct=Decimal(100 * done_required) / len(required),
+        last_lesson_id=lessons[opened - 1].id if opened else None,
         enrolled_by=instructor.id if seed.assigned else None,
         enrolled_at=now - timedelta(days=20),
         last_accessed_at=now - timedelta(days=index + 1) if seed.done else None,
         completed_at=now - timedelta(days=2) if finished else None,
+        removed_at=now - timedelta(days=1) if seed.removed else None,
+        removed_by=instructor.id if seed.removed else None,
+        removed_reason="Đăng ký nhầm khóa" if seed.removed else None,
     )
     db.add(enrollment)
     await db.flush()
-    for lesson_id in lesson_ids[: seed.done]:
+    for index_, lesson in enumerate(lessons[:opened]):
+        done = index_ < seed.done
         db.add(
             LessonProgress(
                 user_id=learner.id,
-                lesson_id=lesson_id,
+                lesson_id=lesson.id,
                 enrollment_id=enrollment.id,
-                status=ProgressStatus.COMPLETED,
-                completed_at=now - timedelta(days=2),
+                status=ProgressStatus.COMPLETED if done else ProgressStatus.IN_PROGRESS,
+                completed_at=now - timedelta(days=2) if done else None,
             )
         )
