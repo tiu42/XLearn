@@ -11,6 +11,7 @@ from xlearn_core.common.redis import close_redis, get_redis
 from xlearn_core.modules.auth.router import router as auth_router
 from xlearn_core.modules.courses.router import router as courses_router
 from xlearn_core.modules.learning.router import router as learning_router
+from xlearn_core.modules.lessons.router import router as lessons_router
 from xlearn_shared.problem import ProblemError, install_problem_handlers
 
 
@@ -25,6 +26,7 @@ app = FastAPI(title="XLearn Core API", lifespan=lifespan)
 install_problem_handlers(app)
 app.include_router(auth_router)
 app.include_router(courses_router)
+app.include_router(lessons_router)
 app.include_router(learning_router)
 
 

@@ -1,0 +1,25 @@
+"""Tag Lessons: thin HTTP layer. Handler names match operationId."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from xlearn_core.common.auth.deps import AuthenticatedUser
+from xlearn_core.common.db.session import get_session
+from xlearn_core.modules.lessons import service
+from xlearn_core.modules.lessons.schemas import LessonLearnerView
+
+router = APIRouter(tags=["Lessons"])
+
+Db = Annotated[AsyncSession, Depends(get_session)]
+
+
+@router.get("/lessons/{lessonId}", operation_id="getLesson", response_model=LessonLearnerView)
+async def get_lesson(
+    user: AuthenticatedUser, db: Db, lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")]
+) -> LessonLearnerView:
+    return await service.get_lesson(db, user.user_id, lesson_id)
