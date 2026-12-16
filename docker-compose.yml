@@ -1,5 +1,5 @@
 # Local environment (11.1). Only what features built so far need:
-# object storage, Mailpit and OTel are added when a feature uses them.
+# Mailpit and OTel are added when a feature uses them.
 name: xlearn
 
 services:
@@ -31,5 +31,23 @@ services:
       timeout: 3s
       retries: 10
 
+  # S3-compatible object storage: slide images for now (9.1).
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.47
+    command: server -dir=/data -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1024 -s3
+    environment: # the only S3 account (dev password); without it anyone could read and write
+      AWS_ACCESS_KEY_ID: xlearn
+      AWS_SECRET_ACCESS_KEY: xlearn-secret
+    ports:
+      - "8333:8333"
+    volumes:
+      - s3data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
 volumes:
   pgdata:
+  s3data:
