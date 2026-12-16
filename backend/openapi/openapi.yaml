@@ -38,6 +38,7 @@ paths:
   /course-slugs/{slug}: { $ref: './paths/courses.yaml#/components/pathItems/courseBySlug' }
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
+  /lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonSlidesLearner' }
   /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
 components:

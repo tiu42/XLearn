@@ -20,3 +20,17 @@ class LessonLearnerView(ApiModel):
     updated_at: datetime | None
     progress_status: ProgressStatus
     resume_block_index: int | None
+    resume_slide_no: int | None
+
+
+class SlideLearnerView(ApiModel):
+    position: int
+    image_url: str
+    title: str | None
+    text_content: str
+    speaker_notes: str | None
+
+
+class SlideDeckLearnerView(ApiModel):
+    lesson_id: uuid.UUID
+    slides: list[SlideLearnerView]
