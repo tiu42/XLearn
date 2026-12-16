@@ -35,7 +35,10 @@ export function LessonNav({
       </span>
     )
   } else if (needed) {
-    note = 'Đọc hết bài này để mở bài tiếp theo.'
+    note =
+      lessons[index].type === 'SLIDES'
+        ? 'Xem đến trang cuối để mở bài tiếp theo.'
+        : 'Đọc hết bài này để mở bài tiếp theo.'
   }
 
   return (
