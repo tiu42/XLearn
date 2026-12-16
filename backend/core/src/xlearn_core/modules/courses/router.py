@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.auth.deps import AuthenticatedUser
@@ -15,7 +15,7 @@ from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
 from xlearn_core.modules.courses import service
 from xlearn_core.modules.courses.repository import CatalogFilter
-from xlearn_core.modules.courses.schemas import CatalogPage, CategoryOut
+from xlearn_core.modules.courses.schemas import CatalogPage, CategoryOut, CourseDetail
 
 router = APIRouter(tags=["Courses"])
 
@@ -37,6 +37,13 @@ async def list_catalog_courses(
         q=clean_query(q), category_id=category_id, level=level, max_minutes=max_minutes
     )
     return await service.list_catalog(db, user.user_id, flt, cursor=cursor, limit=limit)
+
+
+@router.get("/course-slugs/{slug}", operation_id="getCourseBySlug", response_model=CourseDetail)
+async def get_course_by_slug(
+    user: AuthenticatedUser, db: Db, slug: Annotated[str, Path(max_length=160)]
+) -> CourseDetail:
+    return await service.get_course_by_slug(db, user.user_id, slug)
 
 
 @router.get("/categories", operation_id="listCategories", response_model=list[CategoryOut])

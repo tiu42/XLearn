@@ -1,5 +1,5 @@
 # openapi/paths/courses.yaml — Tag Courses. Served by Core API (Course Module).
-# Only the UC-02 reads; authoring paths (UC-15) are added with that feature.
+# Only the UC-02 and UC-03 reads; authoring paths (UC-15) are added with that feature.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Courses', version: 1.0.0 }
 paths: {}
@@ -35,6 +35,22 @@ components:
                     totalCount: { type: integer, description: Tổng số khóa khớp bộ lọc trên mọi trang }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    courseBySlug:
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string, maxLength: 160 } }
+      get:
+        tags: [Courses]
+        operationId: getCourseBySlug
+        summary: Trang chi tiết khóa học (SCR-L03) — mục lục đã xuất bản và tiến độ của tôi
+        description: 'Người đã tham gia xem được cả khóa đã lưu trữ. Người đã bị gỡ xem được khóa còn PUBLISHED, kèm enrollment REMOVED. Người chưa tham gia chỉ xem được khóa đang hiện trong Danh mục của mình. Khóa khác trả 404 (UC-03).'
+        x-roles: [LEARNER]
+        x-uc: [UC-03]
+        x-db-table: content.courses, content.modules, content.lessons, learning.enrollments, learning.lesson_progress
+        responses:
+          '200': { description: Khóa theo slug, content: { application/json: { schema: { $ref: '#/components/schemas/CourseDetail' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
     categories:
       get:
         tags: [Courses]
@@ -51,6 +67,85 @@ components:
     EnrollmentType: { type: string, enum: [SELF, ASSIGNED] }
     EnrollmentStatus: { type: string, enum: [ACTIVE, COMPLETED, REMOVED] }
     DueState: { type: string, enum: [NONE, DUE_SOON, OVERDUE], description: 'DUE_SOON khi còn ≤ 7 ngày; luôn NONE khi đã hoàn thành' }
+    LessonType: { type: string, enum: [VIDEO, TEXT, SLIDES, QUIZ] }
+    SelfEnrollScope: { type: string, enum: [COMPANY, DEPARTMENTS] }
+    CompletionRule: { type: string, enum: [ALL_LESSONS, PASS_EXAM, ALL_LESSONS_AND_EXAM] }
+    LessonProgressStatus: { type: string, enum: [NOT_STARTED, IN_PROGRESS, COMPLETED] }
+    LessonOutline:
+      type: object
+      x-db-table: content.lessons
+      required: [id, title, type, isRequired, estimatedMinutes, progressStatus, locked, prerequisiteLessonId]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        type: { $ref: '#/components/schemas/LessonType' }
+        isRequired: { type: boolean, description: Bài tùy chọn không tính vào hoàn thành khóa (UC-16 bước 4) }
+        estimatedMinutes: { type: [integer, 'null'] }
+        progressStatus:
+          description: null khi chưa tham gia hoặc đã bị gỡ
+          oneOf: [ { $ref: '#/components/schemas/LessonProgressStatus' }, { type: 'null' } ]
+        locked: { type: boolean, description: Chưa hoàn thành bài điều kiện (UC-03 3b) }
+        prerequisiteLessonId:
+          description: Bài điều kiện, luôn là một bài có trong mục lục này
+          oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ]
+    ModuleOutline:
+      type: object
+      x-db-table: content.modules
+      required: [id, title, isDefault, lessons]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        isDefault: { type: boolean, description: Module ẩn của khóa ngắn (Q-19) }
+        lessons: { type: array, minItems: 1, items: { $ref: '#/components/schemas/LessonOutline' } }
+    CourseInstructorRef:
+      type: object
+      required: [id, fullName, departmentName]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        fullName: { type: string }
+        departmentName: { type: [string, 'null'] }
+    CourseDetailEnrollment:
+      type: object
+      x-db-table: learning.enrollments
+      required: [id, type, status, progressPct, completedLessonCount, dueDate, dueState, enrolledAt, removedAt, resumeLessonId]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        type: { $ref: '#/components/schemas/EnrollmentType' }
+        status: { $ref: '#/components/schemas/EnrollmentStatus' }
+        progressPct: { type: number, minimum: 0, maximum: 100, description: Chỉ tính bài bắt buộc }
+        completedLessonCount: { type: integer }
+        dueDate: { type: [string, 'null'], format: date }
+        dueState: { $ref: '#/components/schemas/DueState' }
+        enrolledAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        removedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        resumeLessonId:
+          description: 'Bài mở khi bấm Tiếp tục học: bài mở gần nhất nếu chưa xong, không thì bài kế tiếp chưa xong và không bị khóa; đã học hết thì bài đầu tiên. null khi đã bị gỡ hoặc khóa chưa có bài'
+          oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ]
+    CourseDetail:
+      type: object
+      x-db-table: content.courses
+      required: [id, slug, title, shortDescription, description, coverUrl, level, estimatedMinutes, publishedAt, selfEnrollEnabled, selfEnrollScope, canSelfEnroll, completionRule, issuesCertificate, certificateValidityMonths, lessonCount, quizCount, instructors, modules, enrollment]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        slug: { type: string }
+        title: { type: string }
+        shortDescription: { type: [string, 'null'] }
+        description: { type: [string, 'null'], description: Văn bản thuần }
+        coverUrl: { type: [string, 'null'], format: uri, description: null thì web dùng ảnh mặc định }
+        level: { $ref: '#/components/schemas/CourseLevel' }
+        estimatedMinutes: { type: [integer, 'null'] }
+        publishedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        selfEnrollEnabled: { type: boolean }
+        selfEnrollScope: { $ref: '#/components/schemas/SelfEnrollScope' }
+        canSelfEnroll: { type: boolean, description: 'Hiện nút Tham gia: khóa cho tự đăng ký, người gọi thuộc đối tượng và chưa có enrollment (kể cả REMOVED, UC-04 1a)' }
+        completionRule: { $ref: '#/components/schemas/CompletionRule' }
+        issuesCertificate: { type: boolean }
+        certificateValidityMonths: { type: [integer, 'null'], description: null = vô thời hạn }
+        lessonCount: { type: integer, description: 'Số bài đã xuất bản, gồm cả quiz' }
+        quizCount: { type: integer }
+        instructors: { type: array, items: { $ref: '#/components/schemas/CourseInstructorRef' }, description: Người phụ trách chính đứng đầu }
+        modules: { type: array, items: { $ref: '#/components/schemas/ModuleOutline' }, description: Chỉ module có bài đã xuất bản }
+        enrollment: { oneOf: [ { $ref: '#/components/schemas/CourseDetailEnrollment' }, { type: 'null' } ] }
     CourseCard:
       type: object
       x-db-table: content.courses

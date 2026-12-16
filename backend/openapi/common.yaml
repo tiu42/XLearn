@@ -32,6 +32,10 @@ components:
       description: Không đủ vai trò hoặc không thuộc phạm vi khóa (x-scope)
       content:
         application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
+    NotFound:
+      description: Không tồn tại hoặc người gọi không được biết là có (NOT_FOUND)
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
   schemas:
     Uuid:
       type: string

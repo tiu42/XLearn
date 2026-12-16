@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import Field
 
-from xlearn_core.common.db.models.content import CourseLevel
-from xlearn_core.common.db.models.learning import EnrollmentType
+from xlearn_core.common.db.models.content import (
+    CompletionRule,
+    CourseLevel,
+    LessonType,
+    SelfEnrollScope,
+)
+from xlearn_core.common.db.models.learning import EnrollmentStatus, EnrollmentType, ProgressStatus
 from xlearn_core.common.due import DueState
 from xlearn_core.common.pagination import PageInfo
 from xlearn_core.common.schemas import ApiModel
@@ -44,3 +49,63 @@ class CategoryOut(ApiModel):
     name: str
     slug: str
     sort_order: int
+
+
+class LessonOutline(ApiModel):
+    id: uuid.UUID
+    title: str
+    type: LessonType
+    is_required: bool
+    estimated_minutes: int | None
+    progress_status: ProgressStatus | None
+    locked: bool
+    prerequisite_lesson_id: uuid.UUID | None
+
+
+class ModuleOutline(ApiModel):
+    id: uuid.UUID
+    title: str
+    is_default: bool
+    lessons: list[LessonOutline]
+
+
+class CourseInstructorRef(ApiModel):
+    id: uuid.UUID
+    full_name: str
+    department_name: str | None
+
+
+class CourseDetailEnrollment(ApiModel):
+    id: uuid.UUID
+    type: EnrollmentType
+    status: EnrollmentStatus
+    progress_pct: float = Field(ge=0, le=100)
+    completed_lesson_count: int
+    due_date: date | None
+    due_state: DueState
+    enrolled_at: datetime
+    removed_at: datetime | None
+    resume_lesson_id: uuid.UUID | None
+
+
+class CourseDetail(ApiModel):
+    id: uuid.UUID
+    slug: str
+    title: str
+    short_description: str | None
+    description: str | None
+    cover_url: str | None
+    level: CourseLevel
+    estimated_minutes: int | None
+    published_at: datetime | None
+    self_enroll_enabled: bool
+    self_enroll_scope: SelfEnrollScope
+    can_self_enroll: bool
+    completion_rule: CompletionRule
+    issues_certificate: bool
+    certificate_validity_months: int | None
+    lesson_count: int
+    quiz_count: int
+    instructors: list[CourseInstructorRef]
+    modules: list[ModuleOutline]
+    enrollment: CourseDetailEnrollment | None

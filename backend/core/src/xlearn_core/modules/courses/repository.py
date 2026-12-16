@@ -10,9 +10,23 @@ from typing import Any
 from sqlalchemy import ColumnElement, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.course_queries import CourseSearch, self_enrollable_by
-from xlearn_core.common.db.models.content import Category, Course, CourseLevel
-from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus, EnrollmentType
+from xlearn_core.common.course_queries import CourseSearch, self_enrollable_by, visible_lesson
+from xlearn_core.common.db.models.content import (
+    Category,
+    Course,
+    CourseInstructor,
+    CourseLevel,
+    Lesson,
+    Module,
+)
+from xlearn_core.common.db.models.core import Department, User
+from xlearn_core.common.db.models.learning import (
+    Enrollment,
+    EnrollmentStatus,
+    EnrollmentType,
+    LessonProgress,
+    ProgressStatus,
+)
 from xlearn_core.common.pagination import Cursor, after
 
 
@@ -91,3 +105,54 @@ async def list_catalog(
         CatalogRow(course, enrollment, Cursor(int(r), a, course.id))
         for course, enrollment, r, a in rows
     ], total
+
+
+@dataclass(frozen=True)
+class CourseAccess:
+    course: Course
+    enrollment: Enrollment | None
+    self_enrollable: bool
+
+
+async def find_course(db: AsyncSession, user_id: uuid.UUID, slug: str) -> CourseAccess | None:
+    """The course with the caller's enrollment, removed ones included. Who may see it is
+    decided in the service."""
+    row = (
+        await db.execute(
+            select(Course, Enrollment, self_enrollable_by(user_id).label("self_enrollable"))
+            .outerjoin(
+                Enrollment, and_(Enrollment.course_id == Course.id, Enrollment.user_id == user_id)
+            )
+            .where(Course.slug == slug)
+        )
+    ).one_or_none()
+    return CourseAccess(row[0], row[1], row[2]) if row else None
+
+
+async def list_outline(
+    db: AsyncSession, course_id: uuid.UUID, user_id: uuid.UUID
+) -> list[tuple[Module, Lesson, ProgressStatus | None]]:
+    """Published lessons in course order, each with the caller's progress."""
+    rows = await db.execute(
+        select(Module, Lesson, LessonProgress.status)
+        .join(Lesson, Lesson.module_id == Module.id)
+        .outerjoin(
+            LessonProgress,
+            and_(LessonProgress.lesson_id == Lesson.id, LessonProgress.user_id == user_id),
+        )
+        .where(Lesson.course_id == course_id, visible_lesson())
+        .order_by(Module.position, Lesson.position)
+    )
+    return [(module, lesson, status) for module, lesson, status in rows]
+
+
+async def list_instructors(db: AsyncSession, course_id: uuid.UUID) -> list[tuple[User, str | None]]:
+    """With department names, the owner first."""
+    rows = await db.execute(
+        select(User, Department.name)
+        .join(CourseInstructor, CourseInstructor.user_id == User.id)
+        .outerjoin(Department, Department.id == User.department_id)
+        .where(CourseInstructor.course_id == course_id)
+        .order_by(CourseInstructor.is_owner.desc(), CourseInstructor.assigned_at, User.id)
+    )
+    return [(user, department) for user, department in rows]
