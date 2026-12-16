@@ -53,6 +53,9 @@ const MESSAGES: Record<string, string> = {
   WRONG_CURRENT_PASSWORD: 'Mật khẩu hiện tại không đúng.',
   WEAK_PASSWORD: 'Mật khẩu mới chưa đạt yêu cầu.',
   VALIDATION_FAILED: 'Dữ liệu chưa hợp lệ, vui lòng kiểm tra lại.',
+  ENROLLMENT_REMOVED:
+    'Bạn đã bị gỡ khỏi khóa này. Liên hệ giảng viên phụ trách để được thêm lại.',
+  SELF_ENROLL_NOT_ALLOWED: 'Khóa học này không còn mở tự đăng ký cho bạn.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 
