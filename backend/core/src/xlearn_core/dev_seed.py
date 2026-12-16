@@ -1,7 +1,8 @@
 """Sample departments, categories, courses and enrollments for local development.
 
 Called by ``cli seed-dev`` after the accounts exist. Safe to run again: a course that
-is already there (by slug) is left as it is, with its enrollments.
+is already there (by slug) is left as it is, with its enrollments; only text lessons
+that have no body yet are given one.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from xlearn_core.common.db.models.content import (
     CourseStatus,
     CourseTag,
     Lesson,
+    LessonRevision,
     LessonType,
     Module,
     SelfEnrollScope,
@@ -37,6 +39,7 @@ from xlearn_core.common.db.models.learning import (
     LessonProgress,
     ProgressStatus,
 )
+from xlearn_core.dev_lesson_texts import DEFAULT_TEXT, TEXTS, document, plain_text
 from xlearn_shared.ids import uuid7
 
 LEARNER = "learner@x.internal"
@@ -159,6 +162,18 @@ HYBRID_MODULES = (
 )
 
 
+REMOTE_MODULES = (
+    SeedModule(
+        "Làm việc từ xa hiệu quả",
+        (
+            SeedLesson("Vì sao làm việc từ xa cần quy ước chung", TEXT, 4),
+            SeedLesson("Một quy tắc để nhớ", TEXT, 1),
+            SeedLesson("Tự rà soát trước khi bắt đầu", TEXT, 2, after_previous=True),
+        ),
+    ),
+)
+
+
 COURSES: list[SeedCourse] = [
     SeedCourse(
         "an-toan-ve-sinh-lao-dong-2026",
@@ -247,6 +262,17 @@ COURSES: list[SeedCourse] = [
         description="Dành cho nhóm có thành viên làm việc tại văn phòng và từ xa.",
         certificate=True,
         modules=HYBRID_MODULES,
+    ),
+    SeedCourse(
+        # Text lessons only: the one sample course that can be finished so far.
+        "lam-viec-tu-xa",
+        "Làm việc từ xa hiệu quả",
+        "ky-nang-mem",
+        BASIC,
+        7,
+        3,
+        "Quy ước chung để nhóm phối hợp tốt khi không ngồi cùng phòng.",
+        modules=REMOTE_MODULES,
     ),
     SeedCourse(
         "kem-cap-va-phan-hoi",
@@ -396,6 +422,7 @@ async def seed_courses(db: AsyncSession) -> int:
         lessons = await _add_lessons(db, course, seed)
         if seed.enrollment:
             await _enroll(db, learner, instructor, course, lessons, seed.enrollment, now, index)
+    await _add_lesson_texts(db, instructor, now)
     await db.commit()
     return created
 
@@ -505,3 +532,32 @@ async def _enroll(
                 completed_at=now - timedelta(days=2) if done else None,
             )
         )
+
+
+async def _add_lesson_texts(db: AsyncSession, instructor: User, now: datetime) -> None:
+    """Only in the sample courses: another lesson without a body may be somebody's draft."""
+    lessons = await db.scalars(
+        select(Lesson)
+        .join(Course, Course.id == Lesson.course_id)
+        .where(
+            Course.slug.in_([seed.slug for seed in COURSES]),
+            Lesson.type == LessonType.TEXT,
+            Lesson.status == ContentStatus.PUBLISHED,
+            Lesson.published_revision_id.is_(None),
+            Lesson.draft_revision_id.is_(None),
+        )
+    )
+    for lesson in lessons.all():
+        body = document(TEXTS.get(lesson.title, DEFAULT_TEXT))
+        revision = LessonRevision(
+            id=uuid7(),
+            lesson_id=lesson.id,
+            revision_no=1,
+            body=body,
+            body_text=plain_text(body),
+            created_by=instructor.id,
+            published_at=now,
+        )
+        db.add(revision)
+        await db.flush()
+        lesson.published_revision_id = lesson.draft_revision_id = revision.id
