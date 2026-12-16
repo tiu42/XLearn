@@ -10,17 +10,23 @@ from typing import Any
 from sqlalchemy import ColumnElement, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.course_queries import CourseSearch
+from xlearn_core.common.course_queries import CourseSearch, self_enrollable_by, visible_lesson
 from xlearn_core.common.db.models.content import (
     Category,
     Course,
-    CourseDepartment,
+    CourseInstructor,
     CourseLevel,
-    CourseStatus,
-    SelfEnrollScope,
+    Lesson,
+    Module,
 )
 from xlearn_core.common.db.models.core import Department, User
-from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus, EnrollmentType
+from xlearn_core.common.db.models.learning import (
+    Enrollment,
+    EnrollmentStatus,
+    EnrollmentType,
+    LessonProgress,
+    ProgressStatus,
+)
 from xlearn_core.common.pagination import Cursor, after
 
 
@@ -43,33 +49,6 @@ async def list_categories(db: AsyncSession) -> Sequence[Category]:
     return (await db.scalars(select(Category).order_by(Category.sort_order, Category.name))).all()
 
 
-def _self_enrollable_by(user_id: uuid.UUID) -> ColumnElement[bool]:
-    """Q-13: published, open to self-enrolment, and open to the user: the whole company,
-    or a department that is the user's own or one above it."""
-    own = (
-        select(Department.id, Department.parent_id)
-        .join(User, User.department_id == Department.id)
-        .where(User.id == user_id)
-        .cte("own_and_above", recursive=True)
-    )
-    # UNION, not UNION ALL: a cycle in the department tree must not loop forever.
-    own_and_above = own.union(
-        select(Department.id, Department.parent_id).join(own, Department.id == own.c.parent_id)
-    )
-    return and_(
-        Course.status == CourseStatus.PUBLISHED,
-        Course.self_enroll_enabled,
-        or_(
-            Course.self_enroll_scope == SelfEnrollScope.COMPANY,
-            Course.id.in_(
-                select(CourseDepartment.course_id).where(
-                    CourseDepartment.department_id.in_(select(own_and_above.c.id))
-                )
-            ),
-        ),
-    )
-
-
 async def list_catalog(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -79,7 +58,7 @@ async def list_catalog(
     limit: int,
 ) -> tuple[list[CatalogRow], int]:
     """Up to ``limit`` rows after ``cursor`` and the number of rows on all pages."""
-    conditions = [_self_enrollable_by(user_id)]
+    conditions = [self_enrollable_by(user_id)]
     if flt.category_id:
         # A parent category covers its children (4.7).
         conditions.append(
@@ -126,3 +105,54 @@ async def list_catalog(
         CatalogRow(course, enrollment, Cursor(int(r), a, course.id))
         for course, enrollment, r, a in rows
     ], total
+
+
+@dataclass(frozen=True)
+class CourseAccess:
+    course: Course
+    enrollment: Enrollment | None
+    self_enrollable: bool
+
+
+async def find_course(db: AsyncSession, user_id: uuid.UUID, slug: str) -> CourseAccess | None:
+    """The course with the caller's enrollment, removed ones included. Who may see it is
+    decided in the service."""
+    row = (
+        await db.execute(
+            select(Course, Enrollment, self_enrollable_by(user_id).label("self_enrollable"))
+            .outerjoin(
+                Enrollment, and_(Enrollment.course_id == Course.id, Enrollment.user_id == user_id)
+            )
+            .where(Course.slug == slug)
+        )
+    ).one_or_none()
+    return CourseAccess(row[0], row[1], row[2]) if row else None
+
+
+async def list_outline(
+    db: AsyncSession, course_id: uuid.UUID, user_id: uuid.UUID
+) -> list[tuple[Module, Lesson, ProgressStatus | None]]:
+    """Published lessons in course order, each with the caller's progress."""
+    rows = await db.execute(
+        select(Module, Lesson, LessonProgress.status)
+        .join(Lesson, Lesson.module_id == Module.id)
+        .outerjoin(
+            LessonProgress,
+            and_(LessonProgress.lesson_id == Lesson.id, LessonProgress.user_id == user_id),
+        )
+        .where(Lesson.course_id == course_id, visible_lesson())
+        .order_by(Module.position, Lesson.position)
+    )
+    return [(module, lesson, status) for module, lesson, status in rows]
+
+
+async def list_instructors(db: AsyncSession, course_id: uuid.UUID) -> list[tuple[User, str | None]]:
+    """With department names, the owner first."""
+    rows = await db.execute(
+        select(User, Department.name)
+        .join(CourseInstructor, CourseInstructor.user_id == User.id)
+        .outerjoin(Department, Department.id == User.department_id)
+        .where(CourseInstructor.course_id == course_id)
+        .order_by(CourseInstructor.is_owner.desc(), CourseInstructor.assigned_at, User.id)
+    )
+    return [(user, department) for user, department in rows]

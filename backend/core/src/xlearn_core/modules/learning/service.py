@@ -1,4 +1,4 @@
-"""My courses (UC-02 step 1)."""
+"""My courses (UC-02 step 1) and joining a course (UC-04)."""
 
 from __future__ import annotations
 
@@ -7,16 +7,18 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.course_queries import count_lessons, instructor_names
-from xlearn_core.common.db.models.learning import ProgressStatus
+from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus, ProgressStatus
 from xlearn_core.common.due import due_state, today_in_vietnam
 from xlearn_core.common.pagination import Cursor, PageInfo
 from xlearn_core.modules.learning import repository
 from xlearn_core.modules.learning.repository import MyEnrollmentsFilter
 from xlearn_core.modules.learning.schemas import (
+    EnrollmentOut,
     EnrollmentRow,
     LearningStatusCounts,
     MyEnrollmentsPage,
 )
+from xlearn_shared.problem import ProblemError
 
 
 async def list_my_enrollments(
@@ -78,3 +80,41 @@ async def list_my_enrollments(
             completed=counts.get(ProgressStatus.COMPLETED, 0),
         ),
     )
+
+
+def _existing(enrollment: Enrollment) -> EnrollmentOut:
+    """UC-04 1a: only an instructor can put a removed learner back."""
+    if enrollment.status == EnrollmentStatus.REMOVED:
+        raise ProblemError(403, "ENROLLMENT_REMOVED", "Bạn đã bị gỡ khỏi khóa học này")
+    return EnrollmentOut(
+        id=enrollment.id,
+        course_id=enrollment.course_id,
+        type=enrollment.type,
+        status=enrollment.status,
+        due_date=enrollment.due_date,
+        progress_pct=float(enrollment.progress_pct),
+        last_lesson_id=enrollment.last_lesson_id,
+        enrolled_at=enrollment.enrolled_at,
+        completed_at=enrollment.completed_at,
+    )
+
+
+async def enroll(
+    db: AsyncSession, user_id: uuid.UUID, course_id: uuid.UUID
+) -> tuple[EnrollmentOut, bool]:
+    """The caller's enrollment and whether this call created it."""
+    enrollment = await repository.find_enrollment(db, user_id, course_id)
+    if enrollment:
+        return _existing(enrollment), False
+
+    allowed = await repository.self_enrollable(db, user_id, course_id)
+    if allowed is None:
+        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy khóa học")
+    if not allowed:
+        raise ProblemError(403, "SELF_ENROLL_NOT_ALLOWED", "Bạn không thể tự tham gia khóa học này")
+
+    created = await repository.add_self_enrollment(db, user_id, course_id)
+    await db.commit()
+    enrollment = await repository.find_enrollment(db, user_id, course_id)
+    assert enrollment is not None
+    return _existing(enrollment), created

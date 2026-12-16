@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 
 import type { DueState } from './format'
 import { Pill } from './Pill'
+import { ProgressBar } from './ProgressBar'
 import type { CourseView } from './view'
 
 export type CourseMeta = { icon: ReactNode; text: string }
@@ -51,28 +52,13 @@ function Tags({ item }: { item: CourseItem }) {
 function CourseProgress({ item, className }: { item: CourseItem; className?: string }) {
   if (!item.progress) return null
   const { pct, completed } = item.progress
-  // Never round up to 100 % while something is left.
-  const shown = pct >= 100 ? 100 : Math.min(99, Math.round(pct))
   return (
-    <div className={cn('flex items-center gap-2.5', className)}>
-      <div
-        role="progressbar"
-        aria-label={`Tiến độ khóa ${item.title}`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={shown}
-        className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-subtle"
-      >
-        <div
-          className={cn(
-            'h-full rounded-full',
-            completed ? 'bg-success' : item.dueState === 'NONE' ? 'bg-primary' : 'bg-warning',
-          )}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <span className="w-10 text-right text-[13px] leading-5 font-semibold">{shown}%</span>
-    </div>
+    <ProgressBar
+      label={`Tiến độ khóa ${item.title}`}
+      pct={pct}
+      tone={completed ? 'success' : item.dueState === 'NONE' ? 'brand' : 'warning'}
+      className={className}
+    />
   )
 }
 

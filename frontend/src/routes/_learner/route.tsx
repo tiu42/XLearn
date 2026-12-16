@@ -1,7 +1,10 @@
-import { createFileRoute, Outlet } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Outlet, useParams } from '@tanstack/react-router'
 
 import { AppShell, type NavItem } from '@/components/app/AppShell'
 import { requireUser } from '@/features/auth/guards'
+import { courseDetailQuery } from '@/features/catalog/api'
+import { membership } from '@/features/catalog/course-detail/outline'
 
 // Order and icons from Figma 318:17170.
 const NAV: NavItem[] = [
@@ -19,10 +22,26 @@ export const Route = createFileRoute('/_learner')({
   component: LearnerLayout,
 })
 
+/**
+ * A course page belongs to "Khóa học của tôi" once joined, else to the catalog, as its
+ * breadcrumb says. null while unknown: better no highlight than the wrong one.
+ */
+function useActiveNav(): NavItem['to'] | null {
+  const { slug } = useParams({ strict: false })
+  const { data, isPending } = useQuery({
+    ...courseDetailQuery(slug ?? ''),
+    enabled: slug !== undefined,
+  })
+  if (slug === undefined) return undefined
+  if (data) return membership(data) ? '/my-courses' : '/courses'
+  return isPending ? null : '/courses'
+}
+
 function LearnerLayout() {
+  const activeTo = useActiveNav()
   const { me } = Route.useRouteContext()
   return (
-    <AppShell space="learn" nav={NAV} me={me}>
+    <AppShell space="learn" nav={NAV} activeTo={activeTo} me={me}>
       <Outlet />
     </AppShell>
   )

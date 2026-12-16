@@ -9,10 +9,11 @@ from datetime import date
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, case, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.course_queries import CourseSearch, visible_lesson
-from xlearn_core.common.db.models.content import Course, Lesson, Module
+from xlearn_core.common.course_queries import CourseSearch, self_enrollable_by, visible_lesson
+from xlearn_core.common.db.models.content import Course, CourseStatus, Lesson, Module
 from xlearn_core.common.db.models.learning import (
     Enrollment,
     EnrollmentStatus,
@@ -22,6 +23,7 @@ from xlearn_core.common.db.models.learning import (
 )
 from xlearn_core.common.due import due_rank
 from xlearn_core.common.pagination import Cursor, after
+from xlearn_shared.ids import uuid7
 
 
 @dataclass(frozen=True)
@@ -119,3 +121,38 @@ async def count_completed_lessons(
         .group_by(LessonProgress.enrollment_id)
     )
     return {enrollment_id: count for enrollment_id, count in rows}
+
+
+async def find_enrollment(
+    db: AsyncSession, user_id: uuid.UUID, course_id: uuid.UUID
+) -> Enrollment | None:
+    """Removed ones included."""
+    return (
+        await db.scalars(
+            select(Enrollment).where(
+                Enrollment.user_id == user_id, Enrollment.course_id == course_id
+            )
+        )
+    ).one_or_none()
+
+
+async def self_enrollable(
+    db: AsyncSession, user_id: uuid.UUID, course_id: uuid.UUID
+) -> bool | None:
+    """Q-13 for one course; None when there is no such published course."""
+    return await db.scalar(
+        select(self_enrollable_by(user_id)).where(
+            Course.id == course_id, Course.status == CourseStatus.PUBLISHED
+        )
+    )
+
+
+async def add_self_enrollment(db: AsyncSession, user_id: uuid.UUID, course_id: uuid.UUID) -> bool:
+    """False when an enrollment appeared in the meantime (double click, an assignment)."""
+    inserted = await db.scalar(
+        insert(Enrollment)
+        .values(id=uuid7(), user_id=user_id, course_id=course_id, type=EnrollmentType.SELF)
+        .on_conflict_do_nothing(index_elements=[Enrollment.user_id, Enrollment.course_id])
+        .returning(Enrollment.id)
+    )
+    return inserted is not None

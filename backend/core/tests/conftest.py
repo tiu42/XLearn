@@ -43,6 +43,7 @@ if sys.platform == "win32":
     # psycopg async cannot run on the Proactor loop that TestClient would create.
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
+from course_world import World  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.engine import Engine  # noqa: E402
 from sqlalchemy.exc import OperationalError  # noqa: E402
@@ -107,3 +108,13 @@ def db(owner_engine: Engine) -> Iterator[Engine]:
     finally:
         r.close()
     yield owner_engine
+
+
+@pytest.fixture
+def world(db: Engine) -> Iterator[World]:
+    from fastapi.testclient import TestClient
+
+    from xlearn_core.main import app
+
+    with TestClient(app, base_url="https://testserver") as client:
+        yield World(db, client)

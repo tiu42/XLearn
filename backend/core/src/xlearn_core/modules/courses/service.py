@@ -1,17 +1,30 @@
-"""Course catalog (UC-02 step 2)."""
+"""Course catalog (UC-02 step 2) and course detail (UC-03)."""
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.course_queries import count_lessons, instructor_names
+from xlearn_core.common.db.models.content import CourseStatus, LessonType
+from xlearn_core.common.db.models.learning import EnrollmentStatus, ProgressStatus
 from xlearn_core.common.due import due_state, today_in_vietnam
 from xlearn_core.common.pagination import Cursor, PageInfo
 from xlearn_core.modules.courses import repository
-from xlearn_core.modules.courses.repository import CatalogFilter
-from xlearn_core.modules.courses.schemas import CatalogPage, CategoryOut, CourseCard
+from xlearn_core.modules.courses.repository import CatalogFilter, CourseAccess
+from xlearn_core.modules.courses.schemas import (
+    CatalogPage,
+    CategoryOut,
+    CourseCard,
+    CourseDetail,
+    CourseDetailEnrollment,
+    CourseInstructorRef,
+    LessonOutline,
+    ModuleOutline,
+)
+from xlearn_shared.problem import ProblemError
 
 
 async def list_categories(db: AsyncSession) -> list[CategoryOut]:
@@ -64,4 +77,112 @@ async def list_catalog(
             next_cursor=rows[-1].cursor.encode() if has_more else None, has_more=has_more
         ),
         total_count=total,
+    )
+
+
+def _can_view(access: CourseAccess) -> bool:
+    """Members also see an archived course (their history); a removed learner only a
+    published one; everybody else what their catalog lists."""
+    if access.enrollment is None:
+        return access.self_enrollable
+    if access.enrollment.status == EnrollmentStatus.REMOVED:
+        return access.course.status == CourseStatus.PUBLISHED
+    return access.course.status != CourseStatus.DRAFT
+
+
+def resume_lesson_id(
+    lessons: Sequence[LessonOutline], last_lesson_id: uuid.UUID | None
+) -> uuid.UUID | None:
+    """Where "Tiếp tục học" goes: the last opened lesson while it is unfinished, else the
+    next open lesson after it, else the first open one. With nothing left: the first lesson."""
+    if not lessons:
+        return None
+    last = next((i for i, lesson in enumerate(lessons) if lesson.id == last_lesson_id), 0)
+    for lesson in (*lessons[last:], *lessons[:last]):
+        if lesson.progress_status != ProgressStatus.COMPLETED and not lesson.locked:
+            return lesson.id
+    return lessons[0].id
+
+
+async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) -> CourseDetail:
+    # PostgreSQL text cannot hold NUL.
+    access = None if "\x00" in slug else await repository.find_course(db, user_id, slug)
+    if access is None or not _can_view(access):
+        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy khóa học")
+    course, enrollment = access.course, access.enrollment
+    member = enrollment is not None and enrollment.status != EnrollmentStatus.REMOVED
+
+    rows = await repository.list_outline(db, course.id, user_id)
+    visible = {lesson.id for _, lesson, _ in rows}
+    completed = {
+        lesson.id for _, lesson, status in rows if member and status == ProgressStatus.COMPLETED
+    }
+    modules: list[ModuleOutline] = []
+    for module, lesson, status in rows:
+        if not modules or modules[-1].id != module.id:
+            modules.append(
+                ModuleOutline(
+                    id=module.id, title=module.title, is_default=module.is_default, lessons=[]
+                )
+            )
+        # A prerequisite learners can no longer open must not block them for good.
+        needs = lesson.prerequisite_lesson_id
+        prerequisite = needs if needs in visible else None
+        modules[-1].lessons.append(
+            LessonOutline(
+                id=lesson.id,
+                title=lesson.title,
+                type=lesson.type,
+                is_required=lesson.is_required,
+                estimated_minutes=lesson.estimated_minutes,
+                progress_status=(status or ProgressStatus.NOT_STARTED) if member else None,
+                locked=(
+                    prerequisite is not None
+                    and prerequisite not in completed
+                    and lesson.id not in completed
+                ),
+                prerequisite_lesson_id=prerequisite,
+            )
+        )
+    lessons = [lesson for module in modules for lesson in module.lessons]
+
+    return CourseDetail(
+        id=course.id,
+        slug=course.slug,
+        title=course.title,
+        short_description=course.short_description,
+        description=course.description,
+        cover_url=None,  # until the Media module can sign URLs (UC-15)
+        level=course.level,
+        estimated_minutes=course.estimated_minutes,
+        published_at=course.published_at,
+        self_enroll_enabled=course.self_enroll_enabled,
+        self_enroll_scope=course.self_enroll_scope,
+        can_self_enroll=enrollment is None and access.self_enrollable,
+        completion_rule=course.completion_rule,
+        issues_certificate=course.issues_certificate,
+        certificate_validity_months=course.certificate_validity_months,
+        lesson_count=len(lessons),
+        quiz_count=sum(lesson.type == LessonType.QUIZ for lesson in lessons),
+        instructors=[
+            CourseInstructorRef(id=user.id, full_name=user.full_name, department_name=department)
+            for user, department in await repository.list_instructors(db, course.id)
+        ],
+        modules=modules,
+        enrollment=CourseDetailEnrollment(
+            id=enrollment.id,
+            type=enrollment.type,
+            status=enrollment.status,
+            progress_pct=float(enrollment.progress_pct),
+            completed_lesson_count=len(completed),
+            due_date=enrollment.due_date,
+            due_state=due_state(enrollment, today_in_vietnam()),
+            enrolled_at=enrollment.enrolled_at,
+            removed_at=enrollment.removed_at,
+            resume_lesson_id=(
+                resume_lesson_id(lessons, enrollment.last_lesson_id) if member else None
+            ),
+        )
+        if enrollment
+        else None,
     )

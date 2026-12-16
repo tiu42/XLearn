@@ -1,4 +1,4 @@
-"""SQL pieces shared by the course lists: catalog (Courses) and my courses (Learning)."""
+"""SQL pieces shared by the Courses and Learning modules."""
 
 from __future__ import annotations
 
@@ -8,19 +8,22 @@ from collections import defaultdict
 from collections.abc import Collection
 from typing import Any
 
-from sqlalchemy import ColumnElement, String, and_, case, func, literal, select
+from sqlalchemy import ColumnElement, String, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.db.models.content import (
     ContentStatus,
     Course,
+    CourseDepartment,
     CourseInstructor,
+    CourseStatus,
     CourseTag,
     Lesson,
     Module,
+    SelfEnrollScope,
     Tag,
 )
-from xlearn_core.common.db.models.core import User
+from xlearn_core.common.db.models.core import Department, User
 
 
 def _plain(value: ColumnElement[Any]) -> ColumnElement[str]:
@@ -68,6 +71,33 @@ class CourseSearch:
 def clean_query(q: str | None) -> str | None:
     """None when there is nothing to search. PostgreSQL text cannot hold NUL."""
     return (q or "").replace("\x00", "").strip() or None
+
+
+def self_enrollable_by(user_id: uuid.UUID) -> ColumnElement[bool]:
+    """Q-13: published, open to self-enrolment, and open to the user: the whole company,
+    or a department that is the user's own or one above it."""
+    own = (
+        select(Department.id, Department.parent_id)
+        .join(User, User.department_id == Department.id)
+        .where(User.id == user_id)
+        .cte("own_and_above", recursive=True)
+    )
+    # UNION, not UNION ALL: a cycle in the department tree must not loop forever.
+    own_and_above = own.union(
+        select(Department.id, Department.parent_id).join(own, Department.id == own.c.parent_id)
+    )
+    return and_(
+        Course.status == CourseStatus.PUBLISHED,
+        Course.self_enroll_enabled,
+        or_(
+            Course.self_enroll_scope == SelfEnrollScope.COMPANY,
+            Course.id.in_(
+                select(CourseDepartment.course_id).where(
+                    CourseDepartment.department_id.in_(select(own_and_above.c.id))
+                )
+            ),
+        ),
+    )
 
 
 def visible_lesson() -> ColumnElement[bool]:

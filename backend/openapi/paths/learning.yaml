@@ -1,10 +1,27 @@
 # openapi/paths/learning.yaml — Tag Enrollment & Progress. Served by Core API (Learning Progress Module).
-# Only the UC-02 read; enrolling and progress are added with UC-04, UC-05.
+# Only UC-02 and UC-04; lesson progress is added with UC-05.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Enrollment & Progress', version: 1.0.0 }
 paths: {}
 components:
   pathItems:
+    courseEnrollments:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      post:
+        tags: [Enrollment & Progress]
+        operationId: enrollCourse
+        summary: 'Tự tham gia khóa học (không chờ duyệt, UC-04)'
+        description: 'Khóa không bật tự đăng ký hoặc người gọi ngoài đối tượng trả 403 SELF_ENROLL_NOT_ALLOWED (Q-13). Người đã bị gỡ khỏi khóa trả 403 ENROLLMENT_REMOVED (UC-04 1a). Khóa không tồn tại hoặc chưa xuất bản trả 404. Không có API rời khóa.'
+        x-roles: [LEARNER]
+        x-uc: [UC-04]
+        x-db-table: learning.enrollments, content.courses, content.course_departments
+        responses:
+          '201': { description: 'Đã tham gia, vào học ngay (type = SELF)', content: { application/json: { schema: { $ref: '#/components/schemas/Enrollment' } } } }
+          '200': { description: Đã tham gia từ trước, content: { application/json: { schema: { $ref: '#/components/schemas/Enrollment' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
     myEnrollments:
       get:
         tags: [Enrollment & Progress]
@@ -49,6 +66,20 @@ components:
         notStarted: { type: integer }
         inProgress: { type: integer }
         completed: { type: integer }
+    Enrollment:
+      type: object
+      x-db-table: learning.enrollments
+      required: [id, courseId, type, status, dueDate, progressPct, lastLessonId, enrolledAt, completedAt]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        type: { $ref: './courses.yaml#/components/schemas/EnrollmentType' }
+        status: { $ref: './courses.yaml#/components/schemas/EnrollmentStatus' }
+        dueDate: { type: [string, 'null'], format: date }
+        progressPct: { type: number, minimum: 0, maximum: 100, description: Chỉ tính bài bắt buộc }
+        lastLessonId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        enrolledAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        completedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
     EnrollmentRow:
       type: object
       x-db-table: learning.enrollments

@@ -54,6 +54,7 @@ ignore_missing_imports = true
 testpaths = ["core/tests", "ai/tests", "db/tests"]
 asyncio_mode = "auto"
 addopts = "--import-mode=importlib"
+pythonpath = ["core/tests"]  # helpers the tests import, e.g. course_world
 asyncio_default_fixture_loop_scope = "function"
 
 # 10.6: dependency rules enforced by import-linter (`uv run lint-imports`)

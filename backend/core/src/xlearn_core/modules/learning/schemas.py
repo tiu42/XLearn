@@ -14,6 +14,18 @@ from xlearn_core.common.pagination import PageInfo
 from xlearn_core.common.schemas import ApiModel
 
 
+class EnrollmentOut(ApiModel):
+    id: uuid.UUID
+    course_id: uuid.UUID
+    type: EnrollmentType
+    status: EnrollmentStatus
+    due_date: date | None
+    progress_pct: float = Field(ge=0, le=100)
+    last_lesson_id: uuid.UUID | None
+    enrolled_at: datetime
+    completed_at: datetime | None
+
+
 class EnrollmentRow(ApiModel):
     id: uuid.UUID
     course_id: uuid.UUID
