@@ -2,11 +2,14 @@
 
 Called by ``cli seed-dev`` after the accounts exist. Safe to run again: a course that
 is already there (by slug) is left as it is, with its enrollments; only text lessons
-that have no body yet are given one.
+that have no body yet are given one, and slide lessons without a deck a deck, whose images
+go to object storage.
 """
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -14,6 +17,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import storage
 from xlearn_core.common.db.models.content import (
     Category,
     CompletionRule,
@@ -27,8 +31,14 @@ from xlearn_core.common.db.models.content import (
     Lesson,
     LessonRevision,
     LessonType,
+    MediaAsset,
+    MediaKind,
+    MediaStatus,
     Module,
     SelfEnrollScope,
+    Slide,
+    SlideDeck,
+    SlideDeckStatus,
     Tag,
 )
 from xlearn_core.common.db.models.core import Department, User
@@ -39,7 +49,8 @@ from xlearn_core.common.db.models.learning import (
     LessonProgress,
     ProgressStatus,
 )
-from xlearn_core.dev_lesson_texts import DEFAULT_TEXT, TEXTS, document, plain_text
+from xlearn_core.dev_lesson_texts import DEFAULT_TEXT, TEXTS, Node, document, plain_text
+from xlearn_core.dev_slides import DECKS, IMAGES, SAMPLE, SeedDeck
 from xlearn_shared.ids import uuid7
 
 LEARNER = "learner@x.internal"
@@ -423,6 +434,7 @@ async def seed_courses(db: AsyncSession) -> int:
         if seed.enrollment:
             await _enroll(db, learner, instructor, course, lessons, seed.enrollment, now, index)
     await _add_lesson_texts(db, instructor, now)
+    await _add_slide_decks(db, instructor, now)
     await db.commit()
     return created
 
@@ -548,16 +560,95 @@ async def _add_lesson_texts(db: AsyncSession, instructor: User, now: datetime) -
         )
     )
     for lesson in lessons.all():
-        body = document(TEXTS.get(lesson.title, DEFAULT_TEXT))
-        revision = LessonRevision(
+        await _publish_body(db, lesson, TEXTS.get(lesson.title, DEFAULT_TEXT), instructor, now)
+
+
+async def _publish_body(
+    db: AsyncSession, lesson: Lesson, blocks: tuple[Node, ...], instructor: User, now: datetime
+) -> None:
+    body = document(blocks)
+    revision = LessonRevision(
+        id=uuid7(),
+        lesson_id=lesson.id,
+        revision_no=1,
+        body=body,
+        body_text=plain_text(body),
+        created_by=instructor.id,
+        published_at=now,
+    )
+    db.add(revision)
+    await db.flush()
+    lesson.published_revision_id = lesson.draft_revision_id = revision.id
+
+
+async def _add_slide_decks(db: AsyncSession, instructor: User, now: datetime) -> None:
+    """Like the texts, only in the sample courses and only where there is no deck yet."""
+    lessons = await db.scalars(
+        select(Lesson)
+        .join(Course, Course.id == Lesson.course_id)
+        .where(
+            Course.slug.in_([seed.slug for seed in COURSES]),
+            Lesson.type == LessonType.SLIDES,
+            Lesson.status == ContentStatus.PUBLISHED,
+            ~select(SlideDeck.id).where(SlideDeck.lesson_id == Lesson.id).exists(),
+        )
+    )
+    images: dict[str, list[MediaAsset]] = {}
+    for lesson in lessons.all():
+        seed = DECKS.get(lesson.title, SAMPLE)
+        if seed.name not in images:
+            images[seed.name] = await _slide_images(db, seed, instructor)
+        deck = SlideDeck(
             id=uuid7(),
             lesson_id=lesson.id,
-            revision_no=1,
-            body=body,
-            body_text=plain_text(body),
+            version=1,
+            status=SlideDeckStatus.ACCEPTED,
+            speaker_notes_visible=seed.notes_visible,
             created_by=instructor.id,
-            published_at=now,
+            accepted_by=instructor.id,
+            accepted_at=now,
         )
-        db.add(revision)
+        db.add(deck)
         await db.flush()
-        lesson.published_revision_id = lesson.draft_revision_id = revision.id
+        for n, (slide, image) in enumerate(zip(seed.slides, images[seed.name], strict=True), 1):
+            db.add(
+                Slide(
+                    id=uuid7(),
+                    deck_id=deck.id,
+                    position=n,
+                    title=slide.title,
+                    text_content=f"{slide.title}\n{slide.text}",
+                    speaker_notes=slide.notes,
+                    image_media_asset_id=image.id,
+                )
+            )
+        if lesson.published_revision_id is None and lesson.draft_revision_id is None:
+            await _publish_body(db, lesson, seed.about, instructor, now)
+
+
+async def _slide_images(db: AsyncSession, seed: SeedDeck, instructor: User) -> list[MediaAsset]:
+    """Uploads the page images; lessons with the same deck share them. The hash in the key
+    gives a changed image a new address."""
+    await asyncio.to_thread(storage.ensure_bucket)
+    assets = []
+    for n in range(1, len(seed.slides) + 1):
+        data = await asyncio.to_thread((IMAGES / seed.name / f"{n}.webp").read_bytes)
+        digest = hashlib.sha256(data).hexdigest()
+        key = f"slides/dev/{seed.name}/{n}-{digest[:12]}.webp"
+        await asyncio.to_thread(storage.upload, key, data, "image/webp")
+        asset = await db.scalar(select(MediaAsset).where(MediaAsset.storage_key == key))
+        if asset is None:
+            asset = MediaAsset(
+                id=uuid7(),
+                kind=MediaKind.IMAGE,
+                storage_key=key,
+                mime_type="image/webp",
+                size_bytes=len(data),
+                checksum_sha256=digest,
+                status=MediaStatus.READY,
+                uploaded_by=instructor.id,
+            )
+            db.add(asset)
+            await db.flush()
+        assets.append(asset)
+    return assets
