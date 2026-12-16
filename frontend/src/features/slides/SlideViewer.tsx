@@ -60,7 +60,7 @@ export function SlideViewer({
       role="group"
       aria-label="Trình xem slide"
       className={cn(
-        'flex flex-col overflow-hidden bg-subtle',
+        'relative flex flex-col overflow-hidden bg-subtle',
         fullscreen.active ? 'h-full' : 'rounded-[10px] border',
       )}
     >
@@ -72,7 +72,17 @@ export function SlideViewer({
       >
         <SlideImage key={slide.imageUrl} slide={slide} onReload={onReload} />
       </div>
-      <div className="flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 border-t bg-surface px-4 py-2.5">
+      {/* Full screen: over the slide, and out of sight until the pointer or Tab gets there.
+          Touch screens cannot hover, so the bar stays below the slide. */}
+      <div
+        // A clicked button would keep the focus, and the next arrow key would bring the bar back.
+        onMouseDown={(event) => event.preventDefault()}
+        className={cn(
+          'flex min-h-16 flex-wrap items-center gap-x-3 gap-y-2 border-t bg-surface px-4 py-2.5',
+          fullscreen.active &&
+            '[@media(hover:hover)]:absolute [@media(hover:hover)]:inset-x-0 [@media(hover:hover)]:bottom-0 [@media(hover:hover)]:not-hover:not-has-focus-visible:opacity-0 motion-safe:transition-opacity',
+        )}
+      >
         <Button
           variant="outline"
           size="s"
