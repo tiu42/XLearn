@@ -179,6 +179,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lessons/{lessonId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Nội dung bài học bản đã xuất bản cho Learner
+         * @description Trả bản published_revision. Chưa tham gia khóa → 403 NOT_ENROLLED; đã bị gỡ → 403 ENROLLMENT_REMOVED; chưa xong bài điều kiện → 403 PREREQUISITE_REQUIRED (UC-06 1a). Bài chưa xuất bản hoặc thuộc khóa người gọi không được xem → 404.
+         */
+        get: operations["getLesson"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/learning-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi lô sự kiện học của bài đọc (mở bài, vị trí đọc, đọc tới cuối)
+         * @description Xử lý theo thứ tự, gửi lại lô cũ không đổi kết quả (UC-06 3a). Bài TEXT hoàn thành khi nhận TEXT_SCROLL_END: client gửi khi đã mở bài ≥ 5 giây và đã thấy cuối bài. Sự kiện không được phép (chưa tham gia, đã bị gỡ, bài còn khóa, không phải bài TEXT) bị bỏ qua và liệt kê ở rejected, các sự kiện khác vẫn được ghi. Đủ điều kiện hoàn thành khóa ALL_LESSONS thì enrollment chuyển COMPLETED.
+         */
+        post: operations["postLearningEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/enrollments": {
         parameters: {
             query?: never;
@@ -415,6 +457,45 @@ export interface components {
             enrolledAt: components["schemas"]["Timestamp"];
             completedAt: components["schemas"]["Timestamp"] | null;
         };
+        LessonLearnerView: {
+            id: components["schemas"]["Uuid"];
+            courseId: components["schemas"]["Uuid"];
+            title: string;
+            type: components["schemas"]["LessonType"];
+            /** @description Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định. null khi không phải bài TEXT hoặc bài chưa có nội dung */
+            body: {
+                [key: string]: unknown;
+            } | null;
+            /** @description Lúc xuất bản bản đang xem */
+            updatedAt: components["schemas"]["Timestamp"] | null;
+            progressStatus: components["schemas"]["LessonProgressStatus"];
+            /** @description Bài TEXT: thứ tự khối cấp 1 đang đọc dở, đếm từ 0 */
+            resumeBlockIndex: number | null;
+        };
+        LearningEvent: {
+            clientEventId: components["schemas"]["Uuid"];
+            lessonId: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            type: "LESSON_OPEN" | "TEXT_PROGRESS" | "TEXT_SCROLL_END";
+            /** @description Thứ tự khối cấp 1 đang đọc, bắt buộc với TEXT_PROGRESS */
+            blockIndex?: number;
+        };
+        LearningEventBatch: {
+            events: components["schemas"]["LearningEvent"][];
+        };
+        LearningEventResult: {
+            accepted: number;
+            rejected: {
+                clientEventId: components["schemas"]["Uuid"];
+                /** @description NOT_FOUND, NOT_ENROLLED, ENROLLMENT_REMOVED, PREREQUISITE_REQUIRED, LESSON_TYPE_MISMATCH */
+                code: string;
+            }[];
+            /** @description Các bài vừa được cập nhật */
+            lessons: {
+                lessonId: components["schemas"]["Uuid"];
+                status: components["schemas"]["LessonProgressStatus"];
+            }[];
+        };
         /**
          * @description NOT_STARTED: enrollment ACTIVE, tiến độ 0% và chưa mở bài nào. COMPLETED: enrollment COMPLETED
          * @enum {string}
@@ -499,6 +580,7 @@ export interface components {
         Cursor: string;
         Limit: number;
         CourseId: components["schemas"]["Uuid"];
+        LessonId: components["schemas"]["Uuid"];
     };
     requestBodies: never;
     headers: {
@@ -778,6 +860,58 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getLesson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bài học cho Learner */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonLearnerView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postLearningEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearningEventBatch"];
+            };
+        };
+        responses: {
+            /** @description Kết quả ghi và trạng thái bài sau khi tính */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningEventResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     listMyEnrollments: {
