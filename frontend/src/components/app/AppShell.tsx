@@ -21,6 +21,8 @@ export type NavItem = {
 type AppShellProps = {
   space: Space
   nav: NavItem[]
+  /** The item to highlight when the URL does not tell; null for none. */
+  activeTo?: NavItem['to'] | null
   me: Me
   children: ReactNode
 }
@@ -29,7 +31,15 @@ const FOCUS = 'outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focu
 const ITEM =
   'group/nav relative flex h-11 shrink-0 items-center gap-3 overflow-hidden rounded-[10px] px-3 text-sm leading-[21px] font-medium whitespace-nowrap text-text-secondary'
 
-function NavEntry({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+function NavEntry({
+  item,
+  activeTo,
+  collapsed,
+}: {
+  item: NavItem
+  activeTo: AppShellProps['activeTo']
+  collapsed: boolean
+}) {
   const content = (
     <>
       <span className="absolute top-2.5 left-0 hidden h-6 w-[3px] rounded-r-[3px] bg-primary group-data-[status=active]/nav:block" />
@@ -52,8 +62,14 @@ function NavEntry({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
     <Link
       to={item.to}
       title={collapsed ? item.label : undefined}
-      // A space's home page would otherwise match every page under it.
-      activeOptions={{ exact: SPACES.some((s) => s.to === item.to), includeSearch: false }}
+      // A space's home page would otherwise match every page under it; with activeTo the
+      // URL must not light up a second item.
+      activeOptions={{
+        exact: activeTo !== undefined || SPACES.some((s) => s.to === item.to),
+        includeSearch: false,
+      }}
+      data-status={activeTo === item.to ? 'active' : undefined}
+      aria-current={activeTo === item.to ? 'true' : undefined}
       className={cn(
         ITEM,
         FOCUS,
@@ -69,7 +85,7 @@ function NavEntry({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
  * Layout of the three spaces (4.3). Sidebar from Figma: 248 px (318:17170) or 72 px with
  * icons only (318:17408). The account card opens the role switcher.
  */
-export function AppShell({ space, nav, me, children }: AppShellProps) {
+export function AppShell({ space, nav, activeTo, me, children }: AppShellProps) {
   const [collapsed, setCollapsed] = useSidebarCollapsed(me.id)
 
   return (
@@ -127,7 +143,7 @@ export function AppShell({ space, nav, me, children }: AppShellProps) {
           className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto"
         >
           {nav.map((item) => (
-            <NavEntry key={item.label} item={item} collapsed={collapsed} />
+            <NavEntry key={item.label} item={item} activeTo={activeTo} collapsed={collapsed} />
           ))}
         </nav>
         <UserMenu me={me} space={space} collapsed={collapsed} />
