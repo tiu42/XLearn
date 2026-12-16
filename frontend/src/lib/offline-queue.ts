@@ -13,6 +13,10 @@ type Entry = {
   /** Index of the top-level block being read. */
   block?: number
   end?: boolean
+  /** Slide being viewed, from 1. */
+  slide?: number
+  /** Number of the last slide, once it has been reached: the lesson is finished. */
+  lastSlide?: number
 }
 type Queue = Record<string, Entry>
 
@@ -56,12 +60,15 @@ export function queued(userId: string, lessonId: string): Entry | undefined {
 
 function toEvents(lessonId: string, entry: Entry): LearningEvent[] {
   const events: LearningEvent[] = []
-  const add = (event: Pick<LearningEvent, 'type' | 'blockIndex'>) =>
+  const add = (event: Pick<LearningEvent, 'type' | 'blockIndex' | 'slideNo'>) =>
     // Not crypto.randomUUID(): it is missing on plain http, as in a LAN demo.
     events.push({ clientEventId: uuid(), lessonId, ...event })
   if (entry.open) add({ type: 'LESSON_OPEN' })
   if (entry.block !== undefined) add({ type: 'TEXT_PROGRESS', blockIndex: entry.block })
   if (entry.end) add({ type: 'TEXT_SCROLL_END' })
+  // A finished lesson starts over next time, so where it was left no longer matters.
+  const slideNo = entry.lastSlide ?? entry.slide
+  if (slideNo !== undefined) add({ type: 'SLIDE_VIEW', slideNo })
   return events
 }
 
@@ -94,7 +101,7 @@ async function sendBatch(userId: string): Promise<Sent> {
     if (JSON.stringify(queue[lessonId]) === JSON.stringify(entry)) delete queue[lessonId]
   }
   write(userId, queue)
-  return { statusChanged: batch.some(([, entry]) => entry.open || entry.end) }
+  return { statusChanged: batch.some(([, entry]) => entry.open || entry.end || entry.lastSlide) }
 }
 
 let running: Promise<boolean> | null = null
