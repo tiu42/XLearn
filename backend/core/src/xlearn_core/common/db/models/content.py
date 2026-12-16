@@ -5,8 +5,21 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import datetime
+from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, SmallInteger, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from xlearn_core.common.db.models.core import pg_enum
@@ -187,10 +200,34 @@ class Lesson(Base):
     prerequisite_lesson_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("content.lessons.id")
     )
-    # FKs come with content.lesson_revisions
-    published_revision_id: Mapped[uuid.UUID | None]
-    draft_revision_id: Mapped[uuid.UUID | None]
+    # use_alter: lessons and lesson_revisions point at each other.
+    published_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("content.lesson_revisions.id", use_alter=True)
+    )
+    draft_revision_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("content.lesson_revisions.id", use_alter=True)
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class LessonRevision(Base):
+    """Never changes after it is created; only published_at is stamped later."""
+
+    __tablename__ = "lesson_revisions"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.lessons.id"))
+    revision_no: Mapped[int] = mapped_column(Integer)
+    body: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # ProseMirror JSON
+    body_text: Mapped[str | None] = mapped_column(Text)
+    ai_assisted: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    # Instructors and admins only (Q-16, UC-18).
+    ai_char_ratio: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    source_annotations: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

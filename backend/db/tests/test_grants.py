@@ -93,3 +93,20 @@ def test_content_and_learning_privileges() -> None:
             pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
         finally:
             engine.dispose()
+
+
+def test_lesson_revisions_cannot_be_rewritten() -> None:
+    """A revision never changes after it is created (7.3); only published_at is stamped."""
+    sql = text(
+        "SELECT has_column_privilege(t, 'body', 'UPDATE'),"
+        " has_column_privilege(t, 'published_at', 'UPDATE')"
+        " FROM (VALUES ('content.lesson_revisions')) AS v (t)"
+    )
+    engine = create_engine(settings.core_db_url)
+    try:
+        with engine.connect() as conn:
+            assert tuple(conn.execute(sql).one()) == (False, True)
+    except OperationalError as exc:
+        pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
+    finally:
+        engine.dispose()
