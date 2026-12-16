@@ -24,6 +24,10 @@ def slug(world: World, course_id: uuid.UUID) -> str:
         )
 
 
+def enroll(world: World, course_id: uuid.UUID) -> Any:
+    return world.client.post(f"/courses/{course_id}/enrollments")
+
+
 def progress(world: World, enrollment: uuid.UUID, lesson: uuid.UUID, status: str) -> None:
     world.execute(
         "INSERT INTO learning.lesson_progress (user_id, lesson_id, enrollment_id, status) "
@@ -39,6 +43,7 @@ def test_needs_login(world: World) -> None:
     course = world.course("A")
     world.client.headers.pop("Authorization")
     assert detail(world, course).status_code == 401
+    assert enroll(world, course).status_code == 401
 
 
 def test_not_joined(world: World) -> None:
@@ -221,9 +226,49 @@ def test_department_scope(world: World) -> None:
     other = world.course("B", departments=(world.it,))
     assert detail(world, mine).status_code == 200
     assert detail(world, other).status_code == 404
+    assert enroll(world, mine).status_code == 201
+    res = enroll(world, other)
+    assert (res.status_code, res.json()["code"]) == (403, "SELF_ENROLL_NOT_ALLOWED")
 
 
 @pytest.mark.parametrize("slug", ["khong-co", "a%00b"])
 def test_unknown_slug(world: World, slug: str) -> None:
     res = world.client.get(f"/course-slugs/{slug}")
     assert (res.status_code, res.json()["code"]) == (404, "NOT_FOUND")
+
+
+def test_enroll(world: World) -> None:
+    course = world.course("A")
+    res = enroll(world, course)
+    assert res.status_code == 201
+    body = res.json()
+    assert (body["type"], body["status"], body["progressPct"]) == ("SELF", "ACTIVE", 0)
+    assert (body["courseId"], body["dueDate"]) == (str(course), None)
+    assert world.mine() == ["A"]
+    assert detail(world, course).json()["enrollment"]["id"] == body["id"]
+
+    again = enroll(world, course)
+    assert (again.status_code, again.json()["id"]) == (200, body["id"])
+
+
+def test_enroll_keeps_an_assigned_enrollment(world: World) -> None:
+    course = world.course("A", self_enroll_enabled=False)
+    world.enroll(course, type="ASSIGNED")
+    res = enroll(world, course)
+    assert (res.status_code, res.json()["type"]) == (200, "ASSIGNED")
+
+
+def test_enroll_refused(world: World) -> None:
+    closed = world.course("A", self_enroll_enabled=False)
+    removed = world.course("B")
+    world.enroll(removed, status="REMOVED")
+    draft = world.course("C", status="DRAFT")
+    for course, status, code in (
+        (closed, 403, "SELF_ENROLL_NOT_ALLOWED"),
+        (removed, 403, "ENROLLMENT_REMOVED"),
+        (draft, 404, "NOT_FOUND"),
+        (uuid.uuid4(), 404, "NOT_FOUND"),
+    ):
+        res = enroll(world, course)
+        assert (res.status_code, res.json()["code"]) == (status, code)
+    assert world.mine() == []

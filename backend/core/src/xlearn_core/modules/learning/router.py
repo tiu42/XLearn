@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.auth.deps import AuthenticatedUser
@@ -14,7 +15,7 @@ from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
 from xlearn_core.modules.learning import service
 from xlearn_core.modules.learning.repository import MyEnrollmentsFilter
-from xlearn_core.modules.learning.schemas import MyEnrollmentsPage
+from xlearn_core.modules.learning.schemas import EnrollmentOut, MyEnrollmentsPage
 
 router = APIRouter(tags=["Enrollment & Progress"])
 
@@ -33,3 +34,21 @@ async def list_my_enrollments(
 ) -> MyEnrollmentsPage:
     flt = MyEnrollmentsFilter(q=clean_query(q), status=status, type=type)
     return await service.list_my_enrollments(db, user.user_id, flt, cursor=cursor, limit=limit)
+
+
+@router.post(
+    "/courses/{courseId}/enrollments",
+    operation_id="enrollCourse",
+    response_model=EnrollmentOut,
+    status_code=201,
+)
+async def enroll_course(
+    user: AuthenticatedUser,
+    db: Db,
+    response: Response,
+    course_id: Annotated[uuid.UUID, Path(alias="courseId")],
+) -> EnrollmentOut:
+    enrollment, created = await service.enroll(db, user.user_id, course_id)
+    if not created:
+        response.status_code = 200
+    return enrollment

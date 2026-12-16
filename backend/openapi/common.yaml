@@ -15,6 +15,11 @@ components:
       name: limit
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    CourseId:
+      name: courseId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
   headers:
     RetryAfter:
       description: Số giây nên chờ trước khi thử lại

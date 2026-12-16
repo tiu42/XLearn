@@ -24,7 +24,7 @@ tags:
   - name: Courses
     description: Danh mục khóa học, cây danh mục (UC-02) và chi tiết khóa học (UC-03)
   - name: Enrollment & Progress
-    description: Khóa học của tôi (UC-02)
+    description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04)
 paths:
   /auth/login: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogin' }
   /me/password: { $ref: './paths/auth-users.yaml#/components/pathItems/myPassword' }
@@ -34,6 +34,7 @@ paths:
   /catalog/courses: { $ref: './paths/courses.yaml#/components/pathItems/catalogCourses' }
   /categories: { $ref: './paths/courses.yaml#/components/pathItems/categories' }
   /course-slugs/{slug}: { $ref: './paths/courses.yaml#/components/pathItems/courseBySlug' }
+  /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
 components:
   securitySchemes:
