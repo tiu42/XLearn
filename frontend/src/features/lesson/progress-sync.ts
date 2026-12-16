@@ -3,6 +3,9 @@ import { useEffect } from 'react'
 import { flush } from '@/lib/offline-queue'
 import { queryClient } from '@/lib/query-client'
 
+/** How often an open lesson sends its position. */
+export const SEND_EVERY_MS = 10_000
+
 /** Sends waiting progress, then refreshes the pages that show it. */
 export async function syncProgress(userId: string): Promise<void> {
   if (!(await flush(userId))) return
