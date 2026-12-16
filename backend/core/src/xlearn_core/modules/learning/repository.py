@@ -13,7 +13,15 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.course_queries import CourseSearch, self_enrollable_by, visible_lesson
-from xlearn_core.common.db.models.content import Course, CourseStatus, Lesson, Module
+from xlearn_core.common.db.models.content import (
+    Course,
+    CourseStatus,
+    Lesson,
+    Module,
+    Slide,
+    SlideDeck,
+    SlideDeckStatus,
+)
 from xlearn_core.common.db.models.learning import (
     Enrollment,
     EnrollmentStatus,
@@ -193,3 +201,14 @@ async def count_for_completion(db: AsyncSession, enrollment: Enrollment) -> tupl
         )
     ).one()
     return (row[0], row[1]) if row[1] else (row[2], row[3])
+
+
+async def count_slides(db: AsyncSession, lesson_id: uuid.UUID) -> int:
+    """Of the deck learners see."""
+    count = await db.scalar(
+        select(func.count())
+        .select_from(Slide)
+        .join(SlideDeck, SlideDeck.id == Slide.deck_id)
+        .where(SlideDeck.lesson_id == lesson_id, SlideDeck.status == SlideDeckStatus.ACCEPTED)
+    )
+    return count or 0
