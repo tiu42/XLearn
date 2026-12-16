@@ -48,13 +48,12 @@ components:
     SlideLearnerView:
       type: object
       x-db-table: content.slides
-      required: [position, imageUrl, title, textContent, speakerNotes]
+      required: [position, imageUrl, title, textContent]
       properties:
         position: { type: integer, minimum: 1 }
         imageUrl: { type: string, format: uri, description: 'URL có chữ ký, hết hạn sau 6 giờ' }
         title: { type: [string, 'null'] }
         textContent: { type: string, description: Chữ thuần của trang cho trình đọc màn hình }
-        speakerNotes: { type: [string, 'null'], description: 'null khi trang không có ghi chú hoặc giảng viên không cho người học xem (Q-59)' }
     LessonLearnerView:
       type: object
       x-db-table: content.lessons, content.lesson_revisions

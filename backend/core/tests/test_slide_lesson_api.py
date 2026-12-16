@@ -74,22 +74,13 @@ def test_slides(world: World) -> None:
     body = world.get(f"/lessons/{lesson}/slides")
     assert body["lessonId"] == str(lesson)
     urls = [slide.pop("imageUrl") for slide in body["slides"]]
-    # Notes are hidden unless the instructor shows them; nothing else leaks.
+    # Speaker notes are not for learners.
     assert body["slides"] == [
-        {"position": 1, "title": None, "textContent": "Chữ 1", "speakerNotes": None},
-        {"position": 2, "title": "Trang 2", "textContent": "Chữ 2", "speakerNotes": None},
+        {"position": 1, "title": None, "textContent": "Chữ 1"},
+        {"position": 2, "title": "Trang 2", "textContent": "Chữ 2"},
     ]
     assert f"/slides/{deck}/1.webp?" in urls[0]
     assert "X-Amz-Signature=" in urls[0] and "X-Amz-Expires=21600" in urls[0]
-
-
-def test_notes_the_instructor_shows(world: World) -> None:
-    course = world.course("A")
-    lesson = slide_lesson(world, course)
-    give_deck(world, lesson, 1, speaker_notes_visible=True)
-    world.enroll(course)
-    [slide] = world.get(f"/lessons/{lesson}/slides")["slides"]
-    assert slide["speakerNotes"] == "Ghi chú 1"
 
 
 def test_lesson_without_an_accepted_deck(world: World) -> None:

@@ -506,8 +506,6 @@ export interface components {
             title: string | null;
             /** @description Chữ thuần của trang cho trình đọc màn hình */
             textContent: string;
-            /** @description null khi trang không có ghi chú hoặc giảng viên không cho người học xem (Q-59) */
-            speakerNotes: string | null;
         };
         SlideDeckLearnerView: {
             lessonId: components["schemas"]["Uuid"];

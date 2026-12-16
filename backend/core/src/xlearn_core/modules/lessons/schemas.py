@@ -28,7 +28,6 @@ class SlideLearnerView(ApiModel):
     image_url: str
     title: str | None
     text_content: str
-    speaker_notes: str | None
 
 
 class SlideDeckLearnerView(ApiModel):

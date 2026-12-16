@@ -21,12 +21,10 @@ async def find_revision(db: AsyncSession, revision_id: uuid.UUID) -> LessonRevis
     return await db.get(LessonRevision, revision_id)
 
 
-async def list_accepted_slides(
-    db: AsyncSession, lesson_id: uuid.UUID
-) -> Sequence[Row[Slide, str, bool]]:
-    """Each slide, the storage key of its image, and whether learners may read the notes."""
+async def list_accepted_slides(db: AsyncSession, lesson_id: uuid.UUID) -> Sequence[Row[Slide, str]]:
+    """Each slide and the storage key of its image."""
     rows = await db.execute(
-        select(Slide, MediaAsset.storage_key, SlideDeck.speaker_notes_visible)
+        select(Slide, MediaAsset.storage_key)
         .join(SlideDeck, SlideDeck.id == Slide.deck_id)
         .join(MediaAsset, MediaAsset.id == Slide.image_media_asset_id)
         .where(SlideDeck.lesson_id == lesson_id, SlideDeck.status == SlideDeckStatus.ACCEPTED)

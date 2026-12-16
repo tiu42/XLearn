@@ -59,10 +59,7 @@ async def get_lesson_slides(
                 image_url=signed_url(image_key),
                 title=slide.title,
                 text_content=slide.text_content or "",
-                speaker_notes=slide.speaker_notes if notes_visible else None,
             )
-            for slide, image_key, notes_visible in await repository.list_accepted_slides(
-                db, lesson_id
-            )
+            for slide, image_key in await repository.list_accepted_slides(db, lesson_id)
         ],
     )
