@@ -201,6 +201,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lessons/{lessonId}/slides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Bộ slide đã chấp nhận của bài SLIDES (cho Learner)
+         * @description Người học xem ảnh từng trang (Q-59). Quyền xem và mã lỗi như getLesson; bài không phải SLIDES → 404. Chưa có bộ slide ACCEPTED thì slides rỗng.
+         */
+        get: operations["getLessonSlides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/learning-events": {
         parameters: {
             query?: never;
@@ -211,8 +233,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Gửi lô sự kiện học của bài đọc (mở bài, vị trí đọc, đọc tới cuối)
-         * @description Xử lý theo thứ tự, gửi lại lô cũ không đổi kết quả (UC-06 3a). Bài TEXT hoàn thành khi nhận TEXT_SCROLL_END: client gửi khi đã mở bài ≥ 5 giây và đã thấy cuối bài. Sự kiện không được phép (chưa tham gia, đã bị gỡ, bài còn khóa, không phải bài TEXT) bị bỏ qua và liệt kê ở rejected, các sự kiện khác vẫn được ghi. Đủ điều kiện hoàn thành khóa ALL_LESSONS thì enrollment chuyển COMPLETED.
+         * Gửi lô sự kiện học của bài đọc và bài slide (mở bài, vị trí đọc, đọc tới cuối, xem slide)
+         * @description Xử lý theo thứ tự, gửi lại lô cũ không đổi kết quả (UC-06 3a). Bài TEXT hoàn thành khi nhận TEXT_SCROLL_END: client gửi khi đã mở bài ≥ 5 giây và đã thấy cuối bài. Bài SLIDES hoàn thành khi nhận SLIDE_VIEW của trang cuối, cũng chỉ gửi khi đã mở bài ≥ 5 giây. Sự kiện không được phép (chưa tham gia, đã bị gỡ, bài còn khóa, sự kiện không thuộc loại bài) bị bỏ qua và liệt kê ở rejected, các sự kiện khác vẫn được ghi. Đủ điều kiện hoàn thành khóa ALL_LESSONS thì enrollment chuyển COMPLETED.
          */
         post: operations["postLearningEvents"];
         delete?: never;
@@ -462,7 +484,7 @@ export interface components {
             courseId: components["schemas"]["Uuid"];
             title: string;
             type: components["schemas"]["LessonType"];
-            /** @description Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định. null khi không phải bài TEXT hoặc bài chưa có nội dung */
+            /** @description Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES. null với loại bài khác hoặc khi chưa có nội dung */
             body: {
                 [key: string]: unknown;
             } | null;
@@ -471,14 +493,33 @@ export interface components {
             progressStatus: components["schemas"]["LessonProgressStatus"];
             /** @description Bài TEXT: thứ tự khối cấp 1 đang đọc dở, đếm từ 0 */
             resumeBlockIndex: number | null;
+            /** @description Bài SLIDES: trang đang xem dở, đếm từ 1 */
+            resumeSlideNo: number | null;
+        };
+        SlideLearnerView: {
+            position: number;
+            /**
+             * Format: uri
+             * @description URL có chữ ký, hết hạn sau 6 giờ
+             */
+            imageUrl: string;
+            title: string | null;
+            /** @description Chữ thuần của trang cho trình đọc màn hình */
+            textContent: string;
+        };
+        SlideDeckLearnerView: {
+            lessonId: components["schemas"]["Uuid"];
+            slides: components["schemas"]["SlideLearnerView"][];
         };
         LearningEvent: {
             clientEventId: components["schemas"]["Uuid"];
             lessonId: components["schemas"]["Uuid"];
             /** @enum {string} */
-            type: "LESSON_OPEN" | "TEXT_PROGRESS" | "TEXT_SCROLL_END";
+            type: "LESSON_OPEN" | "TEXT_PROGRESS" | "TEXT_SCROLL_END" | "SLIDE_VIEW";
             /** @description Thứ tự khối cấp 1 đang đọc, bắt buộc với TEXT_PROGRESS */
             blockIndex?: number;
+            /** @description Trang đang xem, đếm từ 1, bắt buộc với SLIDE_VIEW */
+            slideNo?: number;
         };
         LearningEventBatch: {
             events: components["schemas"]["LearningEvent"][];
@@ -880,6 +921,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LessonLearnerView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getLessonSlides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Slide theo thứ tự */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlideDeckLearnerView"];
                 };
             };
             400: components["responses"]["BadRequest"];

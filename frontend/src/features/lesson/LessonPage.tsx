@@ -14,6 +14,8 @@ import { ApiError, errorMessage } from '@/lib/problem'
 
 import { lessonQuery } from './api'
 import { LessonNav } from './LessonNav'
+import { ContentSkeleton, LoadFailed } from './LessonStates'
+import { SlideLesson } from './SlideLesson'
 import { TextLesson } from './TextLesson'
 
 /** The frame of every lesson: header, content, outline (Figma 318:18348). */
@@ -150,7 +152,10 @@ function LessonContent({
   }
   // A lesson of another course does not exist under this course's address.
   if (lesson.courseId !== course.id) return <LessonNotFound slug={course.slug} />
-  if (lesson.body) {
+  if (lesson.type === 'SLIDES') {
+    return <SlideLesson course={course} lesson={lesson} userId={userId} />
+  }
+  if (lesson.type === 'TEXT' && lesson.body) {
     return <TextLesson course={course} lesson={lesson} body={lesson.body} userId={userId} />
   }
   return (
@@ -163,7 +168,7 @@ function LessonContent({
       ) : (
         <EmptyState
           title="Loại bài học này đang được xây dựng"
-          description="Hiện bạn học được các bài đọc. Video, slide và quiz sẽ có sau."
+          description="Hiện bạn học được bài đọc và slide. Video và quiz sẽ có sau."
         />
       )}
       <LessonNav
@@ -223,20 +228,6 @@ function LessonError({
   )
 }
 
-function LoadFailed({ onRetry }: { onRetry: () => void }) {
-  return (
-    <EmptyState
-      title="Không tải được bài học"
-      description="Kiểm tra kết nối mạng rồi thử lại."
-      action={
-        <Button size="m" onClick={onRetry}>
-          Thử lại
-        </Button>
-      }
-    />
-  )
-}
-
 function LessonNotFound({ slug }: { slug: string }) {
   return (
     <EmptyState
@@ -254,21 +245,6 @@ function CourseLink({ slug }: { slug: string }) {
         Về trang khóa học
       </Link>
     </Button>
-  )
-}
-
-/** Nothing during the first 300 ms, like the lists (5.10). */
-function ContentSkeleton() {
-  return (
-    <div
-      role="status"
-      aria-label="Đang tải bài học"
-      className="flex animate-in flex-col gap-4 delay-300 fill-mode-both fade-in-0"
-    >
-      <div className="h-9 w-2/3 animate-pulse rounded-md bg-subtle" />
-      <div className="h-4 w-48 animate-pulse rounded-md bg-subtle" />
-      <div className="h-64 animate-pulse rounded-xl bg-subtle" />
-    </div>
   )
 }
 

@@ -1,4 +1,7 @@
-"""UC-06 text lessons: reading one and recording progress, against PostgreSQL."""
+"""UC-06 text lessons: reading one and recording progress, against PostgreSQL.
+
+Slide lessons are in test_slide_lesson_api.
+"""
 
 from __future__ import annotations
 
@@ -94,6 +97,7 @@ def test_read(world: World) -> None:
         "body": BODY,
         "progressStatus": "NOT_STARTED",
         "resumeBlockIndex": None,
+        "resumeSlideNo": None,
     }
     assert enrollment(world, course).last_lesson_id is None  # reading changes nothing
 
@@ -214,7 +218,7 @@ def test_course_with_an_exam_stays_active(world: World) -> None:
     assert (row.status, row.pct, row.completed_at) == ("ACTIVE", 100, None)
 
 
-def test_only_text_lessons_and_the_rest_of_the_batch_is_kept(world: World) -> None:
+def test_event_of_another_lesson_type_and_the_rest_of_the_batch_is_kept(world: World) -> None:
     course = world.course("A")
     quiz, lesson = world.lessons(course, "PUBLISHED", "PUBLISHED")
     world.execute("UPDATE content.lessons SET type = 'QUIZ' WHERE id = :l", l=quiz)

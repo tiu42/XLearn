@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from xlearn_core.common.auth.deps import AuthenticatedUser
 from xlearn_core.common.db.session import get_session
 from xlearn_core.modules.lessons import service
-from xlearn_core.modules.lessons.schemas import LessonLearnerView
+from xlearn_core.modules.lessons.schemas import LessonLearnerView, SlideDeckLearnerView
 
 router = APIRouter(tags=["Lessons"])
 
@@ -23,3 +23,14 @@ async def get_lesson(
     user: AuthenticatedUser, db: Db, lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")]
 ) -> LessonLearnerView:
     return await service.get_lesson(db, user.user_id, lesson_id)
+
+
+@router.get(
+    "/lessons/{lessonId}/slides",
+    operation_id="getLessonSlides",
+    response_model=SlideDeckLearnerView,
+)
+async def get_lesson_slides(
+    user: AuthenticatedUser, db: Db, lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")]
+) -> SlideDeckLearnerView:
+    return await service.get_lesson_slides(db, user.user_id, lesson_id)

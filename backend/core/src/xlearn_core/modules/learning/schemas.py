@@ -67,6 +67,7 @@ class LearningEventType(StrEnum):
     LESSON_OPEN = "LESSON_OPEN"
     TEXT_PROGRESS = "TEXT_PROGRESS"
     TEXT_SCROLL_END = "TEXT_SCROLL_END"
+    SLIDE_VIEW = "SLIDE_VIEW"
 
 
 class LearningEvent(ApiModel):
@@ -74,11 +75,14 @@ class LearningEvent(ApiModel):
     lesson_id: uuid.UUID
     type: LearningEventType
     block_index: int | None = Field(default=None, ge=0, le=100_000)
+    slide_no: int | None = Field(default=None, ge=1, le=1_000)
 
     @model_validator(mode="after")
     def _progress_has_a_position(self) -> Self:
         if self.type == LearningEventType.TEXT_PROGRESS and self.block_index is None:
             raise ValueError("blockIndex is required for TEXT_PROGRESS")
+        if self.type == LearningEventType.SLIDE_VIEW and self.slide_no is None:
+            raise ValueError("slideNo is required for SLIDE_VIEW")
         return self
 
 

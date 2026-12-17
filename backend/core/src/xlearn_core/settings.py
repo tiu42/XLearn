@@ -30,6 +30,16 @@ class CoreSettings(XlSettings):
     login_lock_seconds: int = 900
     bcrypt_rounds: int = 12
 
+    # --- Object storage, S3-compatible (9.1) ---
+    s3_endpoint_url: str = "http://localhost:8333"
+    # Host in the URLs given to browsers; the endpoint when not set.
+    s3_public_url: str | None = None
+    s3_region: str = "us-east-1"
+    s3_bucket: str = "xlearn"
+    s3_access_key: str = "xlearn"
+    s3_secret_key: str = "xlearn-secret"
+    s3_url_ttl_seconds: int = 6 * 3600
+
 
 @lru_cache
 def get_settings() -> CoreSettings:

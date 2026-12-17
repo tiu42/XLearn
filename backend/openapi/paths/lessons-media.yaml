@@ -1,5 +1,5 @@
 # openapi/paths/lessons-media.yaml — Tag Lessons. Served by Core API (Lesson & Media Module).
-# Only what a text lesson needs (UC-06); video and attachments come with UC-05 and UC-16.
+# Only what text and slide lessons need (UC-06); video and attachments come with UC-05 and UC-16.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Lessons & Media', version: 1.0.0 }
 paths: {}
@@ -21,21 +21,54 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    lessonSlidesLearner:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      get:
+        tags: [Lessons]
+        operationId: getLessonSlides
+        summary: Bộ slide đã chấp nhận của bài SLIDES (cho Learner)
+        description: 'Người học xem ảnh từng trang (Q-59). Quyền xem và mã lỗi như getLesson; bài không phải SLIDES → 404. Chưa có bộ slide ACCEPTED thì slides rỗng.'
+        x-roles: [LEARNER]
+        x-uc: [UC-06]
+        x-db-table: content.slide_decks, content.slides, content.media_assets
+        responses:
+          '200': { description: Slide theo thứ tự, content: { application/json: { schema: { $ref: '#/components/schemas/SlideDeckLearnerView' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
   schemas:
+    SlideDeckLearnerView:
+      type: object
+      x-db-table: content.slide_decks, content.slides
+      required: [lessonId, slides]
+      properties:
+        lessonId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        slides: { type: array, items: { $ref: '#/components/schemas/SlideLearnerView' } }
+    SlideLearnerView:
+      type: object
+      x-db-table: content.slides
+      required: [position, imageUrl, title, textContent]
+      properties:
+        position: { type: integer, minimum: 1 }
+        imageUrl: { type: string, format: uri, description: 'URL có chữ ký, hết hạn sau 6 giờ' }
+        title: { type: [string, 'null'] }
+        textContent: { type: string, description: Chữ thuần của trang cho trình đọc màn hình }
     LessonLearnerView:
       type: object
       x-db-table: content.lessons, content.lesson_revisions
-      required: [id, courseId, title, type, body, updatedAt, progressStatus, resumeBlockIndex]
+      required: [id, courseId, title, type, body, updatedAt, progressStatus, resumeBlockIndex, resumeSlideNo]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
         title: { type: string }
         type: { $ref: './courses.yaml#/components/schemas/LessonType' }
         body:
-          description: 'Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định. null khi không phải bài TEXT hoặc bài chưa có nội dung'
+          description: 'Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES. null với loại bài khác hoặc khi chưa có nội dung'
           oneOf: [ { type: object, additionalProperties: true }, { type: 'null' } ]
         updatedAt:
           description: Lúc xuất bản bản đang xem
           oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ]
         progressStatus: { $ref: './courses.yaml#/components/schemas/LessonProgressStatus' }
         resumeBlockIndex: { type: [integer, 'null'], minimum: 0, description: 'Bài TEXT: thứ tự khối cấp 1 đang đọc dở, đếm từ 0' }
+        resumeSlideNo: { type: [integer, 'null'], minimum: 1, description: 'Bài SLIDES: trang đang xem dở, đếm từ 1' }

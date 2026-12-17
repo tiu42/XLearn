@@ -1,4 +1,4 @@
-"""Learning events of text lessons (UC-06 steps 3 and 5) and the progress they lead to.
+"""Learning events of text and slide lessons (UC-06 steps 3 and 5) and the progress they lead to.
 
 Every event sets a state rather than adding to one, so a batch the client sends twice
 changes nothing. The learning_events log, with its clientEventId check, comes with video
@@ -31,6 +31,16 @@ from xlearn_core.modules.learning.schemas import (
 )
 from xlearn_shared.problem import ProblemError
 
+# The lesson types that have content so far, and what can happen in each.
+EVENTS_OF = {
+    LessonType.TEXT: {
+        LearningEventType.LESSON_OPEN,
+        LearningEventType.TEXT_PROGRESS,
+        LearningEventType.TEXT_SCROLL_END,
+    },
+    LessonType.SLIDES: {LearningEventType.LESSON_OPEN, LearningEventType.SLIDE_VIEW},
+}
+
 
 async def record(
     db: AsyncSession, user_id: uuid.UUID, events: Sequence[LearningEvent]
@@ -44,12 +54,13 @@ async def record(
         try:
             # Read again for each event: an earlier one may have opened this lesson.
             opened = await open_lesson(db, user_id, event.lesson_id)
-            if opened.lesson.type != LessonType.TEXT:
-                raise ProblemError(409, "LESSON_TYPE_MISMATCH", "Không phải bài đọc")
+            if event.type not in EVENTS_OF.get(opened.lesson.type, ()):
+                raise ProblemError(409, "LESSON_TYPE_MISMATCH", "Sự kiện không thuộc loại bài này")
+            status = await _apply(db, opened, event)
         except ProblemError as problem:
             rejected.append(RejectedEvent(client_event_id=event.client_event_id, code=problem.code))
             continue
-        statuses[event.lesson_id] = await _apply(db, opened, event)
+        statuses[event.lesson_id] = status
     await db.commit()
     return LearningEventResult(
         accepted=len(events) - len(rejected),
@@ -59,6 +70,12 @@ async def record(
 
 
 async def _apply(db: AsyncSession, opened: OpenLesson, event: LearningEvent) -> ProgressStatus:
+    slide_count = 0
+    if event.type == LearningEventType.SLIDE_VIEW:
+        slide_count = await repository.count_slides(db, opened.lesson.id)
+        if slide_count == 0:
+            raise ProblemError(404, "NOT_FOUND", "Bài học chưa có slide")
+
     now = datetime.now(UTC)
     enrollment, progress = opened.enrollment, opened.progress
     if progress is None:
@@ -74,12 +91,14 @@ async def _apply(db: AsyncSession, opened: OpenLesson, event: LearningEvent) -> 
 
     enrollment.last_lesson_id = opened.lesson.id
     enrollment.last_accessed_at = now
+    finished = event.type == LearningEventType.TEXT_SCROLL_END
     if event.type == LearningEventType.TEXT_PROGRESS:
         progress.position_ms = event.block_index
-    elif (
-        event.type == LearningEventType.TEXT_SCROLL_END
-        and progress.status != ProgressStatus.COMPLETED
-    ):
+    elif event.type == LearningEventType.SLIDE_VIEW and event.slide_no is not None:
+        # Slides turn one at a time, so reaching the last one means all were seen.
+        progress.position_ms = min(event.slide_no, slide_count)
+        finished = event.slide_no >= slide_count
+    if finished and progress.status != ProgressStatus.COMPLETED:
         progress.status = ProgressStatus.COMPLETED
         progress.completed_at = now
         await db.flush()

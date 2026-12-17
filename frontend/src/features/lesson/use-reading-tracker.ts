@@ -3,10 +3,9 @@ import { useEffect, useLayoutEffect, useState, type RefObject } from 'react'
 import { enqueue, queued } from '@/lib/offline-queue'
 
 import type { Lesson } from './api'
-import { syncProgress } from './progress-sync'
+import { SEND_EVERY_MS, syncProgress } from './progress-sync'
+import { afterReading } from './reading-time'
 
-const MIN_READING_MS = 5_000
-const SEND_EVERY_MS = 10_000
 /** Just below the sticky header: the first block still visible here is being read. */
 const READING_LINE_PX = 85
 
@@ -61,13 +60,12 @@ export function useReadingTracker({
 
     let finished = false
     let seenEnd = false
-    let readMs = 0
-    let lastTick = performance.now()
+    let readEnough = false
     let lastBlock = start.block
     let scrollTimer: number | undefined
 
     function finishIfRead() {
-      if (finished || !seenEnd || readMs < MIN_READING_MS) return
+      if (finished || !seenEnd || !readEnough) return
       finished = true
       setCompleted(true)
       enqueue(userId, lessonId, { end: true })
@@ -91,13 +89,10 @@ export function useReadingTracker({
     })
     observer.observe(end)
 
-    const ticker = window.setInterval(() => {
-      const now = performance.now()
-      // Capped: a laptop that slept did not read.
-      if (document.visibilityState === 'visible') readMs += Math.min(now - lastTick, 1_000)
-      lastTick = now
+    const stopWaiting = afterReading(() => {
+      readEnough = true
       finishIfRead()
-    }, 250)
+    })
     const sender = window.setInterval(() => void syncProgress(userId), SEND_EVERY_MS)
 
     const onScroll = () => {
@@ -113,7 +108,7 @@ export function useReadingTracker({
 
     return () => {
       observer.disconnect()
-      window.clearInterval(ticker)
+      stopWaiting()
       window.clearInterval(sender)
       // Not savePosition(): the article may already be off the page.
       window.clearTimeout(scrollTimer)

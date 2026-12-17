@@ -1,5 +1,5 @@
 # openapi/paths/learning.yaml — Tag Enrollment & Progress. Served by Core API (Learning Progress Module).
-# UC-02, UC-04 and the events of text lessons (UC-06); video and slide events come with UC-05.
+# UC-02, UC-04 and the events of text and slide lessons (UC-06); video events come with UC-05.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Enrollment & Progress', version: 1.0.0 }
 paths: {}
@@ -26,8 +26,8 @@ components:
       post:
         tags: [Enrollment & Progress]
         operationId: postLearningEvents
-        summary: 'Gửi lô sự kiện học của bài đọc (mở bài, vị trí đọc, đọc tới cuối)'
-        description: 'Xử lý theo thứ tự, gửi lại lô cũ không đổi kết quả (UC-06 3a). Bài TEXT hoàn thành khi nhận TEXT_SCROLL_END: client gửi khi đã mở bài ≥ 5 giây và đã thấy cuối bài. Sự kiện không được phép (chưa tham gia, đã bị gỡ, bài còn khóa, không phải bài TEXT) bị bỏ qua và liệt kê ở rejected, các sự kiện khác vẫn được ghi. Đủ điều kiện hoàn thành khóa ALL_LESSONS thì enrollment chuyển COMPLETED.'
+        summary: 'Gửi lô sự kiện học của bài đọc và bài slide (mở bài, vị trí đọc, đọc tới cuối, xem slide)'
+        description: 'Xử lý theo thứ tự, gửi lại lô cũ không đổi kết quả (UC-06 3a). Bài TEXT hoàn thành khi nhận TEXT_SCROLL_END: client gửi khi đã mở bài ≥ 5 giây và đã thấy cuối bài. Bài SLIDES hoàn thành khi nhận SLIDE_VIEW của trang cuối, cũng chỉ gửi khi đã mở bài ≥ 5 giây. Sự kiện không được phép (chưa tham gia, đã bị gỡ, bài còn khóa, sự kiện không thuộc loại bài) bị bỏ qua và liệt kê ở rejected, các sự kiện khác vẫn được ghi. Đủ điều kiện hoàn thành khóa ALL_LESSONS thì enrollment chuyển COMPLETED.'
         x-roles: [LEARNER]
         x-uc: [UC-06]
         x-db-table: learning.lesson_progress, learning.enrollments
@@ -73,8 +73,9 @@ components:
       properties:
         clientEventId: { $ref: '../common.yaml#/components/schemas/Uuid' }
         lessonId: { $ref: '../common.yaml#/components/schemas/Uuid' }
-        type: { type: string, enum: [LESSON_OPEN, TEXT_PROGRESS, TEXT_SCROLL_END] }
+        type: { type: string, enum: [LESSON_OPEN, TEXT_PROGRESS, TEXT_SCROLL_END, SLIDE_VIEW] }
         blockIndex: { type: integer, minimum: 0, maximum: 100000, description: 'Thứ tự khối cấp 1 đang đọc, bắt buộc với TEXT_PROGRESS' }
+        slideNo: { type: integer, minimum: 1, maximum: 1000, description: 'Trang đang xem, đếm từ 1, bắt buộc với SLIDE_VIEW' }
     LearningEventBatch:
       type: object
       required: [events]
