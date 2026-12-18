@@ -74,13 +74,14 @@ components:
     LessonOutline:
       type: object
       x-db-table: content.lessons
-      required: [id, title, type, isRequired, estimatedMinutes, progressStatus, locked, prerequisiteLessonId]
+      required: [id, title, type, isRequired, estimatedMinutes, questionCount, progressStatus, locked, prerequisiteLessonId]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         title: { type: string }
         type: { $ref: '#/components/schemas/LessonType' }
         isRequired: { type: boolean, description: Bài tùy chọn không tính vào hoàn thành khóa (UC-16 bước 4) }
         estimatedMinutes: { type: [integer, 'null'] }
+        questionCount: { type: [integer, 'null'], minimum: 0, description: 'Bài QUIZ: số câu (số slot); null với loại bài khác' }
         progressStatus:
           description: null khi chưa tham gia hoặc đã bị gỡ
           oneOf: [ { $ref: '#/components/schemas/LessonProgressStatus' }, { type: 'null' } ]
