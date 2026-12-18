@@ -21,6 +21,9 @@ from xlearn_core.common import lesson_completion
 from xlearn_core.common.db.models.bank import QuestionType
 from xlearn_core.common.db.models.content import LessonType, Quiz, QuizSlot, QuizSlotKind
 from xlearn_core.common.db.models.learning import (
+    AttemptOutcome,
+    AttemptSource,
+    QuestionAttempt,
     QuizAttempt,
     QuizAttemptQuestion,
     QuizAttemptStatus,
@@ -273,6 +276,22 @@ async def submit(
         )
         aq.score = aq.points if aq.is_correct else Decimal(0)
         total += aq.score
+        # D-19: with the in-video answers, for the statistics of each question (UC-21).
+        db.add(
+            QuestionAttempt(
+                id=uuid7(),
+                created_at=submitted_at,
+                user_id=attempt.user_id,
+                question_id=aq.question_id,
+                question_version_id=aq.question_version_id,
+                source=AttemptSource.QUIZ,
+                outcome=AttemptOutcome.ANSWERED,
+                lesson_id=attempt.lesson_id,
+                quiz_attempt_id=attempt.id,
+                response=grading.with_option_ids(aq.response, aq.option_order),
+                is_correct=aq.is_correct,
+            )
+        )
     attempt.status = QuizAttemptStatus.SUBMITTED
     attempt.submitted_at = submitted_at
     attempt.auto_submitted = auto

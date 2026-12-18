@@ -47,6 +47,21 @@ def is_correct(
     return bool(chosen) and chosen == set(correct_keys(option_order or (), options or ()))
 
 
+def with_option_ids(
+    response: dict[str, Any] | None, option_order: Sequence[str] | None
+) -> dict[str, Any] | None:
+    """The response as question_attempts keeps it: the keys chosen, and the options they stood
+    for, since the order of the options differs between learners."""
+    if not response or "selectedKeys" not in response:
+        return response
+    order = option_order or ()
+    keys = response["selectedKeys"] or []
+    return {
+        **response,
+        "optionIds": [order[KEYS.index(k)] for k in keys if KEYS.index(k) < len(order)],
+    }
+
+
 def quiz_grade(method: QuizGradingMethod, scores: Sequence[Decimal]) -> Decimal | None:
     """The grade of the quiz from the scores of the submitted attempts, oldest first."""
     if not scores:
