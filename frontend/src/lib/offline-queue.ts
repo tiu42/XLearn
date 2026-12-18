@@ -1,5 +1,5 @@
 /**
- * Reading progress on its way to the server (UC-06 3a). It stays in localStorage until the
+ * Learning progress on its way to the server (UC-05 3b, UC-06 3a). It stays in localStorage until the
  * server has it, so closing the tab or losing the network loses nothing. One entry per
  * lesson: only the latest state matters, and sending it twice changes nothing.
  */
@@ -7,6 +7,10 @@ import { api } from '@/lib/api'
 import type { components } from '@/lib/api-client/client'
 
 type LearningEvent = components['schemas']['LearningEvent']
+type LessonStatus = components['schemas']['LessonProgressStatus']
+
+/** [from, to) of a video, in ms. */
+export type Span = [number, number]
 
 type Entry = {
   open?: boolean
@@ -17,11 +21,20 @@ type Entry = {
   slide?: number
   /** Number of the last slide, once it has been reached: the lesson is finished. */
   lastSlide?: number
+  video?: {
+    /** Where to resume, in ms. */
+    position: number
+    /** What has been played without skipping; parts played twice may be sent again. */
+    played: Span[]
+    /** Finished when the page was opened: finishing it again changes no other page. */
+    wasCompleted: boolean
+  }
 }
 type Queue = Record<string, Entry>
 
-/** 3 events each, within the 100 of one batch. */
-const LESSONS_PER_BATCH = 30
+const EVENTS_PER_BATCH = 100
+// The most parts one VIDEO_PROGRESS may carry.
+const SPANS_PER_EVENT = 50
 
 // Stands in for localStorage where it is blocked or full.
 const memory = new Map<string, string>()
@@ -60,7 +73,9 @@ export function queued(userId: string, lessonId: string): Entry | undefined {
 
 function toEvents(lessonId: string, entry: Entry): LearningEvent[] {
   const events: LearningEvent[] = []
-  const add = (event: Pick<LearningEvent, 'type' | 'blockIndex' | 'slideNo'>) =>
+  const add = (
+    event: Pick<LearningEvent, 'type' | 'blockIndex' | 'slideNo' | 'positionMs' | 'played'>,
+  ) =>
     // Not crypto.randomUUID(): it is missing on plain http, as in a LAN demo.
     events.push({ clientEventId: uuid(), lessonId, ...event })
   if (entry.open) add({ type: 'LESSON_OPEN' })
@@ -69,6 +84,18 @@ function toEvents(lessonId: string, entry: Entry): LearningEvent[] {
   // A finished lesson starts over next time, so where it was left no longer matters.
   const slideNo = entry.lastSlide ?? entry.slide
   if (slideNo !== undefined) add({ type: 'SLIDE_VIEW', slideNo })
+  if (entry.video) {
+    const { position, played } = entry.video
+    // The position goes last, with the part being played, which may end there.
+    for (let i = 0; i === 0 || i < played.length; i += SPANS_PER_EVENT) {
+      const part = played.slice(i, i + SPANS_PER_EVENT)
+      add({
+        type: 'VIDEO_PROGRESS',
+        positionMs: Math.round(position),
+        played: part.map(([from, to]) => ({ fromMs: Math.round(from), toMs: Math.round(to) })),
+      })
+    }
+  }
   return events
 }
 
@@ -80,18 +107,29 @@ function uuid(): string {
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
 }
 
-type Sent = 'nothing' | 'failed' | { statusChanged: boolean }
+type Statuses = Map<string, LessonStatus>
+type Sent = 'nothing' | 'failed' | { statusChanged: boolean; statuses: Statuses }
 
 async function sendBatch(userId: string): Promise<Sent> {
-  const batch = Object.entries(read(userId)).slice(0, LESSONS_PER_BATCH)
+  // Whole lessons, as many as fit; at least one, even past the limit, so none is stuck.
+  const batch: [string, Entry][] = []
+  const events: LearningEvent[] = []
+  for (const [lessonId, entry] of Object.entries(read(userId))) {
+    const more = toEvents(lessonId, entry)
+    if (batch.length > 0 && events.length + more.length > EVENTS_PER_BATCH) break
+    batch.push([lessonId, entry])
+    events.push(...more)
+  }
   if (batch.length === 0) return 'nothing'
+  const statuses: Statuses = new Map()
   try {
-    const { response } = await api.POST('/learning-events', {
-      body: { events: batch.flatMap(([lessonId, entry]) => toEvents(lessonId, entry)) },
+    const { data, response } = await api.POST('/learning-events', {
+      body: { events: events.slice(0, EVENTS_PER_BATCH) },
       keepalive: true, // also goes out while the page is closing
     })
     // 400: the server will never take it, so it must not block what comes after.
     if (!response.ok && response.status !== 400) return 'failed'
+    for (const lesson of data?.lessons ?? []) statuses.set(lesson.lessonId, lesson.status)
   } catch {
     return 'failed'
   }
@@ -101,19 +139,34 @@ async function sendBatch(userId: string): Promise<Sent> {
     if (JSON.stringify(queue[lessonId]) === JSON.stringify(entry)) delete queue[lessonId]
   }
   write(userId, queue)
-  return { statusChanged: batch.some(([, entry]) => entry.open || entry.end || entry.lastSlide) }
+  const statusChanged = batch.some(
+    ([lessonId, entry]) =>
+      entry.open ||
+      entry.end ||
+      entry.lastSlide ||
+      (entry.video && !entry.video.wasCompleted && statuses.get(lessonId) === 'COMPLETED'),
+  )
+  return { statusChanged, statuses }
 }
 
-let running: Promise<boolean> | null = null
+export type Flushed = {
+  /** A lesson was opened or finished on the server. */
+  statusChanged: boolean
+  /** The status of each lesson sent. */
+  statuses: Statuses
+}
 
-/** Sends what is waiting; true when a lesson was opened or finished on the server. */
-export function flush(userId: string): Promise<boolean> {
+let running: Promise<Flushed> | null = null
+
+/** Sends what is waiting. */
+export function flush(userId: string): Promise<Flushed> {
   running ??= (async () => {
-    let statusChanged = false
+    const flushed: Flushed = { statusChanged: false, statuses: new Map() }
     for (;;) {
       const sent = await sendBatch(userId)
-      if (typeof sent === 'string') return statusChanged
-      statusChanged ||= sent.statusChanged
+      if (typeof sent === 'string') return flushed
+      flushed.statusChanged ||= sent.statusChanged
+      for (const [lessonId, status] of sent.statuses) flushed.statuses.set(lessonId, status)
     }
   })().finally(() => {
     running = null
