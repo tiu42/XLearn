@@ -1,4 +1,4 @@
-"""SQLAlchemy models for schema content (7.3): the tables UC-02 needs so far."""
+"""SQLAlchemy models for schema content (7.3): the tables built so far."""
 
 from __future__ import annotations
 
@@ -95,6 +95,24 @@ class SlideLayout(enum.StrEnum):
     TWO_COLUMN = "TWO_COLUMN"
     IMAGE_CAPTION = "IMAGE_CAPTION"
     QUOTE = "QUOTE"
+
+
+class QuizGradingMethod(enum.StrEnum):
+    HIGHEST = "HIGHEST"
+    AVERAGE = "AVERAGE"
+    FIRST = "FIRST"
+    LAST = "LAST"
+
+
+class QuizReviewPolicy(enum.StrEnum):
+    AFTER_SUBMIT = "AFTER_SUBMIT"
+    AFTER_CLOSE = "AFTER_CLOSE"  # only the score until the quiz closes (UC-08 5b)
+    NEVER = "NEVER"  # only the score (UC-08 5c)
+
+
+class QuizSlotKind(enum.StrEnum):
+    QUESTION = "QUESTION"
+    RANDOM = "RANDOM"
 
 
 class Category(Base):
@@ -367,3 +385,71 @@ class Slide(Base):
     )
     audio_hash: Mapped[str | None] = mapped_column(CHAR(64))
     audio_duration_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+class Topic(Base):
+    """Classifies the questions of one course, like a Moodle question category (4.7)."""
+
+    __tablename__ = "topics"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.courses.id"))
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    copied_from_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.topics.id"))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Quiz(Base):
+    """The settings of a QUIZ lesson (UC-16 step 3). Question count and total points come
+    from its slots."""
+
+    __tablename__ = "quizzes"
+    __table_args__ = {"schema": "content"}
+
+    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.lessons.id"), primary_key=True)
+    opens_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closes_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    time_limit_minutes: Mapped[int | None] = mapped_column(SmallInteger)
+    max_attempts: Mapped[int | None] = mapped_column(SmallInteger)
+    grading_method: Mapped[QuizGradingMethod] = mapped_column(
+        pg_enum(QuizGradingMethod, "quiz_grading_method", "content"),
+        server_default=QuizGradingMethod.HIGHEST.value,
+    )
+    # On the scale of the slots' total points; reaching it completes the lesson.
+    pass_score: Mapped[Decimal] = mapped_column(Numeric(7, 2), server_default="0")
+    shuffle_questions: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    shuffle_options: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    review_policy: Mapped[QuizReviewPolicy] = mapped_column(
+        pg_enum(QuizReviewPolicy, "quiz_review_policy", "content"),
+        server_default=QuizReviewPolicy.AFTER_SUBMIT.value,
+    )
+    review_show_correctness: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    review_show_answer: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    review_show_explanation: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    updated_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class QuizSlot(Base):
+    """A fixed question, or one drawn at random from a topic when an attempt starts."""
+
+    __tablename__ = "quiz_slots"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.quizzes.lesson_id"))
+    position: Mapped[int] = mapped_column(SmallInteger)
+    kind: Mapped[QuizSlotKind] = mapped_column(pg_enum(QuizSlotKind, "quiz_slot_kind", "content"))
+    question_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bank.questions.id"))
+    topic_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.topics.id"))
+    points: Mapped[Decimal] = mapped_column(Numeric(6, 2), server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

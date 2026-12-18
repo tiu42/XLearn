@@ -78,7 +78,9 @@ def test_content_and_learning_privileges() -> None:
         "SELECT t, has_table_privilege(t, 'SELECT'), has_table_privilege(t, 'INSERT, UPDATE')"
         " FROM unnest(ARRAY['content.courses', 'content.lessons', 'learning.enrollments',"
         " 'content.media_assets', 'content.slide_decks', 'content.slides', 'content.resources',"
-        " 'learning.lesson_progress']) AS t"
+        " 'learning.lesson_progress', 'content.topics', 'content.quizzes', 'content.quiz_slots',"
+        " 'bank.questions', 'bank.question_topics', 'learning.quiz_attempts',"
+        " 'learning.quiz_attempt_questions']) AS t"
     )
     for url, writes in (
         (settings.core_db_url, True),
@@ -107,6 +109,22 @@ def test_lesson_revisions_cannot_be_rewritten() -> None:
     try:
         with engine.connect() as conn:
             assert tuple(conn.execute(sql).one()) == (False, True)
+    except OperationalError as exc:
+        pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
+    finally:
+        engine.dispose()
+
+
+def test_question_versions_cannot_be_rewritten() -> None:
+    """Editing a question adds a version; attempts keep the one they were given (UC-19 5a)."""
+    sql = text(
+        "SELECT has_table_privilege(t, 'SELECT, INSERT'), has_table_privilege(t, 'UPDATE')"
+        " FROM (VALUES ('bank.question_versions')) AS v (t)"
+    )
+    engine = create_engine(settings.core_db_url)
+    try:
+        with engine.connect() as conn:
+            assert tuple(conn.execute(sql).one()) == (True, False)
     except OperationalError as exc:
         pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
     finally:

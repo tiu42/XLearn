@@ -1,4 +1,4 @@
-"""SQLAlchemy models for schema learning (7.5): the tables UC-02 needs so far."""
+"""SQLAlchemy models for schema learning (7.5): the tables built so far."""
 
 from __future__ import annotations
 
@@ -6,9 +6,20 @@ import enum
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, func
-from sqlalchemy.dialects.postgresql import INT4MULTIRANGE, Range
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    SmallInteger,
+    String,
+    func,
+)
+from sqlalchemy.dialects.postgresql import INT4MULTIRANGE, JSONB, Range
 from sqlalchemy.orm import Mapped, mapped_column
 
 from xlearn_core.common.db.models.core import pg_enum
@@ -30,6 +41,11 @@ class ProgressStatus(enum.StrEnum):
     NOT_STARTED = "NOT_STARTED"
     IN_PROGRESS = "IN_PROGRESS"
     COMPLETED = "COMPLETED"
+
+
+class QuizAttemptStatus(enum.StrEnum):
+    IN_PROGRESS = "IN_PROGRESS"
+    SUBMITTED = "SUBMITTED"  # graded at once: quizzes have no manual grading (18/12/2026)
 
 
 class Enrollment(Base):
@@ -85,3 +101,52 @@ class LessonProgress(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class QuizAttempt(Base):
+    """UC-08. Its questions are fixed in quiz_attempt_questions when it starts."""
+
+    __tablename__ = "quiz_attempts"
+    __table_args__ = {"schema": "learning"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.lessons.id"))
+    enrollment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("learning.enrollments.id"))
+    attempt_no: Mapped[int] = mapped_column(SmallInteger)
+    status: Mapped[QuizAttemptStatus] = mapped_column(
+        pg_enum(QuizAttemptStatus, "quiz_attempt_status", "learning"),
+        server_default=QuizAttemptStatus.IN_PROGRESS.value,
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Server time: min(started_at + time limit, closes_at); None when neither is set.
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    auto_submitted: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    score: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
+    max_score: Mapped[Decimal] = mapped_column(Numeric(7, 2))
+    passed: Mapped[bool | None] = mapped_column(Boolean)
+    # Slots left empty: a topic without enough APPROVED questions, a retired fixed one (2a).
+    missing_slots: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+
+
+class QuizAttemptQuestion(Base):
+    __tablename__ = "quiz_attempt_questions"
+    __table_args__ = {"schema": "learning"}
+
+    attempt_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("learning.quiz_attempts.id"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, primary_key=True)  # from 1, as shown
+    slot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.quiz_slots.id"))
+    question_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bank.questions.id"))
+    question_version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bank.question_versions.id"))
+    points: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    # Option ids in the order shown; the learner's keys A, B, … index into it.
+    option_order: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    # {selectedKeys: [..]} or {textAnswer: ".."}, as the client sent it.
+    response: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    flagged: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_correct: Mapped[bool | None] = mapped_column(Boolean)
+    score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
