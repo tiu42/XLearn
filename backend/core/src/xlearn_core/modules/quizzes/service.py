@@ -13,9 +13,18 @@ from xlearn_core.common.db.models.learning import (
     QuizAttempt,
     QuizAttemptStatus,
 )
-from xlearn_core.modules.quizzes import attempts, repository, review
+from xlearn_core.modules.quizzes import (
+    attempts,
+    checkpoint_answers,
+    checkpoints,
+    repository,
+    review,
+)
 from xlearn_core.modules.quizzes.attempts import OpenQuiz
 from xlearn_core.modules.quizzes.schemas import (
+    AttemptFeedback,
+    AttemptSubmit,
+    CheckpointQuestion,
     QuizAnswerInput,
     QuizAnswerSaved,
     QuizAttemptQuestion,
@@ -166,3 +175,15 @@ async def _result(
         review_available_at=available_at,
         questions=review.review_questions(quiz, rows) if available else None,
     )
+
+
+async def get_checkpoint_question(
+    db: AsyncSession, user_id: uuid.UUID, checkpoint_id: uuid.UUID
+) -> CheckpointQuestion:
+    return await checkpoints.get_question(db, user_id, checkpoint_id)
+
+
+async def answer_checkpoint(
+    db: AsyncSession, user_id: uuid.UUID, checkpoint_id: uuid.UUID, body: AttemptSubmit
+) -> tuple[AttemptFeedback, bool]:
+    return await checkpoint_answers.answer(db, user_id, checkpoint_id, body)

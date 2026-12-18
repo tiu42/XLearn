@@ -28,7 +28,7 @@ tags:
   - name: Enrollment & Progress
     description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04), sự kiện học (UC-06)
   - name: Quizzes
-    description: Làm quiz kiểu Moodle (UC-08). Không gọi AI
+    description: Làm quiz kiểu Moodle (UC-08) và câu hỏi giữa video (UC-05). Không gọi AI
 paths:
   /auth/login: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogin' }
   /me/password: { $ref: './paths/auth-users.yaml#/components/pathItems/myPassword' }
@@ -49,6 +49,8 @@ paths:
   /quiz-attempts/{attemptId}/questions/{position}: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptAnswer' }
   /quiz-attempts/{attemptId}/submit: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptSubmit' }
   /quiz-attempts/{attemptId}/review: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptReview' }
+  /video-checkpoints/{checkpointId}/question: { $ref: './paths/quizzes.yaml#/components/pathItems/checkpointQuestion' }
+  /video-checkpoints/{checkpointId}/attempts: { $ref: './paths/quizzes.yaml#/components/pathItems/checkpointAttempts' }
 components:
   securitySchemes:
     bearerAuth:

@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import video_checkpoints
 from xlearn_core.common.course_queries import count_lessons, instructor_names
 from xlearn_core.common.db.models.content import CourseStatus, LessonType
 from xlearn_core.common.db.models.learning import EnrollmentStatus, ProgressStatus
@@ -115,6 +116,7 @@ async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) ->
 
     rows = await repository.list_outline(db, course.id, user_id)
     question_counts = await repository.count_quiz_questions(db, course.id)
+    question_counts |= await video_checkpoints.count_by_lesson(db, course.id)
     visible = {lesson.id for _, lesson, _ in rows}
     completed = {
         lesson.id for _, lesson, status in rows if member and status == ProgressStatus.COMPLETED
@@ -138,7 +140,7 @@ async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) ->
                 is_required=lesson.is_required,
                 estimated_minutes=lesson.estimated_minutes,
                 question_count=question_counts.get(lesson.id, 0)
-                if lesson.type == LessonType.QUIZ
+                if lesson.type in (LessonType.QUIZ, LessonType.VIDEO)
                 else None,
                 progress_status=(status or ProgressStatus.NOT_STARTED) if member else None,
                 locked=is_locked(lesson.id, prerequisite, completed),

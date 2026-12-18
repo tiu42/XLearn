@@ -79,10 +79,14 @@ components:
     VideoLearnerView:
       type: object
       x-db-table: content.resources, content.media_assets, learning.lesson_progress
-      required: [url, format, durationMs, maxPositionMs, allowSeekForward]
+      required: [url, format, durationMs, maxPositionMs, allowSeekForward, checkpoints]
       properties:
         url: { type: string, format: uri, description: 'URL có chữ ký, hết hạn sau 6 giờ' }
         format: { type: string, enum: [MP4, HLS], description: 'MP4: tệp gốc, phát bằng thẻ video. HLS có khi UC-16 chuyển mã video tải lên' }
         durationMs: { type: integer, minimum: 1 }
         maxPositionMs: { type: integer, minimum: 0, description: 'Vị trí xa nhất đã xem (UC-05 3a)' }
         allowSeekForward: { type: boolean, description: 'Instructor cho tua tới phần chưa xem. Bài đã hoàn thành luôn tua tự do' }
+        checkpoints:
+          type: array
+          description: 'Mốc câu hỏi giữa video theo thời gian: ACTIVE và câu còn APPROVED (UC-05 2b); không kèm đề'
+          items: { $ref: './quizzes.yaml#/components/schemas/CheckpointMarker' }

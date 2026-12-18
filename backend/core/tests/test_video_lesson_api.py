@@ -81,6 +81,7 @@ def test_video(world: World) -> None:
         "durationMs": 8 * MINUTE,
         "maxPositionMs": 0,
         "allowSeekForward": False,
+        "checkpoints": [],
     }
     assert f"/videos/{lesson}/" in url and "X-Amz-Signature=" in url
     assert (body["resumePositionMs"], body["resumeBlockIndex"], body["resumeSlideNo"]) == (
