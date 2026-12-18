@@ -1,0 +1,272 @@
+# openapi/paths/quizzes.yaml — Tag Quizzes (8.13). Served by Core API (Quizzes Module). No AI.
+# Only the learner side of UC-08 so far; authoring (UC-16) and in-video questions come later.
+# Decided 18/12/2026: every quiz question is graded automatically (no PENDING_GRADING, no
+# gradeQuizAnswer); an attempt past its deadline is submitted the next time it is read or written.
+openapi: 3.1.0
+info: { title: 'Xlearn API — Quizzes', version: 1.0.0 }
+paths: {}
+components:
+  pathItems:
+    quizIntro:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      get:
+        tags: [Quizzes]
+        operationId: getQuizIntro
+        summary: 'Trang giới thiệu quiz (UC-08 bước 1): thời gian mở/đóng, thời lượng, số lần còn lại, cách tính điểm, điểm đạt, các lượt trước'
+        description: 'Quyền xem như getLesson (403 NOT_ENROLLED, ENROLLMENT_REMOVED, PREREQUISITE_REQUIRED). Bài không phải QUIZ hoặc chưa có thiết lập quiz → 404. Lượt đang làm đã quá deadline được nộp trước khi trả lời.'
+        x-roles: [LEARNER]
+        x-uc: [UC-08]
+        x-db-table: content.quizzes, content.quiz_slots, learning.quiz_attempts, learning.lesson_progress
+        responses:
+          '200': { description: Thông tin quiz cho Learner, content: { application/json: { schema: { $ref: '#/components/schemas/QuizIntro' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    quizAttemptsByLesson:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      post:
+        tags: [Quizzes]
+        operationId: startQuizAttempt
+        summary: Bắt đầu lượt làm quiz, hoặc tiếp tục lượt đang làm (UC-08 bước 2)
+        description: 'Đã có lượt IN_PROGRESS thì trả 200 với lượt đó (1b). Quiz chưa mở hoặc đã đóng → 422 QUIZ_NOT_OPEN; hết lượt → 409 NO_ATTEMPTS_LEFT (1a); không còn câu nào dùng được → 422 NOT_ENOUGH_QUESTIONS. Lượt mới chốt đề: câu cố định APPROVED theo thứ tự slot, mỗi slot ngẫu nhiên lấy một câu APPROVED của topic không trùng câu khác trong lượt, rồi xáo trộn nếu bật; slot không lấy được câu bị bỏ (2a). deadlineAt = min(bắt đầu + thời lượng, giờ đóng) theo giờ server.'
+        x-roles: [LEARNER]
+        x-uc: [UC-08]
+        x-db-table: learning.quiz_attempts, learning.quiz_attempt_questions, content.quiz_slots, bank.questions, bank.question_versions, bank.question_topics
+        responses:
+          '201': { description: Lượt mới, content: { application/json: { schema: { $ref: '#/components/schemas/QuizAttempt' } } } }
+          '200': { description: Lượt đang làm, content: { application/json: { schema: { $ref: '#/components/schemas/QuizAttempt' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    quizAttemptById:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/AttemptId' } ]
+      get:
+        tags: [Quizzes]
+        operationId: getQuizAttempt
+        summary: 'Lượt đang làm: đề đã chốt, câu trả lời đã lưu, cờ đánh dấu, deadline theo giờ server'
+        description: 'Chỉ chủ lượt; người khác nhận 404. Lượt quá deadline được nộp trước. Lượt đã nộp trả status SUBMITTED và questions rỗng: dùng reviewQuizAttempt.'
+        x-roles: [LEARNER]
+        x-uc: [UC-08]
+        x-db-table: learning.quiz_attempts, learning.quiz_attempt_questions, bank.question_versions
+        responses:
+          '200': { description: Lượt làm, content: { application/json: { schema: { $ref: '#/components/schemas/QuizAttempt' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    quizAttemptAnswer:
+      parameters:
+        - { $ref: '../common.yaml#/components/parameters/AttemptId' }
+        - { $ref: '#/components/parameters/Position' }
+      put:
+        tags: [Quizzes]
+        operationId: saveQuizAnswer
+        summary: Tự lưu câu trả lời hoặc cờ đánh dấu của một câu (UC-08 bước 3)
+        description: 'Ghi đè, gửi lại an toàn. Bỏ trường nào thì giữ trường đó; response = null xóa câu trả lời. Câu trả lời không hợp loại câu (chọn nhiều ở câu một đáp án, khóa ngoài số phương án, text ở câu chọn) → 400. Lượt đã nộp hoặc quá deadline → 409 ATTEMPT_CLOSED (lượt quá hạn được nộp với các câu lưu trước deadline, UC-08 3b).'
+        x-roles: [LEARNER]
+        x-uc: [UC-08]
+        x-db-table: learning.quiz_attempt_questions
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuizAnswerInput' } } } }
+        responses:
+          '200': { description: Đã lưu, content: { application/json: { schema: { $ref: '#/components/schemas/QuizAnswerSaved' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    quizAttemptSubmit:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/AttemptId' } ]
+      post:
+        tags: [Quizzes]
+        operationId: submitQuizAttempt
+        summary: Nộp bài sau trang tóm tắt (UC-08 bước 4–6)
+        description: 'Chấm tự động mọi câu: SINGLE, TRUE_FALSE đúng phương án; MULTI đúng đủ tập phương án (không có điểm từng phần); FILL khớp một đáp án chấp nhận, không dấu, không phân biệt hoa thường. Tính điểm bài theo gradingMethod trên các lượt đã nộp; đạt điểm đạt thì bài Completed (một lần hoàn thành là giữ). Lượt đã nộp (tab khác, hết giờ) trả kết quả, không lỗi.'
+        x-roles: [LEARNER]
+        x-uc: [UC-08]
+        x-db-table: learning.quiz_attempts, learning.quiz_attempt_questions, learning.lesson_progress, learning.enrollments
+        responses:
+          '200': { description: Kết quả theo chế độ xem lại, content: { application/json: { schema: { $ref: '#/components/schemas/QuizAttemptResult' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    quizAttemptReview:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/AttemptId' } ]
+      get:
+        tags: [Quizzes]
+        operationId: reviewQuizAttempt
+        summary: Xem lại lượt đã nộp theo chế độ xem lại của quiz (UC-08 5b, 5c)
+        description: 'AFTER_SUBMIT xem ngay; AFTER_CLOSE chỉ thấy điểm tới giờ đóng (quiz không có giờ đóng thì không bao giờ mở); NEVER chỉ thấy điểm. Nội dung theo ba cờ đúng/sai, đáp án đúng, giải thích. Lượt chưa nộp → 409 ATTEMPT_IN_PROGRESS.'
+        x-roles: [LEARNER]
+        x-uc: [UC-08]
+        x-db-table: learning.quiz_attempts, learning.quiz_attempt_questions, bank.question_versions
+        responses:
+          '200': { description: Bài làm và phần được xem lại, content: { application/json: { schema: { $ref: '#/components/schemas/QuizAttemptResult' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+  parameters:
+    Position:
+      name: position
+      in: path
+      required: true
+      description: Thứ tự câu trong lượt, từ 1
+      schema: { type: integer, minimum: 1, maximum: 1000 }
+  schemas:
+    QuestionType:
+      type: string
+      enum: [SINGLE, MULTI, TRUE_FALSE, FILL, SHORT_TEXT]
+      description: 'Quiz chỉ dùng SINGLE, MULTI, TRUE_FALSE, FILL; SHORT_TEXT dành cho kỳ thi'
+    GradingMethod: { type: string, enum: [HIGHEST, AVERAGE, FIRST, LAST] }
+    ReviewPolicy: { type: string, enum: [AFTER_SUBMIT, AFTER_CLOSE, NEVER] }
+    QuizAttemptStatus: { type: string, enum: [IN_PROGRESS, SUBMITTED] }
+    QuestionOption:
+      type: object
+      additionalProperties: false
+      required: [key, text]
+      properties:
+        key: { type: string, pattern: '^[A-H]$', description: Khóa theo thứ tự hiển thị của lượt (sau xáo trộn) }
+        text: { type: string }
+    LearnerQuestion:
+      type: object
+      x-db-table: bank.question_versions
+      description: Đề gửi cho Learner — không có đáp án đúng, giải thích, topic hay độ khó (8.5)
+      additionalProperties: false
+      required: [questionVersionId, type, stem, options]
+      properties:
+        questionVersionId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        type: { $ref: '#/components/schemas/QuestionType' }
+        stem: { type: string, description: Văn bản thuần }
+        options:
+          description: null với FILL
+          oneOf: [ { type: array, items: { $ref: '#/components/schemas/QuestionOption' } }, { type: 'null' } ]
+    QuizResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        selectedKeys: { type: [array, 'null'], maxItems: 8, uniqueItems: true, items: { type: string, pattern: '^[A-H]$' } }
+        textAnswer: { type: [string, 'null'], maxLength: 2000 }
+    QuizAnswerInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        response:
+          description: null để xóa câu trả lời
+          oneOf: [ { $ref: '#/components/schemas/QuizResponse' }, { type: 'null' } ]
+        flagged: { type: boolean }
+    QuizAnswerSaved:
+      type: object
+      required: [savedAt]
+      properties:
+        savedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    QuizAttemptQuestion:
+      type: object
+      additionalProperties: false
+      required: [position, points, question, response, flagged]
+      properties:
+        position: { type: integer, minimum: 1 }
+        points: { type: number }
+        question: { $ref: '#/components/schemas/LearnerQuestion' }
+        response: { oneOf: [ { $ref: '#/components/schemas/QuizResponse' }, { type: 'null' } ] }
+        flagged: { type: boolean }
+    QuizAttempt:
+      type: object
+      x-db-table: learning.quiz_attempts, learning.quiz_attempt_questions
+      additionalProperties: false
+      required: [id, lessonId, attemptNo, status, startedAt, deadlineAt, serverNow, lastSavedAt, questions]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        lessonId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        attemptNo: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/QuizAttemptStatus' }
+        startedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        deadlineAt:
+          description: Giờ server; client đếm ngược theo độ lệch với serverNow. null khi không giới hạn
+          oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ]
+        serverNow: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        lastSavedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        questions:
+          type: array
+          description: Đề đã chốt theo thứ tự hiển thị; rỗng khi lượt đã nộp
+          items: { $ref: '#/components/schemas/QuizAttemptQuestion' }
+    QuizAttemptRow:
+      type: object
+      x-db-table: learning.quiz_attempts
+      required: [id, attemptNo, status, startedAt, submittedAt, autoSubmitted, score, maxScore, passed]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        attemptNo: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/QuizAttemptStatus' }
+        startedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        submittedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        autoSubmitted: { type: boolean, description: Hết thời lượng hoặc tới giờ đóng (UC-08 3b) }
+        score: { type: [number, 'null'], description: null khi chưa nộp }
+        maxScore: { type: number }
+        passed: { type: [boolean, 'null'], description: Điểm lượt đạt điểm đạt của quiz }
+    QuizIntro:
+      type: object
+      x-db-table: content.quizzes, content.quiz_slots, learning.quiz_attempts, learning.lesson_progress
+      required: [lessonId, opensAt, closesAt, timeLimitMinutes, maxAttempts, attemptsLeft, questionCount, totalPoints, gradingMethod, passScore, reviewPolicy, grade, passed, inProgressAttemptId, inProgressDeadlineAt, serverNow, canStart, cannotStartReason, attempts]
+      properties:
+        lessonId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        opensAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        closesAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        timeLimitMinutes: { type: [integer, 'null'] }
+        maxAttempts: { type: [integer, 'null'], description: null = không giới hạn }
+        attemptsLeft: { type: [integer, 'null'], description: 'null = không giới hạn; lượt đang làm đã tính là dùng' }
+        questionCount: { type: integer }
+        totalPoints: { type: number }
+        gradingMethod: { $ref: '#/components/schemas/GradingMethod' }
+        passScore: { type: number }
+        reviewPolicy: { $ref: '#/components/schemas/ReviewPolicy' }
+        grade: { type: [number, 'null'], description: Điểm bài theo cách tính điểm; null khi chưa có lượt nộp }
+        passed: { type: [boolean, 'null'] }
+        inProgressAttemptId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        inProgressDeadlineAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        serverNow: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        canStart: { type: boolean, description: 'Bắt đầu lượt mới hoặc tiếp tục lượt đang làm' }
+        cannotStartReason:
+          oneOf:
+            - { type: string, enum: [NO_QUESTIONS, NOT_OPEN_YET, CLOSED, NO_ATTEMPTS_LEFT] }
+            - { type: 'null' }
+        attempts: { type: array, items: { $ref: '#/components/schemas/QuizAttemptRow' } }
+    ReviewQuestion:
+      type: object
+      required: [position, question, response, points, score, isCorrect, correctKeys, acceptedAnswers, explanation]
+      properties:
+        position: { type: integer, minimum: 1 }
+        question: { $ref: '#/components/schemas/LearnerQuestion' }
+        response: { oneOf: [ { $ref: '#/components/schemas/QuizResponse' }, { type: 'null' } ] }
+        points: { type: number }
+        score: { type: [number, 'null'], description: null khi không cho xem đúng/sai }
+        isCorrect: { type: [boolean, 'null'], description: null khi không cho xem đúng/sai }
+        correctKeys: { type: [array, 'null'], items: { type: string }, description: 'Câu chọn, khi cho xem đáp án đúng' }
+        acceptedAnswers: { type: [array, 'null'], items: { type: string }, description: 'Câu FILL, khi cho xem đáp án đúng' }
+        explanation: { type: [string, 'null'] }
+    QuizAttemptResult:
+      type: object
+      x-db-table: learning.quiz_attempts, learning.quiz_attempt_questions, learning.lesson_progress
+      required: [attempt, lessonCompleted, grade, passed, passScore, gradingMethod, attemptsUsed, maxAttempts, correctCount, questionCount, reviewAvailable, reviewAvailableAt, questions]
+      properties:
+        attempt: { $ref: '#/components/schemas/QuizAttemptRow' }
+        lessonCompleted: { type: boolean }
+        grade: { type: [number, 'null'], description: Điểm bài quiz theo cách tính điểm }
+        passed: { type: [boolean, 'null'], description: Điểm bài đạt điểm đạt }
+        passScore: { type: number }
+        gradingMethod: { $ref: '#/components/schemas/GradingMethod' }
+        attemptsUsed: { type: integer }
+        maxAttempts: { type: [integer, 'null'] }
+        correctCount: { type: [integer, 'null'], description: null khi không cho xem đúng/sai }
+        questionCount: { type: integer }
+        reviewAvailable: { type: boolean, description: false khi reviewPolicy chưa cho xem (NEVER hoặc AFTER_CLOSE trước giờ đóng) }
+        reviewAvailableAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        questions:
+          description: Chỉ có khi reviewAvailable; trường nào có giá trị tùy cờ nội dung xem lại
+          oneOf: [ { type: array, items: { $ref: '#/components/schemas/ReviewQuestion' } }, { type: 'null' } ]

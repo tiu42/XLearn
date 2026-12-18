@@ -25,6 +25,11 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Uuid' }
+    AttemptId:
+      name: attemptId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
   headers:
     RetryAfter:
       description: Số giây nên chờ trước khi thử lại
@@ -44,6 +49,14 @@ components:
         application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
     NotFound:
       description: Không tồn tại hoặc người gọi không được biết là có (NOT_FOUND)
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
+    Conflict:
+      description: Trạng thái nghiệp vụ không cho phép thao tác (409, mã con trong code)
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
+    UnprocessableEntity:
+      description: Hợp lệ cú pháp nhưng vi phạm quy tắc nghiệp vụ (422, mã con trong code)
       content:
         application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
   schemas:

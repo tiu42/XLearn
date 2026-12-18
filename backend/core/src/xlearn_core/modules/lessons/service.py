@@ -40,8 +40,8 @@ async def get_lesson(
         course_id=lesson.course_id,
         title=lesson.title,
         type=lesson.type,
-        # The text of a text lesson; what the slides or the video are about.
-        body=revision.body if revision and lesson.type != LessonType.QUIZ else None,
+        # The text of a text lesson; what the slides, the video or the quiz are about.
+        body=revision.body if revision else None,
         updated_at=revision.published_at if revision else None,
         progress_status=progress.status if progress else ProgressStatus.NOT_STARTED,
         resume_block_index=progress.position_ms if progress and is_text else None,
