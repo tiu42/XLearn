@@ -1,8 +1,9 @@
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Maximize, Minimize } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import type { components } from '@/lib/api-client/client'
+import { useFullscreen } from '@/lib/use-fullscreen'
 import { cn } from '@/lib/utils'
 
 type Slide = components['schemas']['SlideLearnerView']
@@ -162,21 +163,4 @@ function SlideImage({ slide, onReload }: { slide: Slide; onReload: () => Promise
       <p className="sr-only whitespace-pre-line">{slide.textContent}</p>
     </>
   )
-}
-
-function useFullscreen(ref: React.RefObject<HTMLElement | null>) {
-  const active = useSyncExternalStore(
-    (onChange) => {
-      document.addEventListener('fullscreenchange', onChange)
-      return () => document.removeEventListener('fullscreenchange', onChange)
-    },
-    () => document.fullscreenElement !== null,
-  )
-  const toggle = () => {
-    // The browser may refuse; the slides stay usable as they are.
-    if (active) void document.exitFullscreen().catch(() => {})
-    else void ref.current?.requestFullscreen().catch(() => {})
-  }
-  // Missing on iPhone.
-  return { supported: document.fullscreenEnabled === true, active, toggle }
 }
