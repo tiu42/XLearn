@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Loader2,
   Lock,
@@ -33,7 +40,18 @@ const SEEK_TOLERANCE_MS = 1_000
 const MAX_TICK_MS = 1_500
 const BLOCKED_NOTE_MS = 4_000
 
+/** What the page may do to the player: an in-video question pauses it and moves it. */
+export type PlayerHandle = {
+  pause: () => void
+  play: () => void
+  /** Goes there, as far as the learner may go; also while locked. */
+  seek: (ms: number) => void
+  /** Gives the keys back to the player, after what covered it is gone. */
+  focus: () => void
+}
+
 type Props = {
+  ref?: React.Ref<PlayerHandle>
   src: string
   durationMs: number
   /** Where to start. */
@@ -47,6 +65,15 @@ type Props = {
   onStop: (positionMs: number) => void
   /** Asks for a new address: it expires after a few hours. */
   onReload: () => Promise<unknown>
+  /** Something covers the video (an in-video question): it stays paused, the play and seek
+   *  controls and the keys do nothing. */
+  locked?: boolean
+  /** Called before moving ahead from fromMs to toMs: where to stop instead, or null. */
+  stopBefore?: (fromMs: number, toMs: number) => number | null
+  /** Drawn on the progress bar, which is the positioned box. */
+  markers?: ReactNode
+  /** Drawn over the video; told whether the player is in full screen. */
+  overlay?: (fullscreen: boolean) => ReactNode
 }
 
 /**
@@ -54,6 +81,7 @@ type Props = {
  * reports the parts really played and keeps the learner from skipping ahead of them.
  */
 export function VideoPlayer({
+  ref,
   src,
   durationMs,
   startMs,
@@ -62,6 +90,10 @@ export function VideoPlayer({
   onPlayed,
   onStop,
   onReload,
+  locked = false,
+  stopBefore,
+  markers,
+  overlay,
 }: Props) {
   const playerRef = useRef<HTMLDivElement>(null)
   // For the speed menu, which must open inside the player in full screen.
@@ -85,6 +117,10 @@ export function VideoPlayer({
   const last = useRef<number | null>(null)
   /** Where to be once the file has loaded: the start, or where it failed. */
   const resumeAt = useRef(startMs)
+  /** Where the player was before the seek under way: where a seek comes from. */
+  const shownAt = useRef(startMs)
+  /** A seek asked for through the handle: it is not checked again. */
+  const forced = useRef(false)
 
   useEffect(() => {
     if (blockedAt === null) return
@@ -95,22 +131,44 @@ export function VideoPlayer({
   const now = () => (videoRef.current?.currentTime ?? 0) * 1000
 
   /** Where the learner may go; tells them when it is not where they asked. */
-  function allowed(targetMs: number) {
-    const target = Math.min(Math.max(targetMs, 0), durationMs)
-    if (canSeekAhead || target <= reach + SEEK_TOLERANCE_MS) return target
-    setBlockedAt(target)
-    return reach
+  function allowed(fromMs: number, targetMs: number) {
+    let target = Math.min(Math.max(targetMs, 0), durationMs)
+    if (!canSeekAhead && target > reach + SEEK_TOLERANCE_MS) {
+      setBlockedAt(target)
+      target = reach
+    }
+    return (target > fromMs ? stopBefore?.(fromMs, target) : null) ?? target
   }
 
   function seekTo(targetMs: number) {
     const video = videoRef.current
-    if (!video) return
-    video.currentTime = allowed(targetMs) / 1000
+    if (!video || locked) return
+    video.currentTime = allowed(shownAt.current, targetMs) / 1000
   }
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      pause: () => videoRef.current?.pause(),
+      play: () => void videoRef.current?.play().catch(() => {}),
+      seek: (ms) => {
+        const video = videoRef.current
+        if (!video) return
+        forced.current = true
+        video.currentTime = Math.min(Math.max(ms, 0), canSeekAhead ? durationMs : reach) / 1000
+      },
+      focus: () => playerRef.current?.focus({ preventScroll: true }),
+    }),
+    [canSeekAhead, durationMs, reach],
+  )
+
+  useEffect(() => {
+    if (locked) videoRef.current?.pause()
+  }, [locked])
 
   function togglePlay() {
     const video = videoRef.current
-    if (!video) return
+    if (!video || locked) return
     // Refused when the browser wants a click first; the big button stays.
     if (video.paused || video.ended) void video.play().catch(() => {})
     else video.pause()
@@ -121,6 +179,7 @@ export function VideoPlayer({
     if (!video) return
     const t = now()
     setCurrentMs(t)
+    if (!video.seeking) shownAt.current = t
     if (video.paused || video.seeking) return
     const from = last.current
     last.current = t
@@ -133,14 +192,17 @@ export function VideoPlayer({
 
   function onSeeking() {
     last.current = null
+    if (forced.current) return
     // Also seeks that did not come from these controls: media keys, the browser's menu.
     const t = now()
-    const target = allowed(t)
+    const target = allowed(shownAt.current, t)
     if (target !== t && videoRef.current) videoRef.current.currentTime = target / 1000
   }
 
   function onSeeked() {
+    forced.current = false
     const t = now()
+    shownAt.current = t
     setCurrentMs(t)
     last.current = videoRef.current?.paused ? null : t
     onStop(t)
@@ -148,6 +210,7 @@ export function VideoPlayer({
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+    if (locked && event.key !== 'f' && event.key !== 'm') return
     const onControl =
       event.target instanceof Element && event.target.closest('button, [role=slider]')
     if ((event.key === ' ' && !onControl) || event.key === 'k') togglePlay()
@@ -172,7 +235,9 @@ export function VideoPlayer({
       onKeyDown={onKeyDown}
       data-playing={playing || undefined}
       className={cn(
-        'group/player relative overflow-hidden bg-foreground text-white outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+        // isolate: what is drawn over the video stays under the page header when scrolled.
+        // Not below 768 px, where an in-video question is a sheet over the whole page.
+        'group/player relative overflow-hidden bg-foreground text-white md:isolate outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
         fullscreen.active ? 'flex h-full items-center' : 'aspect-video rounded-[10px]',
       )}
     >
@@ -188,7 +253,10 @@ export function VideoPlayer({
           const video = videoRef.current
           if (video && resumeAt.current > 0) video.currentTime = resumeAt.current / 1000
         }}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          if (locked) videoRef.current?.pause()
+          else setPlaying(true)
+        }}
         onPlaying={() => {
           setWaiting(false)
           last.current = now()
@@ -265,6 +333,8 @@ export function VideoPlayer({
         </div>
       ) : null}
 
+      {overlay?.(fullscreen.active)}
+
       {/* Out of sight while playing until the pointer or Tab gets there. Touch screens cannot
           hover, so there the controls stay. */}
       <div
@@ -275,6 +345,7 @@ export function VideoPlayer({
         <ControlButton
           label={playing ? 'Tạm dừng' : 'Phát'}
           onClick={togglePlay}
+          disabled={locked}
           className="border-transparent px-1"
         >
           {playing ? <Pause className="size-[18px]" /> : <Play className="size-[18px]" />}
@@ -285,8 +356,11 @@ export function VideoPlayer({
           durationMs={durationMs}
           reachMs={canSeekAhead ? durationMs : reach}
           blockedAt={blockedAt}
+          disabled={locked}
           onSeek={seekTo}
-        />
+        >
+          {markers}
+        </SeekBar>
         <TimeLabel ms={durationMs} longest={durationMs} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -357,7 +431,7 @@ function ControlButton({
       aria-label={label}
       title={label}
       className={cn(
-        'flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md border border-text-secondary px-2 text-[13px] leading-[19.5px] outline-none hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-white/60',
+        'flex h-8 min-w-8 shrink-0 items-center justify-center rounded-md border border-text-secondary px-2 text-[13px] leading-[19.5px] outline-none hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-white/60 disabled:opacity-50 disabled:hover:bg-transparent',
         className,
       )}
       {...props}
@@ -371,13 +445,17 @@ function SeekBar({
   durationMs,
   reachMs,
   blockedAt,
+  disabled,
   onSeek,
+  children,
 }: {
   currentMs: number
   durationMs: number
   reachMs: number
   blockedAt: number | null
+  disabled: boolean
   onSeek: (ms: number) => void
+  children?: ReactNode
 }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const [dragMs, setDragMs] = useState<number | null>(null)
@@ -400,7 +478,9 @@ function SeekBar({
       aria-valuemax={Math.round(durationMs / 1000)}
       aria-valuenow={Math.round(shownMs / 1000)}
       aria-valuetext={`${spokenTime(shownMs)} trên ${spokenTime(durationMs)}`}
+      aria-disabled={disabled || undefined}
       onKeyDown={(event) => {
+        if (disabled) return
         const to = {
           ArrowLeft: currentMs - STEP_MS,
           ArrowDown: currentMs - STEP_MS,
@@ -414,7 +494,7 @@ function SeekBar({
         onSeek(to)
       }}
       onPointerDown={(event) => {
-        if (event.button !== 0) return
+        if (event.button !== 0 || disabled) return
         event.currentTarget.setPointerCapture(event.pointerId)
         setDragMs(msAt(event.clientX))
       }}
@@ -427,12 +507,13 @@ function SeekBar({
         setDragMs(null)
       }}
       onPointerCancel={() => setDragMs(null)}
-      className="group/seek relative flex h-6 min-w-0 flex-1 cursor-pointer touch-none items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-white/60"
+      className="group/seek relative flex h-6 min-w-0 flex-1 cursor-pointer touch-none aria-disabled:cursor-default items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-white/60"
     >
       <div className="relative h-1 w-full overflow-hidden rounded-full bg-[#3a404d]">
         <div className="absolute inset-y-0 left-0 bg-white/30" style={{ width: pct(reachMs) }} />
         <div className="absolute inset-y-0 left-0 bg-white" style={{ width: pct(shownMs) }} />
       </div>
+      {children}
       <div
         aria-hidden
         className="absolute size-3 -translate-x-1/2 rounded-full bg-white opacity-0 shadow group-hover/seek:opacity-100 group-focus-visible/seek:opacity-100"
