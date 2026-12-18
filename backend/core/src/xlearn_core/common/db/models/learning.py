@@ -8,6 +8,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import Date, DateTime, ForeignKey, Integer, Numeric, String, func
+from sqlalchemy.dialects.postgresql import INT4MULTIRANGE, Range
 from sqlalchemy.orm import Mapped, mapped_column
 
 from xlearn_core.common.db.models.core import pg_enum
@@ -63,8 +64,6 @@ class Enrollment(Base):
 
 
 class LessonProgress(Base):
-    """watched_ranges (int4multirange) is mapped with the video player (UC-05)."""
-
     __tablename__ = "lesson_progress"
     __table_args__ = {"schema": "learning"}
 
@@ -75,8 +74,10 @@ class LessonProgress(Base):
         pg_enum(ProgressStatus, "progress_status", "learning"),
         server_default=ProgressStatus.NOT_STARTED.value,
     )
-    # Video: milliseconds. Text lesson: index of the top-level block being read.
+    # Video: where to resume, in ms. Text: index of the block being read. Slides: slide number.
     position_ms: Mapped[int | None] = mapped_column(Integer)
+    # Video: the parts really played, in ms; skipping ahead adds nothing (UC-05 step 8).
+    watched_ranges: Mapped[list[Range[int]] | None] = mapped_column(INT4MULTIRANGE)
     watched_ms: Mapped[int] = mapped_column(Integer, server_default="0")
     max_position_ms: Mapped[int] = mapped_column(Integer, server_default="0")
     quiz_grade: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
