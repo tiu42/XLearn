@@ -112,5 +112,7 @@ export function useVideoTracker({
     canSeekAhead: video.allowSeekForward || completed,
     onPlayed,
     onStop,
+    /** Sends what has been played; an in-video question needs the server to know. */
+    sync: send,
   }
 }
