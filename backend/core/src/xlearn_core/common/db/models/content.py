@@ -115,6 +115,11 @@ class QuizSlotKind(enum.StrEnum):
     RANDOM = "RANDOM"
 
 
+class CheckpointStatus(enum.StrEnum):
+    ACTIVE = "ACTIVE"
+    REMOVED = "REMOVED"  # removed once someone had answered it; the answers stay (UC-16 2b)
+
+
 class Category(Base):
     """Tree of at most 2 levels (4.7)."""
 
@@ -453,3 +458,28 @@ class QuizSlot(Base):
     topic_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.topics.id"))
     points: Mapped[Decimal] = mapped_column(Numeric(6, 2), server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VideoCheckpoint(Base):
+    """A question at a fixed point of a video lesson, the same for every learner (UC-05, UC-16
+    2b). Hidden from learners while its question is not APPROVED (UC-05 2b)."""
+
+    __tablename__ = "video_checkpoints"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.lessons.id"))
+    at_ms: Mapped[int] = mapped_column(Integer)
+    question_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bank.questions.id"))
+    show_explanation: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    # False: the question must be answered, and a seek ahead stops here (18/12/2026).
+    allow_skip: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    status: Mapped[CheckpointStatus] = mapped_column(
+        pg_enum(CheckpointStatus, "checkpoint_status", "content"),
+        server_default=CheckpointStatus.ACTIVE.value,
+    )
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
