@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 
-import { formatInstructors } from '@/components/app/course/format'
 import { EmptyState } from '@/components/app/EmptyState'
 import type { CourseDetail } from '@/features/catalog/api'
 import { SlideViewer } from '@/features/slides/SlideViewer'
 
 import { lessonSlidesQuery, type Lesson, type Slide } from './api'
+import { LessonHeading } from './LessonHeading'
 import { LessonNav } from './LessonNav'
 import { ContentSkeleton, LoadFailed } from './LessonStates'
 import { RichText } from './RichText'
@@ -58,7 +58,6 @@ function Slides({
   const tracker = useSlideTracker({ userId, lesson, slideCount: slides.length })
   // Reloading may bring a shorter deck than the one the learner was on.
   const slideNo = Math.min(tracker.slideNo, slides.length)
-  const instructors = formatInstructors(course.instructors.map((i) => i.fullName))
 
   return (
     <div className="flex flex-col gap-6">
@@ -68,12 +67,7 @@ function Slides({
         onSlideChange={tracker.setSlideNo}
         onReload={onReload}
       />
-      <div className="flex flex-col gap-1 wrap-anywhere">
-        <h1 className="text-2xl leading-9 font-bold tracking-[-0.48px]">{lesson.title}</h1>
-        {instructors ? (
-          <p className="text-sm leading-[21px] text-muted-foreground">Giảng viên: {instructors}</p>
-        ) : null}
-      </div>
+      <LessonHeading course={course} title={lesson.title} />
       {lesson.body ? (
         <div className="flex max-w-[720px] flex-col gap-4 wrap-anywhere">
           <RichText body={lesson.body} />

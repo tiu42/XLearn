@@ -17,6 +17,7 @@ import { LessonNav } from './LessonNav'
 import { ContentSkeleton, LoadFailed } from './LessonStates'
 import { SlideLesson } from './SlideLesson'
 import { TextLesson } from './TextLesson'
+import { VideoLesson } from './VideoLesson'
 
 /** The frame of every lesson: header, content, outline (Figma 318:18348). */
 export function LessonPage({
@@ -155,6 +156,9 @@ function LessonContent({
   if (lesson.type === 'SLIDES') {
     return <SlideLesson course={course} lesson={lesson} userId={userId} />
   }
+  if (lesson.type === 'VIDEO') {
+    return <VideoLesson course={course} lesson={lesson} userId={userId} />
+  }
   if (lesson.type === 'TEXT' && lesson.body) {
     return <TextLesson course={course} lesson={lesson} body={lesson.body} userId={userId} />
   }
@@ -168,7 +172,7 @@ function LessonContent({
       ) : (
         <EmptyState
           title="Loại bài học này đang được xây dựng"
-          description="Hiện bạn học được bài đọc và slide. Video và quiz sẽ có sau."
+          description="Hiện bạn học được bài đọc, slide và video. Quiz sẽ có sau."
         />
       )}
       <LessonNav

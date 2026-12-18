@@ -77,7 +77,7 @@ def test_content_and_learning_privileges() -> None:
     sql = text(
         "SELECT t, has_table_privilege(t, 'SELECT'), has_table_privilege(t, 'INSERT, UPDATE')"
         " FROM unnest(ARRAY['content.courses', 'content.lessons', 'learning.enrollments',"
-        " 'content.media_assets', 'content.slide_decks', 'content.slides',"
+        " 'content.media_assets', 'content.slide_decks', 'content.slides', 'content.resources',"
         " 'learning.lesson_progress']) AS t"
     )
     for url, writes in (

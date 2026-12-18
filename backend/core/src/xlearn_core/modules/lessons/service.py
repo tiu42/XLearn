@@ -1,4 +1,4 @@
-"""A lesson as learners see it (UC-06 step 2)."""
+"""A lesson as learners see it (UC-05 step 2, UC-06 step 2)."""
 
 from __future__ import annotations
 
@@ -9,12 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from xlearn_core.common.db.models.content import LessonType
 from xlearn_core.common.db.models.learning import ProgressStatus
 from xlearn_core.common.lesson_access import open_lesson
+from xlearn_core.common.lesson_video import main_video
 from xlearn_core.common.storage import signed_url
 from xlearn_core.modules.lessons import repository
 from xlearn_core.modules.lessons.schemas import (
     LessonLearnerView,
     SlideDeckLearnerView,
     SlideLearnerView,
+    VideoFormat,
+    VideoLearnerView,
 )
 from xlearn_shared.problem import ProblemError
 
@@ -31,16 +34,29 @@ async def get_lesson(
         else None
     )
     is_text, is_slides = lesson.type == LessonType.TEXT, lesson.type == LessonType.SLIDES
+    video = await main_video(db, lesson.id) if lesson.type == LessonType.VIDEO else None
     return LessonLearnerView(
         id=lesson.id,
         course_id=lesson.course_id,
         title=lesson.title,
         type=lesson.type,
-        body=revision.body if revision and (is_text or is_slides) else None,
+        # The text of a text lesson; what the slides or the video are about.
+        body=revision.body if revision and lesson.type != LessonType.QUIZ else None,
         updated_at=revision.published_at if revision else None,
         progress_status=progress.status if progress else ProgressStatus.NOT_STARTED,
         resume_block_index=progress.position_ms if progress and is_text else None,
         resume_slide_no=progress.position_ms if progress and is_slides else None,
+        resume_position_ms=progress.position_ms if progress and video else None,
+        video=VideoLearnerView(
+            # The original file until UC-16 transcodes uploads to HLS.
+            url=signed_url(video.storage_key),
+            format=VideoFormat.MP4,
+            duration_ms=video.duration_ms or 0,
+            max_position_ms=progress.max_position_ms if progress else 0,
+            allow_seek_forward=lesson.allow_seek_forward,
+        )
+        if video
+        else None,
     )
 
 

@@ -4,11 +4,25 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from enum import StrEnum
 from typing import Any
 
 from xlearn_core.common.db.models.content import LessonType
 from xlearn_core.common.db.models.learning import ProgressStatus
 from xlearn_core.common.schemas import ApiModel
+
+
+class VideoFormat(StrEnum):
+    MP4 = "MP4"
+    HLS = "HLS"  # with the transcoding of UC-16
+
+
+class VideoLearnerView(ApiModel):
+    url: str
+    format: VideoFormat
+    duration_ms: int
+    max_position_ms: int
+    allow_seek_forward: bool
 
 
 class LessonLearnerView(ApiModel):
@@ -21,6 +35,8 @@ class LessonLearnerView(ApiModel):
     progress_status: ProgressStatus
     resume_block_index: int | None
     resume_slide_no: int | None
+    resume_position_ms: int | None
+    video: VideoLearnerView | None
 
 
 class SlideLearnerView(ApiModel):

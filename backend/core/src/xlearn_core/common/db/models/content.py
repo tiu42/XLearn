@@ -77,6 +77,12 @@ class MediaStatus(enum.StrEnum):
     FAILED = "FAILED"
 
 
+class ResourceKind(enum.StrEnum):
+    MAIN_VIDEO = "MAIN_VIDEO"
+    ATTACHMENT = "ATTACHMENT"
+    LINK = "LINK"
+
+
 class SlideDeckStatus(enum.StrEnum):
     DRAFT = "DRAFT"
     ACCEPTED = "ACCEPTED"
@@ -236,6 +242,8 @@ class Lesson(Base):
     draft_revision_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("content.lesson_revisions.id", use_alter=True)
     )
+    # Video lessons: learners may skip ahead of what they have watched (UC-05 3a).
+    allow_seek_forward: Mapped[bool] = mapped_column(Boolean, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -285,6 +293,22 @@ class MediaAsset(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class Resource(Base):
+    """What a lesson plays or links to. A video lesson has exactly one MAIN_VIDEO (4.6)."""
+
+    __tablename__ = "resources"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.lessons.id"))
+    kind: Mapped[ResourceKind] = mapped_column(pg_enum(ResourceKind, "resource_kind", "content"))
+    media_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.media_assets.id"))
+    url: Mapped[str | None] = mapped_column(String(1000))  # LINK only
+    title: Mapped[str | None] = mapped_column(String(250))
+    position: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class SlideDeck(Base):

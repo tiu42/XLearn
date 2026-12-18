@@ -2,8 +2,8 @@
 
 Called by ``cli seed-dev`` after the accounts exist. Safe to run again: a course that
 is already there (by slug) is left as it is, with its enrollments; only text lessons
-that have no body yet are given one, and slide lessons without a deck a deck, whose images
-go to object storage.
+that have no body yet are given one, slide lessons without a deck a deck, and video
+lessons without a video the sample video; images and the video go to object storage.
 """
 
 from __future__ import annotations
@@ -35,6 +35,8 @@ from xlearn_core.common.db.models.content import (
     MediaKind,
     MediaStatus,
     Module,
+    Resource,
+    ResourceKind,
     SelfEnrollScope,
     Slide,
     SlideDeck,
@@ -51,6 +53,7 @@ from xlearn_core.common.db.models.learning import (
 )
 from xlearn_core.dev_lesson_texts import DEFAULT_TEXT, TEXTS, Node, document, plain_text
 from xlearn_core.dev_slides import DECKS, IMAGES, SAMPLE, SeedDeck
+from xlearn_core.dev_videos import ABOUT, DEFAULT_ABOUT, SEEKABLE, VIDEO_DURATION_MS, VIDEO_FILE
 from xlearn_shared.ids import uuid7
 
 LEARNER = "learner@x.internal"
@@ -435,6 +438,7 @@ async def seed_courses(db: AsyncSession) -> int:
             await _enroll(db, learner, instructor, course, lessons, seed.enrollment, now, index)
     await _add_lesson_texts(db, instructor, now)
     await _add_slide_decks(db, instructor, now)
+    await _add_videos(db, instructor, now)
     await db.commit()
     return created
 
@@ -651,3 +655,62 @@ async def _slide_images(db: AsyncSession, seed: SeedDeck, instructor: User) -> l
             await db.flush()
         assets.append(asset)
     return assets
+
+
+async def _add_videos(db: AsyncSession, instructor: User, now: datetime) -> None:
+    """Like the texts, only in the sample courses and only where there is no video yet.
+    Every lesson plays the same file."""
+    lessons = (
+        await db.scalars(
+            select(Lesson)
+            .join(Course, Course.id == Lesson.course_id)
+            .where(
+                Course.slug.in_([seed.slug for seed in COURSES]),
+                Lesson.type == LessonType.VIDEO,
+                Lesson.status == ContentStatus.PUBLISHED,
+                ~select(Resource.id)
+                .where(Resource.lesson_id == Lesson.id, Resource.kind == ResourceKind.MAIN_VIDEO)
+                .exists(),
+            )
+        )
+    ).all()
+    if not lessons:
+        return
+    video = await _sample_video(db, instructor)
+    for lesson in lessons:
+        db.add(
+            Resource(
+                id=uuid7(),
+                lesson_id=lesson.id,
+                kind=ResourceKind.MAIN_VIDEO,
+                media_asset_id=video.id,
+            )
+        )
+        lesson.allow_seek_forward = lesson.title in SEEKABLE
+        if lesson.published_revision_id is None and lesson.draft_revision_id is None:
+            await _publish_body(db, lesson, ABOUT.get(lesson.title, DEFAULT_ABOUT), instructor, now)
+
+
+async def _sample_video(db: AsyncSession, instructor: User) -> MediaAsset:
+    await asyncio.to_thread(storage.ensure_bucket)
+    data = await asyncio.to_thread(VIDEO_FILE.read_bytes)
+    digest = hashlib.sha256(data).hexdigest()
+    key = f"videos/dev/mau-{digest[:12]}.mp4"
+    await asyncio.to_thread(storage.upload, key, data, "video/mp4")
+    asset = await db.scalar(select(MediaAsset).where(MediaAsset.storage_key == key))
+    if asset is None:
+        asset = MediaAsset(
+            id=uuid7(),
+            kind=MediaKind.VIDEO,
+            storage_key=key,
+            original_filename="mau.mp4",
+            mime_type="video/mp4",
+            size_bytes=len(data),
+            duration_ms=VIDEO_DURATION_MS,
+            checksum_sha256=digest,
+            status=MediaStatus.READY,
+            uploaded_by=instructor.id,
+        )
+        db.add(asset)
+        await db.flush()
+    return asset

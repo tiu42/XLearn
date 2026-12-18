@@ -1,5 +1,5 @@
 # openapi/paths/lessons-media.yaml — Tag Lessons. Served by Core API (Lesson & Media Module).
-# Only what text and slide lessons need (UC-06); video and attachments come with UC-05 and UC-16.
+# Only what text, slide and video lessons need (UC-05, UC-06); attachments come with UC-16.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Lessons & Media', version: 1.0.0 }
 paths: {}
@@ -11,10 +11,10 @@ components:
         tags: [Lessons]
         operationId: getLesson
         summary: Nội dung bài học bản đã xuất bản cho Learner
-        description: 'Trả bản published_revision. Chưa tham gia khóa → 403 NOT_ENROLLED; đã bị gỡ → 403 ENROLLMENT_REMOVED; chưa xong bài điều kiện → 403 PREREQUISITE_REQUIRED (UC-06 1a). Bài chưa xuất bản hoặc thuộc khóa người gọi không được xem → 404.'
+        description: 'Trả bản published_revision. Bài VIDEO kèm video chính đã xử lý xong (UC-05 bước 2). Chưa tham gia khóa → 403 NOT_ENROLLED; đã bị gỡ → 403 ENROLLMENT_REMOVED; chưa xong bài điều kiện → 403 PREREQUISITE_REQUIRED (UC-05 1a, UC-06 1a). Bài chưa xuất bản hoặc thuộc khóa người gọi không được xem → 404.'
         x-roles: [LEARNER]
-        x-uc: [UC-06]
-        x-db-table: content.lessons, content.lesson_revisions, learning.lesson_progress
+        x-uc: [UC-05, UC-06]
+        x-db-table: content.lessons, content.lesson_revisions, content.resources, content.media_assets, learning.lesson_progress
         responses:
           '200': { description: Bài học cho Learner, content: { application/json: { schema: { $ref: '#/components/schemas/LessonLearnerView' } } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
@@ -57,14 +57,14 @@ components:
     LessonLearnerView:
       type: object
       x-db-table: content.lessons, content.lesson_revisions
-      required: [id, courseId, title, type, body, updatedAt, progressStatus, resumeBlockIndex, resumeSlideNo]
+      required: [id, courseId, title, type, body, updatedAt, progressStatus, resumeBlockIndex, resumeSlideNo, resumePositionMs, video]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
         title: { type: string }
         type: { $ref: './courses.yaml#/components/schemas/LessonType' }
         body:
-          description: 'Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES. null với loại bài khác hoặc khi chưa có nội dung'
+          description: 'Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES và VIDEO. null với bài QUIZ hoặc khi chưa có nội dung'
           oneOf: [ { type: object, additionalProperties: true }, { type: 'null' } ]
         updatedAt:
           description: Lúc xuất bản bản đang xem
@@ -72,3 +72,17 @@ components:
         progressStatus: { $ref: './courses.yaml#/components/schemas/LessonProgressStatus' }
         resumeBlockIndex: { type: [integer, 'null'], minimum: 0, description: 'Bài TEXT: thứ tự khối cấp 1 đang đọc dở, đếm từ 0' }
         resumeSlideNo: { type: [integer, 'null'], minimum: 1, description: 'Bài SLIDES: trang đang xem dở, đếm từ 1' }
+        resumePositionMs: { type: [integer, 'null'], minimum: 0, description: 'Bài VIDEO: vị trí xem tiếp (ms)' }
+        video:
+          description: 'Bài VIDEO: video chính đã xử lý xong. null với loại bài khác hoặc khi bài chưa có video'
+          oneOf: [ { $ref: '#/components/schemas/VideoLearnerView' }, { type: 'null' } ]
+    VideoLearnerView:
+      type: object
+      x-db-table: content.resources, content.media_assets, learning.lesson_progress
+      required: [url, format, durationMs, maxPositionMs, allowSeekForward]
+      properties:
+        url: { type: string, format: uri, description: 'URL có chữ ký, hết hạn sau 6 giờ' }
+        format: { type: string, enum: [MP4, HLS], description: 'MP4: tệp gốc, phát bằng thẻ video. HLS có khi UC-16 chuyển mã video tải lên' }
+        durationMs: { type: integer, minimum: 1 }
+        maxPositionMs: { type: integer, minimum: 0, description: 'Vị trí xa nhất đã xem (UC-05 3a)' }
+        allowSeekForward: { type: boolean, description: 'Instructor cho tua tới phần chưa xem. Bài đã hoàn thành luôn tua tự do' }

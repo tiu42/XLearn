@@ -190,7 +190,7 @@ export interface paths {
         };
         /**
          * Nội dung bài học bản đã xuất bản cho Learner
-         * @description Trả bản published_revision. Chưa tham gia khóa → 403 NOT_ENROLLED; đã bị gỡ → 403 ENROLLMENT_REMOVED; chưa xong bài điều kiện → 403 PREREQUISITE_REQUIRED (UC-06 1a). Bài chưa xuất bản hoặc thuộc khóa người gọi không được xem → 404.
+         * @description Trả bản published_revision. Bài VIDEO kèm video chính đã xử lý xong (UC-05 bước 2). Chưa tham gia khóa → 403 NOT_ENROLLED; đã bị gỡ → 403 ENROLLMENT_REMOVED; chưa xong bài điều kiện → 403 PREREQUISITE_REQUIRED (UC-05 1a, UC-06 1a). Bài chưa xuất bản hoặc thuộc khóa người gọi không được xem → 404.
          */
         get: operations["getLesson"];
         put?: never;
@@ -233,8 +233,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Gửi lô sự kiện học của bài đọc và bài slide (mở bài, vị trí đọc, đọc tới cuối, xem slide)
-         * @description Xử lý theo thứ tự, gửi lại lô cũ không đổi kết quả (UC-06 3a). Bài TEXT hoàn thành khi nhận TEXT_SCROLL_END: client gửi khi đã mở bài ≥ 5 giây và đã thấy cuối bài. Bài SLIDES hoàn thành khi nhận SLIDE_VIEW của trang cuối, cũng chỉ gửi khi đã mở bài ≥ 5 giây. Sự kiện không được phép (chưa tham gia, đã bị gỡ, bài còn khóa, sự kiện không thuộc loại bài) bị bỏ qua và liệt kê ở rejected, các sự kiện khác vẫn được ghi. Đủ điều kiện hoàn thành khóa ALL_LESSONS thì enrollment chuyển COMPLETED.
+         * Gửi lô sự kiện học (mở bài, vị trí đọc, đọc tới cuối, xem slide, đoạn video đã phát)
+         * @description Xử lý theo thứ tự, gửi lại lô cũ không đổi kết quả (UC-06 3a). Bài TEXT hoàn thành khi nhận TEXT_SCROLL_END: client gửi khi đã mở bài ≥ 5 giây và đã thấy cuối bài. Bài SLIDES hoàn thành khi nhận SLIDE_VIEW của trang cuối, cũng chỉ gửi khi đã mở bài ≥ 5 giây. Bài VIDEO hoàn thành khi các đoạn đã phát thật (VIDEO_PROGRESS.played, gộp lại, đoạn phát hai lần chỉ tính một) đạt ≥ 90 % độ dài video (UC-05 bước 8). Khi bài chưa hoàn thành và Instructor không cho tua, đoạn bắt đầu quá vị trí xa nhất đã xem bị bỏ ra, các đoạn khác vẫn được ghi, và sự kiện có mặt trong rejected với mã SEEK_BLOCKED (UC-05 3a). Sự kiện không được phép (chưa tham gia, đã bị gỡ, bài còn khóa, sự kiện không thuộc loại bài) bị bỏ qua và liệt kê ở rejected, các sự kiện khác vẫn được ghi. Đủ điều kiện hoàn thành khóa ALL_LESSONS thì enrollment chuyển COMPLETED.
          */
         post: operations["postLearningEvents"];
         delete?: never;
@@ -479,12 +479,29 @@ export interface components {
             enrolledAt: components["schemas"]["Timestamp"];
             completedAt: components["schemas"]["Timestamp"] | null;
         };
+        VideoLearnerView: {
+            /**
+             * Format: uri
+             * @description URL có chữ ký, hết hạn sau 6 giờ
+             */
+            url: string;
+            /**
+             * @description MP4: tệp gốc, phát bằng thẻ video. HLS có khi UC-16 chuyển mã video tải lên
+             * @enum {string}
+             */
+            format: "MP4" | "HLS";
+            durationMs: number;
+            /** @description Vị trí xa nhất đã xem (UC-05 3a) */
+            maxPositionMs: number;
+            /** @description Instructor cho tua tới phần chưa xem. Bài đã hoàn thành luôn tua tự do */
+            allowSeekForward: boolean;
+        };
         LessonLearnerView: {
             id: components["schemas"]["Uuid"];
             courseId: components["schemas"]["Uuid"];
             title: string;
             type: components["schemas"]["LessonType"];
-            /** @description Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES. null với loại bài khác hoặc khi chưa có nội dung */
+            /** @description Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES và VIDEO. null với bài QUIZ hoặc khi chưa có nội dung */
             body: {
                 [key: string]: unknown;
             } | null;
@@ -495,6 +512,10 @@ export interface components {
             resumeBlockIndex: number | null;
             /** @description Bài SLIDES: trang đang xem dở, đếm từ 1 */
             resumeSlideNo: number | null;
+            /** @description Bài VIDEO: vị trí xem tiếp (ms) */
+            resumePositionMs: number | null;
+            /** @description Bài VIDEO: video chính đã xử lý xong. null với loại bài khác hoặc khi bài chưa có video */
+            video: components["schemas"]["VideoLearnerView"] | null;
         };
         SlideLearnerView: {
             position: number;
@@ -511,24 +532,34 @@ export interface components {
             lessonId: components["schemas"]["Uuid"];
             slides: components["schemas"]["SlideLearnerView"][];
         };
+        /** @description Đoạn [fromMs, toMs) của video, toMs > fromMs */
+        PlayedRange: {
+            fromMs: number;
+            toMs: number;
+        };
         LearningEvent: {
             clientEventId: components["schemas"]["Uuid"];
             lessonId: components["schemas"]["Uuid"];
             /** @enum {string} */
-            type: "LESSON_OPEN" | "TEXT_PROGRESS" | "TEXT_SCROLL_END" | "SLIDE_VIEW";
+            type: "LESSON_OPEN" | "TEXT_PROGRESS" | "TEXT_SCROLL_END" | "SLIDE_VIEW" | "VIDEO_PROGRESS";
             /** @description Thứ tự khối cấp 1 đang đọc, bắt buộc với TEXT_PROGRESS */
             blockIndex?: number;
             /** @description Trang đang xem, đếm từ 1, bắt buộc với SLIDE_VIEW */
             slideNo?: number;
+            /** @description Vị trí xem tiếp (ms), bắt buộc với VIDEO_PROGRESS */
+            positionMs?: number;
+            /** @description VIDEO_PROGRESS: các đoạn đã phát thật, không tính đoạn tua qua */
+            played?: components["schemas"]["PlayedRange"][];
         };
         LearningEventBatch: {
             events: components["schemas"]["LearningEvent"][];
         };
         LearningEventResult: {
+            /** @description Số sự kiện được ghi, kể cả sự kiện chỉ ghi một phần (SEEK_BLOCKED) */
             accepted: number;
             rejected: {
                 clientEventId: components["schemas"]["Uuid"];
-                /** @description NOT_FOUND, NOT_ENROLLED, ENROLLMENT_REMOVED, PREREQUISITE_REQUIRED, LESSON_TYPE_MISMATCH */
+                /** @description NOT_FOUND, NOT_ENROLLED, ENROLLMENT_REMOVED, PREREQUISITE_REQUIRED, LESSON_TYPE_MISMATCH; SEEK_BLOCKED: sự kiện được ghi trừ các đoạn tua tới phần chưa xem */
                 code: string;
             }[];
             /** @description Các bài vừa được cập nhật */

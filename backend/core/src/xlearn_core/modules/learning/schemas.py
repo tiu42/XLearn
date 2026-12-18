@@ -68,6 +68,24 @@ class LearningEventType(StrEnum):
     TEXT_PROGRESS = "TEXT_PROGRESS"
     TEXT_SCROLL_END = "TEXT_SCROLL_END"
     SLIDE_VIEW = "SLIDE_VIEW"
+    VIDEO_PROGRESS = "VIDEO_PROGRESS"
+
+
+# 24 hours: longer than any lesson video.
+MAX_VIDEO_MS = 86_400_000
+
+
+class PlayedRange(ApiModel):
+    """[fromMs, toMs) of a video played without skipping."""
+
+    from_ms: int = Field(ge=0, le=MAX_VIDEO_MS)
+    to_ms: int = Field(ge=0, le=MAX_VIDEO_MS)
+
+    @model_validator(mode="after")
+    def _forwards(self) -> Self:
+        if self.to_ms <= self.from_ms:
+            raise ValueError("toMs must be after fromMs")
+        return self
 
 
 class LearningEvent(ApiModel):
@@ -76,6 +94,8 @@ class LearningEvent(ApiModel):
     type: LearningEventType
     block_index: int | None = Field(default=None, ge=0, le=100_000)
     slide_no: int | None = Field(default=None, ge=1, le=1_000)
+    position_ms: int | None = Field(default=None, ge=0, le=MAX_VIDEO_MS)
+    played: list[PlayedRange] | None = Field(default=None, max_length=50)
 
     @model_validator(mode="after")
     def _progress_has_a_position(self) -> Self:
@@ -83,6 +103,8 @@ class LearningEvent(ApiModel):
             raise ValueError("blockIndex is required for TEXT_PROGRESS")
         if self.type == LearningEventType.SLIDE_VIEW and self.slide_no is None:
             raise ValueError("slideNo is required for SLIDE_VIEW")
+        if self.type == LearningEventType.VIDEO_PROGRESS and self.position_ms is None:
+            raise ValueError("positionMs is required for VIDEO_PROGRESS")
         return self
 
 
