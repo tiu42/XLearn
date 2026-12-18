@@ -98,6 +98,8 @@ def test_read(world: World) -> None:
         "progressStatus": "NOT_STARTED",
         "resumeBlockIndex": None,
         "resumeSlideNo": None,
+        "resumePositionMs": None,
+        "video": None,
     }
     assert enrollment(world, course).last_lesson_id is None  # reading changes nothing
 
