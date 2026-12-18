@@ -279,7 +279,7 @@ export function VideoPlayer({
         >
           {playing ? <Pause className="size-[18px]" /> : <Play className="size-[18px]" />}
         </ControlButton>
-        <span className="text-[13px] leading-[19.5px] tabular-nums">{formatTime(currentMs)}</span>
+        <TimeLabel ms={currentMs} longest={durationMs} />
         <SeekBar
           currentMs={currentMs}
           durationMs={durationMs}
@@ -287,7 +287,7 @@ export function VideoPlayer({
           blockedAt={blockedAt}
           onSeek={seekTo}
         />
-        <span className="text-[13px] leading-[19.5px] tabular-nums">{formatTime(durationMs)}</span>
+        <TimeLabel ms={durationMs} longest={durationMs} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <ControlButton label={`Tốc độ phát ${rate}x`}>{rate}x</ControlButton>
@@ -328,6 +328,21 @@ export function VideoPlayer({
         ) : null}
       </div>
     </div>
+  )
+}
+
+/**
+ * A time on the control bar, as wide as the longest one: Be Vietnam Pro has no tabular
+ * figures, so "00:41" and "00:42" differ by a pixel or two and the bar would move.
+ */
+function TimeLabel({ ms, longest }: { ms: number; longest: number }) {
+  return (
+    <span
+      className="shrink-0 text-center text-[13px] leading-[19.5px] tabular-nums"
+      style={{ width: `calc(${formatTime(longest).length}ch + 2px)` }}
+    >
+      {formatTime(ms)}
+    </span>
   )
 }
 
