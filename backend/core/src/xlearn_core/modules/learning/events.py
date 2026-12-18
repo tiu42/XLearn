@@ -11,17 +11,13 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from decimal import Decimal
 
 from sqlalchemy.dialects.postgresql import Range
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.db.models.content import CompletionRule, LessonType
-from xlearn_core.common.db.models.learning import (
-    EnrollmentStatus,
-    LessonProgress,
-    ProgressStatus,
-)
+from xlearn_core.common import lesson_completion
+from xlearn_core.common.db.models.content import LessonType
+from xlearn_core.common.db.models.learning import LessonProgress, ProgressStatus
 from xlearn_core.common.lesson_access import OpenLesson, open_lesson
 from xlearn_core.common.lesson_video import main_video
 from xlearn_core.modules.learning import repository, video_progress
@@ -51,7 +47,7 @@ async def record(
 ) -> LearningEventResult:
     """Applies the events in order. One that is not allowed is reported and skipped: it must
     not hold back the rest of a queue the client kept while offline."""
-    await repository.lock_enrollments(db, user_id, {e.lesson_id for e in events})
+    await lesson_completion.lock_enrollments(db, user_id, {e.lesson_id for e in events})
     rejected: list[RejectedEvent] = []
     skipped = 0  # events left out entirely
     statuses: dict[uuid.UUID, ProgressStatus] = {}
@@ -93,20 +89,7 @@ async def _apply(
         duration_ms = video.duration_ms
 
     now = datetime.now(UTC)
-    enrollment, progress = opened.enrollment, opened.progress
-    if progress is None:
-        progress = LessonProgress(
-            user_id=enrollment.user_id,
-            lesson_id=opened.lesson.id,
-            enrollment_id=enrollment.id,
-            status=ProgressStatus.IN_PROGRESS,
-        )
-        db.add(progress)
-    elif progress.status == ProgressStatus.NOT_STARTED:
-        progress.status = ProgressStatus.IN_PROGRESS
-
-    enrollment.last_lesson_id = opened.lesson.id
-    enrollment.last_accessed_at = now
+    progress = await lesson_completion.touch(db, opened, now)
     finished = event.type == LearningEventType.TEXT_SCROLL_END
     refused: str | None = None
     if event.type == LearningEventType.VIDEO_PROGRESS:
@@ -117,11 +100,8 @@ async def _apply(
         # Slides turn one at a time, so reaching the last one means all were seen.
         progress.position_ms = min(event.slide_no, slide_count)
         finished = event.slide_no >= slide_count
-    if finished and progress.status != ProgressStatus.COMPLETED:
-        progress.status = ProgressStatus.COMPLETED
-        progress.completed_at = now
-        await db.flush()
-        await _update_course_progress(db, opened, now)
+    if finished:
+        await lesson_completion.complete(db, opened, progress, now)
     await db.flush()
     return progress.status, refused
 
@@ -146,16 +126,3 @@ def _apply_video(
     progress.position_ms = position if free_seek else min(position, watched.furthest_ms)
     finished = video_progress.is_finished(watched.watched_ms, duration_ms)
     return finished, "SEEK_BLOCKED" if watched.blocked else None
-
-
-async def _update_course_progress(db: AsyncSession, opened: OpenLesson, now: datetime) -> None:
-    """A finished course stays finished, whatever is added to it later. Certificates are
-    issued here once UC-13 exists."""
-    enrollment = opened.enrollment
-    if enrollment.status == EnrollmentStatus.COMPLETED:
-        return
-    done, total = await repository.count_for_completion(db, enrollment)
-    enrollment.progress_pct = round(Decimal(100 * done) / total, 2)
-    if done == total and opened.course.completion_rule == CompletionRule.ALL_LESSONS:
-        enrollment.status = EnrollmentStatus.COMPLETED
-        enrollment.completed_at = now
