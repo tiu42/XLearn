@@ -58,6 +58,11 @@ const MESSAGES: Record<string, string> = {
   NOT_ENROLLED: 'Bạn cần tham gia khóa học để mở bài này.',
   PREREQUISITE_REQUIRED: 'Bạn cần học xong bài điều kiện trước khi mở bài này.',
   SELF_ENROLL_NOT_ALLOWED: 'Khóa học này không còn mở tự đăng ký cho bạn.',
+  QUIZ_NOT_OPEN: 'Quiz chưa mở hoặc đã đóng.',
+  NO_ATTEMPTS_LEFT: 'Bạn đã dùng hết số lượt làm bài quiz này.',
+  NOT_ENOUGH_QUESTIONS: 'Bài quiz chưa đủ câu hỏi. Liên hệ giảng viên phụ trách.',
+  ATTEMPT_CLOSED: 'Lượt làm đã kết thúc, không sửa được câu trả lời nữa.',
+  ATTEMPT_IN_PROGRESS: 'Lượt làm chưa nộp nên chưa xem lại được.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 

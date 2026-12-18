@@ -1,25 +1,21 @@
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, List } from 'lucide-react'
 
-import { ProgressBar } from '@/components/app/course/ProgressBar'
 import { EmptyState } from '@/components/app/EmptyState'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { courseDetailQuery, type CourseDetail } from '@/features/catalog/api'
-import { lessonLabels, membership } from '@/features/catalog/course-detail/outline'
-import { OutlineList } from '@/features/catalog/course-detail/OutlineList'
+import type { CourseDetail } from '@/features/catalog/api'
+import { QuizIntro } from '@/features/quiz/QuizIntro'
 import { ApiError, errorMessage } from '@/lib/problem'
 
 import { lessonQuery } from './api'
+import { CourseLoader, LessonFrame } from './LessonFrame'
 import { LessonNav } from './LessonNav'
 import { ContentSkeleton, LoadFailed } from './LessonStates'
 import { SlideLesson } from './SlideLesson'
 import { TextLesson } from './TextLesson'
 import { VideoLesson } from './VideoLesson'
 
-/** The frame of every lesson: header, content, outline (Figma 318:18348). */
+/** Every lesson in its frame (Figma 318:18348); a quiz lesson shows the quiz intro. */
 export function LessonPage({
   slug,
   lessonId,
@@ -29,102 +25,14 @@ export function LessonPage({
   lessonId: string
   userId: string
 }) {
-  const query = useQuery(courseDetailQuery(slug))
-  const course = query.data
-
-  if (!course) {
-    if (!query.isError) return <Skeleton />
-    const missing = query.error instanceof ApiError && query.error.status === 404
-    return (
-      <div className="mx-auto max-w-[960px] px-5 py-10">
-        {missing ? (
-          <EmptyState
-            title="Không tìm thấy khóa học"
-            description="Khóa học không tồn tại, đã ngừng hoặc không mở cho phòng ban của bạn."
-            action={
-              <Button asChild size="m">
-                <Link to="/my-courses">Về Khóa học của tôi</Link>
-              </Button>
-            }
-          />
-        ) : (
-          <LoadFailed onRetry={() => void query.refetch()} />
-        )}
-      </div>
-    )
-  }
-
   return (
-    <div className="flex min-h-svh flex-col bg-surface">
-      <LessonHeader course={course} lessonId={lessonId} />
-      <div className="flex flex-1">
-        <main className="min-w-0 flex-1 px-5 pt-7 pb-10 lg:px-10">
-          <div className="mx-auto max-w-[960px]">
-            <LessonContent key={lessonId} course={course} lessonId={lessonId} userId={userId} />
-          </div>
-        </main>
-        <aside
-          aria-label="Nội dung khóa học"
-          className="sticky top-[69px] hidden h-[calc(100svh-69px)] w-80 shrink-0 overflow-y-auto border-l bg-panel p-5 lg:block"
-        >
-          <h2 className="mb-3 px-4 text-sm leading-[21px] font-semibold">Nội dung khóa học</h2>
-          <OutlineList course={course} currentId={lessonId} compact />
-        </aside>
-      </div>
-    </div>
-  )
-}
-
-function LessonHeader({ course, lessonId }: { course: CourseDetail; lessonId: string }) {
-  const [outlineOpen, setOutlineOpen] = useState(false)
-  const member = membership(course)
-  const lesson = course.modules.flatMap((m) => m.lessons).find((l) => l.id === lessonId)
-  return (
-    <header className="sticky top-0 z-10 flex h-[69px] items-center gap-3 border-b bg-surface px-5 lg:gap-6 lg:px-8">
-      <Link
-        to="/courses/$slug"
-        params={{ slug: course.slug }}
-        className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg text-sm leading-[21px] font-medium text-text-secondary outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <ArrowLeft aria-hidden className="size-[18px]" />
-        <span className="max-sm:sr-only">Quay lại</span>
-      </Link>
-      <span aria-hidden className="h-6 w-px bg-border" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-xs leading-[18px] text-muted-foreground">{course.title}</p>
-        {lesson ? (
-          <p className="truncate text-sm leading-[21px] font-semibold">
-            {lessonLabels(course).get(lesson.id)} · {lesson.title}
-          </p>
-        ) : null}
-      </div>
-      {member ? (
-        <ProgressBar
-          label="Tiến độ khóa học"
-          pct={member.progressPct}
-          text={`${member.completedLessonCount}/${course.lessonCount} bài`}
-          tone={member.status === 'COMPLETED' ? 'success' : 'brand'}
-          className="w-[260px] gap-3 max-md:hidden"
-        />
-      ) : null}
-      <Sheet open={outlineOpen} onOpenChange={setOutlineOpen}>
-        <SheetTrigger asChild>
-          <Button variant="outline" size="s" className="bg-surface lg:hidden">
-            <List />
-            Mục lục
-          </Button>
-        </SheetTrigger>
-        <SheetContent aria-describedby={undefined} className="bg-panel p-5">
-          <SheetTitle className="mb-3 px-4 text-sm leading-[21px]">Nội dung khóa học</SheetTitle>
-          <OutlineList
-            course={course}
-            currentId={lessonId}
-            compact
-            onNavigate={() => setOutlineOpen(false)}
-          />
-        </SheetContent>
-      </Sheet>
-    </header>
+    <CourseLoader slug={slug}>
+      {(course) => (
+        <LessonFrame course={course} lessonId={lessonId}>
+          <LessonContent key={lessonId} course={course} lessonId={lessonId} userId={userId} />
+        </LessonFrame>
+      )}
+    </CourseLoader>
   )
 }
 
@@ -159,22 +67,16 @@ function LessonContent({
   if (lesson.type === 'VIDEO') {
     return <VideoLesson course={course} lesson={lesson} userId={userId} />
   }
+  if (lesson.type === 'QUIZ') return <QuizIntro course={course} lesson={lesson} />
   if (lesson.type === 'TEXT' && lesson.body) {
     return <TextLesson course={course} lesson={lesson} body={lesson.body} userId={userId} />
   }
   return (
     <div className="flex flex-col gap-6">
-      {lesson.type === 'TEXT' ? (
-        <EmptyState
-          title="Bài này chưa có nội dung"
-          description="Giảng viên chưa xuất bản nội dung. Bạn quay lại sau nhé."
-        />
-      ) : (
-        <EmptyState
-          title="Loại bài học này đang được xây dựng"
-          description="Hiện bạn học được bài đọc, slide và video. Quiz sẽ có sau."
-        />
-      )}
+      <EmptyState
+        title="Bài này chưa có nội dung"
+        description="Giảng viên chưa xuất bản nội dung. Bạn quay lại sau nhé."
+      />
       <LessonNav
         course={course}
         lessonId={lessonId}
@@ -249,16 +151,5 @@ function CourseLink({ slug }: { slug: string }) {
         Về trang khóa học
       </Link>
     </Button>
-  )
-}
-
-function Skeleton() {
-  return (
-    <div className="min-h-svh bg-surface">
-      <div className="h-[69px] border-b" />
-      <div className="mx-auto max-w-[960px] px-5 pt-7">
-        <ContentSkeleton />
-      </div>
-    </div>
   )
 }

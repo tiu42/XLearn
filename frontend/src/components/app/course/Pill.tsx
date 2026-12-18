@@ -6,6 +6,7 @@ const TONES = {
   neutral: 'border-border bg-surface text-text-secondary',
   brand: 'border-brand-border bg-brand-subtle text-primary-700',
   warning: 'border-warning/30 bg-warning-subtle text-warning',
+  success: 'border-success/30 bg-success-subtle text-success',
   danger: 'border-primary-700 bg-primary-700 text-primary-foreground',
 }
 
