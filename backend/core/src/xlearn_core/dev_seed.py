@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -18,6 +19,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import storage
+from xlearn_core.common.db.models.bank import (
+    Question,
+    QuestionSource,
+    QuestionStatus,
+    QuestionTopic,
+    QuestionUsage,
+    QuestionVersion,
+)
 from xlearn_core.common.db.models.content import (
     Category,
     CompletionRule,
@@ -35,6 +44,9 @@ from xlearn_core.common.db.models.content import (
     MediaKind,
     MediaStatus,
     Module,
+    Quiz,
+    QuizSlot,
+    QuizSlotKind,
     Resource,
     ResourceKind,
     SelfEnrollScope,
@@ -42,6 +54,7 @@ from xlearn_core.common.db.models.content import (
     SlideDeck,
     SlideDeckStatus,
     Tag,
+    Topic,
 )
 from xlearn_core.common.db.models.core import Department, User
 from xlearn_core.common.db.models.learning import (
@@ -52,6 +65,8 @@ from xlearn_core.common.db.models.learning import (
     ProgressStatus,
 )
 from xlearn_core.dev_lesson_texts import DEFAULT_TEXT, TEXTS, Node, document, plain_text
+from xlearn_core.dev_quizzes import QUIZZES, SeedQuestion
+from xlearn_core.dev_quizzes import SAMPLE as SAMPLE_QUIZ
 from xlearn_core.dev_slides import DECKS, IMAGES, SAMPLE, SeedDeck
 from xlearn_core.dev_videos import ABOUT, DEFAULT_ABOUT, SEEKABLE, VIDEO_DURATION_MS, VIDEO_FILE
 from xlearn_shared.ids import uuid7
@@ -439,6 +454,7 @@ async def seed_courses(db: AsyncSession) -> int:
     await _add_lesson_texts(db, instructor, now)
     await _add_slide_decks(db, instructor, now)
     await _add_videos(db, instructor, now)
+    await _add_quizzes(db, instructor, now)
     await db.commit()
     return created
 
@@ -714,3 +730,115 @@ async def _sample_video(db: AsyncSession, instructor: User) -> MediaAsset:
         db.add(asset)
         await db.flush()
     return asset
+
+
+async def _add_quizzes(db: AsyncSession, instructor: User, now: datetime) -> None:
+    """Like the texts, only in the sample courses and only where there is no quiz yet."""
+    lessons = await db.scalars(
+        select(Lesson)
+        .join(Course, Course.id == Lesson.course_id)
+        .where(
+            Course.slug.in_([seed.slug for seed in COURSES]),
+            Lesson.type == LessonType.QUIZ,
+            Lesson.status == ContentStatus.PUBLISHED,
+            ~select(Quiz.lesson_id).where(Quiz.lesson_id == Lesson.id).exists(),
+        )
+    )
+    for lesson in lessons.all():
+        seed = QUIZZES.get(lesson.title, SAMPLE_QUIZ)
+        db.add(
+            Quiz(
+                lesson_id=lesson.id,
+                time_limit_minutes=seed.time_limit_minutes,
+                max_attempts=seed.max_attempts,
+                grading_method=seed.grading_method,
+                pass_score=Decimal(str(seed.pass_score)),
+                shuffle_questions=seed.shuffle_questions,
+                review_policy=seed.review_policy,
+                review_show_explanation=seed.review_show_explanation,
+                updated_by=instructor.id,
+            )
+        )
+        await db.flush()
+        position = 0
+        for question in seed.fixed:
+            position += 1
+            qid = await _add_question(db, lesson.course_id, question, instructor, None)
+            db.add(
+                QuizSlot(
+                    id=uuid7(),
+                    lesson_id=lesson.id,
+                    position=position,
+                    kind=QuizSlotKind.QUESTION,
+                    question_id=qid,
+                    points=Decimal(str(question.points)),
+                )
+            )
+        if seed.topic:
+            topic = await _topic(db, lesson.course_id, seed.topic, instructor)
+            for question in seed.pool:
+                await _add_question(db, lesson.course_id, question, instructor, topic.id)
+            for _ in range(seed.random_slots):
+                position += 1
+                db.add(
+                    QuizSlot(
+                        id=uuid7(),
+                        lesson_id=lesson.id,
+                        position=position,
+                        kind=QuizSlotKind.RANDOM,
+                        topic_id=topic.id,
+                    )
+                )
+        if lesson.published_revision_id is None and lesson.draft_revision_id is None:
+            await _publish_body(db, lesson, seed.about, instructor, now)
+        await db.flush()
+
+
+async def _topic(db: AsyncSession, course_id: uuid.UUID, name: str, instructor: User) -> Topic:
+    topic = await db.scalar(select(Topic).where(Topic.course_id == course_id, Topic.name == name))
+    if topic is None:
+        topic = Topic(id=uuid7(), course_id=course_id, name=name, created_by=instructor.id)
+        db.add(topic)
+        await db.flush()
+    return topic
+
+
+async def _add_question(
+    db: AsyncSession,
+    course_id: uuid.UUID,
+    seed: SeedQuestion,
+    instructor: User,
+    topic_id: uuid.UUID | None,
+) -> uuid.UUID:
+    """An APPROVED practice question with one version."""
+    question = Question(
+        id=uuid7(),
+        course_id=course_id,
+        type=seed.type,
+        usage=QuestionUsage.PRACTICE,
+        status=QuestionStatus.APPROVED,
+        source=QuestionSource.MANUAL,
+        created_by=instructor.id,
+    )
+    db.add(question)
+    await db.flush()
+    version = QuestionVersion(
+        id=uuid7(),
+        question_id=question.id,
+        version_no=1,
+        stem=seed.stem,
+        options=[
+            {"id": f"o{i}", "text": text, "is_correct": right}
+            for i, (text, right) in enumerate(seed.options, 1)
+        ]
+        or None,
+        accepted_answers=list(seed.accepted) or None,
+        explanation=seed.explanation,
+        created_by=instructor.id,
+    )
+    db.add(version)
+    await db.flush()
+    question.current_version_id = version.id
+    if topic_id:
+        db.add(QuestionTopic(question_id=question.id, topic_id=topic_id))
+    return question.id
