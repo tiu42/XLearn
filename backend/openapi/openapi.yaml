@@ -27,6 +27,8 @@ tags:
     description: Nội dung bài học cho người học (UC-06)
   - name: Enrollment & Progress
     description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04), sự kiện học (UC-06)
+  - name: Quizzes
+    description: Làm quiz kiểu Moodle (UC-08). Không gọi AI
 paths:
   /auth/login: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogin' }
   /me/password: { $ref: './paths/auth-users.yaml#/components/pathItems/myPassword' }
@@ -41,6 +43,12 @@ paths:
   /lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonSlidesLearner' }
   /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
+  /lessons/{lessonId}/quiz/intro: { $ref: './paths/quizzes.yaml#/components/pathItems/quizIntro' }
+  /lessons/{lessonId}/quiz/attempts: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptsByLesson' }
+  /quiz-attempts/{attemptId}: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptById' }
+  /quiz-attempts/{attemptId}/questions/{position}: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptAnswer' }
+  /quiz-attempts/{attemptId}/submit: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptSubmit' }
+  /quiz-attempts/{attemptId}/review: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptReview' }
 components:
   securitySchemes:
     bearerAuth:

@@ -64,7 +64,7 @@ components:
         title: { type: string }
         type: { $ref: './courses.yaml#/components/schemas/LessonType' }
         body:
-          description: 'Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES và VIDEO. null với bài QUIZ hoặc khi chưa có nội dung'
+          description: 'Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES, VIDEO và QUIZ. null khi chưa có nội dung'
           oneOf: [ { type: object, additionalProperties: true }, { type: 'null' } ]
         updatedAt:
           description: Lúc xuất bản bản đang xem

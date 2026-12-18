@@ -114,6 +114,7 @@ async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) ->
     member = enrollment is not None and enrollment.status != EnrollmentStatus.REMOVED
 
     rows = await repository.list_outline(db, course.id, user_id)
+    question_counts = await repository.count_quiz_questions(db, course.id)
     visible = {lesson.id for _, lesson, _ in rows}
     completed = {
         lesson.id for _, lesson, status in rows if member and status == ProgressStatus.COMPLETED
@@ -136,6 +137,9 @@ async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) ->
                 type=lesson.type,
                 is_required=lesson.is_required,
                 estimated_minutes=lesson.estimated_minutes,
+                question_count=question_counts.get(lesson.id, 0)
+                if lesson.type == LessonType.QUIZ
+                else None,
                 progress_status=(status or ProgressStatus.NOT_STARTED) if member else None,
                 locked=is_locked(lesson.id, prerequisite, completed),
                 prerequisite_lesson_id=prerequisite,

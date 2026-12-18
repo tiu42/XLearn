@@ -25,10 +25,19 @@ export function lessonLabels(course: CourseDetail): Map<string, string> {
   )
 }
 
+/** "Video · 6 phút", "Quiz · 10 câu": a quiz shows its questions, not a duration. */
 export function lessonMeta(lesson: LessonOutline): string {
+  const size =
+    lesson.type === 'QUIZ'
+      ? lesson.questionCount
+        ? `${lesson.questionCount} câu`
+        : null
+      : lesson.estimatedMinutes
+        ? formatDuration(lesson.estimatedMinutes)
+        : null
   return [
     TYPE_LABEL[lesson.type],
-    lesson.estimatedMinutes ? formatDuration(lesson.estimatedMinutes) : null,
+    size,
     lesson.isRequired ? null : 'Tùy chọn',
   ]
     .filter(Boolean)

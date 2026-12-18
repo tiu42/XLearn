@@ -22,6 +22,8 @@ import { Route as TeachIndexRouteImport } from './routes/teach/index'
 import { Route as LearnerCoursesIndexRouteImport } from './routes/_learner/courses.index'
 import { Route as LearnerCoursesSlugRouteImport } from './routes/_learner/courses.$slug'
 import { Route as StudyLearnSlugLessonsLessonIdRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId'
+import { Route as StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId_.attempts.$attemptId'
+import { Route as StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId_.attempts.$attemptId_.review'
 
 const LearnerRouteRoute = LearnerRouteRouteImport.update({
   id: '/_learner',
@@ -87,6 +89,18 @@ const StudyLearnSlugLessonsLessonIdRoute =
     path: '/learn/$slug/lessons/$lessonId',
     getParentRoute: () => StudyRouteRoute,
   } as any)
+const StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute =
+  StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRouteImport.update({
+    id: '/learn/$slug/lessons/$lessonId_/attempts/$attemptId',
+    path: '/learn/$slug/lessons/$lessonId/attempts/$attemptId',
+    getParentRoute: () => StudyRouteRoute,
+  } as any)
+const StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute =
+  StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRouteImport.update({
+    id: '/learn/$slug/lessons/$lessonId_/attempts/$attemptId_/review',
+    path: '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review',
+    getParentRoute: () => StudyRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LearnerIndexRoute
@@ -100,6 +114,8 @@ export interface FileRoutesByFullPath {
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/courses/': typeof LearnerCoursesIndexRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
+  '/learn/$slug/lessons/$lessonId/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
+  '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof LearnerIndexRoute
@@ -111,6 +127,8 @@ export interface FileRoutesByTo {
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/courses': typeof LearnerCoursesIndexRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
+  '/learn/$slug/lessons/$lessonId/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
+  '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -127,6 +145,8 @@ export interface FileRoutesById {
   '/_learner/courses/$slug': typeof LearnerCoursesSlugRoute
   '/_learner/courses/': typeof LearnerCoursesIndexRoute
   '/_study/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
+  '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
+  '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId_/review': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -142,6 +162,8 @@ export interface FileRouteTypes {
     | '/courses/$slug'
     | '/courses/'
     | '/learn/$slug/lessons/$lessonId'
+    | '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
+    | '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -153,6 +175,8 @@ export interface FileRouteTypes {
     | '/courses/$slug'
     | '/courses'
     | '/learn/$slug/lessons/$lessonId'
+    | '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
+    | '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review'
   id:
     | '__root__'
     | '/_learner'
@@ -168,6 +192,8 @@ export interface FileRouteTypes {
     | '/_learner/courses/$slug'
     | '/_learner/courses/'
     | '/_study/learn/$slug/lessons/$lessonId'
+    | '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId'
+    | '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId_/review'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -272,6 +298,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudyLearnSlugLessonsLessonIdRouteImport
       parentRoute: typeof StudyRouteRoute
     }
+    '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId': {
+      id: '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId'
+      path: '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
+      fullPath: '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
+      preLoaderRoute: typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRouteImport
+      parentRoute: typeof StudyRouteRoute
+    }
+    '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId_/review': {
+      id: '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId_/review'
+      path: '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review'
+      fullPath: '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review'
+      preLoaderRoute: typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRouteImport
+      parentRoute: typeof StudyRouteRoute
+    }
   }
 }
 
@@ -295,10 +335,16 @@ const LearnerRouteRouteWithChildren = LearnerRouteRoute._addFileChildren(
 
 interface StudyRouteRouteChildren {
   StudyLearnSlugLessonsLessonIdRoute: typeof StudyLearnSlugLessonsLessonIdRoute
+  StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute: typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
+  StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute: typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
 }
 
 const StudyRouteRouteChildren: StudyRouteRouteChildren = {
   StudyLearnSlugLessonsLessonIdRoute: StudyLearnSlugLessonsLessonIdRoute,
+  StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute:
+    StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute,
+  StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute:
+    StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute,
 }
 
 const StudyRouteRouteWithChildren = StudyRouteRoute._addFileChildren(

@@ -88,6 +88,7 @@ def test_not_joined(world: World) -> None:
         "type": "QUIZ",
         "isRequired": False,
         "estimatedMinutes": None,
+        "questionCount": 0,
         "progressStatus": None,
         "locked": True,
         "prerequisiteLessonId": str(first),

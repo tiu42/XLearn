@@ -263,6 +263,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lessons/{lessonId}/quiz/intro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Trang giới thiệu quiz (UC-08 bước 1): thời gian mở/đóng, thời lượng, số lần còn lại, cách tính điểm, điểm đạt, các lượt trước
+         * @description Quyền xem như getLesson (403 NOT_ENROLLED, ENROLLMENT_REMOVED, PREREQUISITE_REQUIRED). Bài không phải QUIZ hoặc chưa có thiết lập quiz → 404. Lượt đang làm đã quá deadline được nộp trước khi trả lời.
+         */
+        get: operations["getQuizIntro"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lessons/{lessonId}/quiz/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bắt đầu lượt làm quiz, hoặc tiếp tục lượt đang làm (UC-08 bước 2)
+         * @description Đã có lượt IN_PROGRESS thì trả 200 với lượt đó (1b). Quiz chưa mở hoặc đã đóng → 422 QUIZ_NOT_OPEN; hết lượt → 409 NO_ATTEMPTS_LEFT (1a); không còn câu nào dùng được → 422 NOT_ENOUGH_QUESTIONS. Lượt mới chốt đề: câu cố định APPROVED theo thứ tự slot, mỗi slot ngẫu nhiên lấy một câu APPROVED của topic không trùng câu khác trong lượt, rồi xáo trộn nếu bật; slot không lấy được câu bị bỏ (2a). deadlineAt = min(bắt đầu + thời lượng, giờ đóng) theo giờ server.
+         */
+        post: operations["startQuizAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quiz-attempts/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Lượt đang làm: đề đã chốt, câu trả lời đã lưu, cờ đánh dấu, deadline theo giờ server
+         * @description Chỉ chủ lượt; người khác nhận 404. Lượt quá deadline được nộp trước. Lượt đã nộp trả status SUBMITTED và questions rỗng: dùng reviewQuizAttempt.
+         */
+        get: operations["getQuizAttempt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quiz-attempts/{attemptId}/questions/{position}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+                /** @description Thứ tự câu trong lượt, từ 1 */
+                position: components["parameters"]["Position"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Tự lưu câu trả lời hoặc cờ đánh dấu của một câu (UC-08 bước 3)
+         * @description Ghi đè, gửi lại an toàn. Bỏ trường nào thì giữ trường đó; response = null xóa câu trả lời. Câu trả lời không hợp loại câu (chọn nhiều ở câu một đáp án, khóa ngoài số phương án, text ở câu chọn) → 400. Lượt đã nộp hoặc quá deadline → 409 ATTEMPT_CLOSED (lượt quá hạn được nộp với các câu lưu trước deadline, UC-08 3b).
+         */
+        put: operations["saveQuizAnswer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quiz-attempts/{attemptId}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nộp bài sau trang tóm tắt (UC-08 bước 4–6)
+         * @description Chấm tự động mọi câu: SINGLE, TRUE_FALSE đúng phương án; MULTI đúng đủ tập phương án (không có điểm từng phần); FILL khớp một đáp án chấp nhận, không dấu, không phân biệt hoa thường. Tính điểm bài theo gradingMethod trên các lượt đã nộp; đạt điểm đạt thì bài Completed (một lần hoàn thành là giữ). Lượt đã nộp (tab khác, hết giờ) trả kết quả, không lỗi.
+         */
+        post: operations["submitQuizAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quiz-attempts/{attemptId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Xem lại lượt đã nộp theo chế độ xem lại của quiz (UC-08 5b, 5c)
+         * @description AFTER_SUBMIT xem ngay; AFTER_CLOSE chỉ thấy điểm tới giờ đóng (quiz không có giờ đóng thì không bao giờ mở); NEVER chỉ thấy điểm. Nội dung theo ba cờ đúng/sai, đáp án đúng, giải thích. Lượt chưa nộp → 409 ATTEMPT_IN_PROGRESS.
+         */
+        get: operations["reviewQuizAttempt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -403,6 +537,8 @@ export interface components {
             /** @description Bài tùy chọn không tính vào hoàn thành khóa (UC-16 bước 4) */
             isRequired: boolean;
             estimatedMinutes: number | null;
+            /** @description Bài QUIZ: số câu (số slot); null với loại bài khác */
+            questionCount: number | null;
             /** @description null khi chưa tham gia hoặc đã bị gỡ */
             progressStatus: components["schemas"]["LessonProgressStatus"] | null;
             /** @description Chưa hoàn thành bài điều kiện (UC-03 3b) */
@@ -501,7 +637,7 @@ export interface components {
             courseId: components["schemas"]["Uuid"];
             title: string;
             type: components["schemas"]["LessonType"];
-            /** @description Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES và VIDEO. null với bài QUIZ hoặc khi chưa có nội dung */
+            /** @description Rich text dạng ProseMirror (Tiptap) JSON, mỗi khối cấp 1 có attrs.id cố định: nội dung bài TEXT, mô tả bài SLIDES, VIDEO và QUIZ. null khi chưa có nội dung */
             body: {
                 [key: string]: unknown;
             } | null;
@@ -608,6 +744,137 @@ export interface components {
             inProgress: number;
             completed: number;
         };
+        /** @enum {string} */
+        GradingMethod: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST";
+        /** @enum {string} */
+        ReviewPolicy: "AFTER_SUBMIT" | "AFTER_CLOSE" | "NEVER";
+        /** @enum {string} */
+        QuizAttemptStatus: "IN_PROGRESS" | "SUBMITTED";
+        QuizAttemptRow: {
+            id: components["schemas"]["Uuid"];
+            attemptNo: number;
+            status: components["schemas"]["QuizAttemptStatus"];
+            startedAt: components["schemas"]["Timestamp"];
+            submittedAt: components["schemas"]["Timestamp"] | null;
+            /** @description Hết thời lượng hoặc tới giờ đóng (UC-08 3b) */
+            autoSubmitted: boolean;
+            /** @description null khi chưa nộp */
+            score: number | null;
+            maxScore: number;
+            /** @description Điểm lượt đạt điểm đạt của quiz */
+            passed: boolean | null;
+        };
+        QuizIntro: {
+            lessonId: components["schemas"]["Uuid"];
+            opensAt: components["schemas"]["Timestamp"] | null;
+            closesAt: components["schemas"]["Timestamp"] | null;
+            timeLimitMinutes: number | null;
+            /** @description null = không giới hạn */
+            maxAttempts: number | null;
+            /** @description null = không giới hạn; lượt đang làm đã tính là dùng */
+            attemptsLeft: number | null;
+            questionCount: number;
+            totalPoints: number;
+            gradingMethod: components["schemas"]["GradingMethod"];
+            passScore: number;
+            reviewPolicy: components["schemas"]["ReviewPolicy"];
+            /** @description Điểm bài theo cách tính điểm; null khi chưa có lượt nộp */
+            grade: number | null;
+            passed: boolean | null;
+            inProgressAttemptId: components["schemas"]["Uuid"] | null;
+            inProgressDeadlineAt: components["schemas"]["Timestamp"] | null;
+            serverNow: components["schemas"]["Timestamp"];
+            /** @description Bắt đầu lượt mới hoặc tiếp tục lượt đang làm */
+            canStart: boolean;
+            cannotStartReason: ("NO_QUESTIONS" | "NOT_OPEN_YET" | "CLOSED" | "NO_ATTEMPTS_LEFT") | null;
+            attempts: components["schemas"]["QuizAttemptRow"][];
+        };
+        /**
+         * @description Quiz chỉ dùng SINGLE, MULTI, TRUE_FALSE, FILL; SHORT_TEXT dành cho kỳ thi
+         * @enum {string}
+         */
+        QuestionType: "SINGLE" | "MULTI" | "TRUE_FALSE" | "FILL" | "SHORT_TEXT";
+        QuestionOption: {
+            /** @description Khóa theo thứ tự hiển thị của lượt (sau xáo trộn) */
+            key: string;
+            text: string;
+        };
+        /** @description Đề gửi cho Learner — không có đáp án đúng, giải thích, topic hay độ khó (8.5) */
+        LearnerQuestion: {
+            questionVersionId: components["schemas"]["Uuid"];
+            type: components["schemas"]["QuestionType"];
+            /** @description Văn bản thuần */
+            stem: string;
+            /** @description null với FILL */
+            options: components["schemas"]["QuestionOption"][] | null;
+        };
+        QuizResponse: {
+            selectedKeys?: string[] | null;
+            textAnswer?: string | null;
+        };
+        QuizAttemptQuestion: {
+            position: number;
+            points: number;
+            question: components["schemas"]["LearnerQuestion"];
+            response: components["schemas"]["QuizResponse"] | null;
+            flagged: boolean;
+        };
+        QuizAttempt: {
+            id: components["schemas"]["Uuid"];
+            lessonId: components["schemas"]["Uuid"];
+            attemptNo: number;
+            status: components["schemas"]["QuizAttemptStatus"];
+            startedAt: components["schemas"]["Timestamp"];
+            /** @description Giờ server; client đếm ngược theo độ lệch với serverNow. null khi không giới hạn */
+            deadlineAt: components["schemas"]["Timestamp"] | null;
+            serverNow: components["schemas"]["Timestamp"];
+            lastSavedAt: components["schemas"]["Timestamp"] | null;
+            /** @description Đề đã chốt theo thứ tự hiển thị; rỗng khi lượt đã nộp */
+            questions: components["schemas"]["QuizAttemptQuestion"][];
+        };
+        QuizAnswerInput: {
+            /** @description null để xóa câu trả lời */
+            response?: components["schemas"]["QuizResponse"] | null;
+            flagged?: boolean;
+        };
+        QuizAnswerSaved: {
+            savedAt: components["schemas"]["Timestamp"];
+        };
+        ReviewQuestion: {
+            position: number;
+            question: components["schemas"]["LearnerQuestion"];
+            response: components["schemas"]["QuizResponse"] | null;
+            points: number;
+            /** @description null khi không cho xem đúng/sai */
+            score: number | null;
+            /** @description null khi không cho xem đúng/sai */
+            isCorrect: boolean | null;
+            /** @description Câu chọn, khi cho xem đáp án đúng */
+            correctKeys: string[] | null;
+            /** @description Câu FILL, khi cho xem đáp án đúng */
+            acceptedAnswers: string[] | null;
+            explanation: string | null;
+        };
+        QuizAttemptResult: {
+            attempt: components["schemas"]["QuizAttemptRow"];
+            lessonCompleted: boolean;
+            /** @description Điểm bài quiz theo cách tính điểm */
+            grade: number | null;
+            /** @description Điểm bài đạt điểm đạt */
+            passed: boolean | null;
+            passScore: number;
+            gradingMethod: components["schemas"]["GradingMethod"];
+            attemptsUsed: number;
+            maxAttempts: number | null;
+            /** @description null khi không cho xem đúng/sai */
+            correctCount: number | null;
+            questionCount: number;
+            /** @description false khi reviewPolicy chưa cho xem (NEVER hoặc AFTER_CLOSE trước giờ đóng) */
+            reviewAvailable: boolean;
+            reviewAvailableAt: components["schemas"]["Timestamp"] | null;
+            /** @description Chỉ có khi reviewAvailable; trường nào có giá trị tùy cờ nội dung xem lại */
+            questions: components["schemas"]["ReviewQuestion"][] | null;
+        };
     };
     responses: {
         /** @description Dữ liệu không hợp lệ (VALIDATION_FAILED) */
@@ -646,6 +913,24 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Trạng thái nghiệp vụ không cho phép thao tác (409, mã con trong code) */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Hợp lệ cú pháp nhưng vi phạm quy tắc nghiệp vụ (422, mã con trong code) */
+        UnprocessableEntity: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
@@ -653,6 +938,9 @@ export interface components {
         Limit: number;
         CourseId: components["schemas"]["Uuid"];
         LessonId: components["schemas"]["Uuid"];
+        AttemptId: components["schemas"]["Uuid"];
+        /** @description Thứ tự câu trong lượt, từ 1 */
+        Position: number;
     };
     requestBodies: never;
     headers: {
@@ -1046,6 +1334,181 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getQuizIntro: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thông tin quiz cho Learner */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizIntro"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    startQuizAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lượt đang làm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizAttempt"];
+                };
+            };
+            /** @description Lượt mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizAttempt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getQuizAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lượt làm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizAttempt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    saveQuizAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+                /** @description Thứ tự câu trong lượt, từ 1 */
+                position: components["parameters"]["Position"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuizAnswerInput"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizAnswerSaved"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    submitQuizAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả theo chế độ xem lại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizAttemptResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    reviewQuizAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["parameters"]["AttemptId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bài làm và phần được xem lại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizAttemptResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

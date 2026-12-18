@@ -18,6 +18,7 @@ from xlearn_core.common.db.models.content import (
     CourseLevel,
     Lesson,
     Module,
+    QuizSlot,
 )
 from xlearn_core.common.db.models.core import Department, User
 from xlearn_core.common.db.models.learning import (
@@ -144,6 +145,17 @@ async def list_outline(
         .order_by(Module.position, Lesson.position)
     )
     return [(module, lesson, status) for module, lesson, status in rows]
+
+
+async def count_quiz_questions(db: AsyncSession, course_id: uuid.UUID) -> dict[uuid.UUID, int]:
+    """Questions per quiz lesson of the course, as set up (one per slot)."""
+    rows = await db.execute(
+        select(QuizSlot.lesson_id, func.count())
+        .join(Lesson, Lesson.id == QuizSlot.lesson_id)
+        .where(Lesson.course_id == course_id)
+        .group_by(QuizSlot.lesson_id)
+    )
+    return {lesson_id: count for lesson_id, count in rows}
 
 
 async def list_instructors(db: AsyncSession, course_id: uuid.UUID) -> list[tuple[User, str | None]]:
