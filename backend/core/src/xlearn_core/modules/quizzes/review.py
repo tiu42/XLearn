@@ -7,12 +7,12 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
+from xlearn_core.common import question_grading
 from xlearn_core.common.db.models.bank import QuestionType, QuestionVersion
 from xlearn_core.common.db.models.content import Quiz, QuizReviewPolicy
 from xlearn_core.common.db.models.learning import QuizAttempt, QuizAttemptQuestion
-from xlearn_core.modules.quizzes import grading
+from xlearn_core.common.question_grading import KEYS
 from xlearn_core.modules.quizzes.schemas import (
-    KEYS,
     LearnerQuestion,
     QuestionOption,
     QuizAttemptRow,
@@ -76,7 +76,7 @@ def review_questions(quiz: Quiz, rows: Sequence[AttemptQuestionRow]) -> list[Rev
     """Call only once the review is available; the three flags pick what it holds."""
     out: list[ReviewQuestion] = []
     for aq, version, qtype in rows:
-        is_text = qtype in grading.TEXT_TYPES
+        is_text = qtype in question_grading.TEXT_TYPES
         answer = quiz.review_show_answer
         out.append(
             ReviewQuestion(
@@ -88,7 +88,9 @@ def review_questions(quiz: Quiz, rows: Sequence[AttemptQuestionRow]) -> list[Rev
                 if quiz.review_show_correctness and aq.score is not None
                 else None,
                 is_correct=aq.is_correct if quiz.review_show_correctness else None,
-                correct_keys=grading.correct_keys(aq.option_order or (), version.options or ())
+                correct_keys=question_grading.correct_keys(
+                    aq.option_order or (), version.options or ()
+                )
                 if answer and not is_text
                 else None,
                 accepted_answers=list(version.accepted_answers or ())

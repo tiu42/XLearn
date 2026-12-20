@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import video_checkpoints
+from xlearn_core.common import question_grading, video_checkpoints
 from xlearn_core.common.db.models.bank import QuestionType, QuestionVersion
 from xlearn_core.common.db.models.content import LessonType, VideoCheckpoint
 from xlearn_core.common.db.models.learning import (
@@ -29,10 +29,9 @@ from xlearn_core.common.db.models.learning import (
     QuestionAttempt,
 )
 from xlearn_core.common.lesson_access import OpenLesson, open_lesson
-from xlearn_core.modules.quizzes import grading
-from xlearn_core.modules.quizzes.attempts import SHUFFLED_TYPES
+from xlearn_core.common.question_grading import KEYS, SHUFFLED_TYPES
 from xlearn_core.modules.quizzes.review import learner_question
-from xlearn_core.modules.quizzes.schemas import KEYS, AttemptFeedback, CheckpointQuestion
+from xlearn_core.modules.quizzes.schemas import AttemptFeedback, CheckpointQuestion
 from xlearn_shared.problem import ProblemError
 
 # The question may be fetched this long before its point: the player reports late (8.5).
@@ -117,7 +116,7 @@ def feedback(
         skipped=skipped,
         is_correct=answer.is_correct,
         selected_keys=list((answer.response or {}).get("selectedKeys") or ()),
-        correct_keys=[] if skipped else grading.correct_keys(order, version.options or ()),
+        correct_keys=[] if skipped else question_grading.correct_keys(order, version.options or ()),
         explanation=version.explanation if oc.checkpoint.show_explanation and not skipped else None,
     )
 
