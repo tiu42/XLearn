@@ -214,3 +214,64 @@ async def list_my_exams(
         )
         for exam, code, state, questions, used, extra_attempts, extra_minutes, r, a in rows
     ], counts
+
+
+@dataclass(frozen=True)
+class MyExam:
+    exam: Exam
+    course_code: str | None
+    course_title: str | None
+    state: ExamState
+    question_count: int
+    extra_attempts: int
+    extra_minutes: int
+
+
+async def get_my_exam(
+    db: AsyncSession, exam_id: uuid.UUID, user_id: uuid.UUID, *, now: datetime
+) -> MyExam | None:
+    """The exam, if the user is one of its candidates (the same rule as the list)."""
+    timeline = _Timeline(now)
+    row = (
+        await db.execute(
+            select(
+                Exam,
+                Course.code,
+                Course.title,
+                timeline.state,
+                _question_count(),
+                func.coalesce(ExamOverride.extra_attempts, 0),
+                func.coalesce(ExamOverride.extra_minutes, 0),
+            )
+            .outerjoin(Course, Course.id == Exam.course_id)
+            .outerjoin(
+                ExamOverride,
+                and_(ExamOverride.exam_id == Exam.id, ExamOverride.user_id == user_id),
+            )
+            .where(Exam.id == exam_id, _candidate(user_id))
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    exam, code, course_title, state, questions, attempts, minutes = row
+    return MyExam(
+        exam=exam,
+        course_code=code,
+        course_title=course_title,
+        state=ExamState(state),
+        question_count=questions,
+        extra_attempts=attempts,
+        extra_minutes=minutes,
+    )
+
+
+async def my_attempts(
+    db: AsyncSession, exam_id: uuid.UUID, user_id: uuid.UUID
+) -> list[ExamAttempt]:
+    """The user's attempts at the exam, first one first."""
+    rows = await db.scalars(
+        select(ExamAttempt)
+        .where(ExamAttempt.exam_id == exam_id, ExamAttempt.user_id == user_id)
+        .order_by(ExamAttempt.attempt_no)
+    )
+    return list(rows)
