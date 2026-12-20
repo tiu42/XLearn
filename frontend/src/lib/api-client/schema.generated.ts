@@ -461,6 +461,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exams/{examId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description exams.id */
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Chi tiết kỳ thi (SCR-L20): quy chế, cách vào thi, các lượt của tôi
+         * @description Chỉ thí sinh (cùng quy tắc với listMyExams) mới thấy; kỳ thi khác trả 404 như không tồn tại. Kỳ thi yêu cầu SEB mà request không mang hash đúng (X-SafeExamBrowser-ConfigKeyHash với exams.seb_config_key, hoặc X-SafeExamBrowser-RequestHash với một khóa trong exams.seb_browser_exam_keys, tính trên URL đầy đủ mà trình duyệt gửi) trả 403 SEB_REQUIRED, chỉ kèm tên kỳ thi (UC-10 3b). Bản cho Instructor (Exam) có ở UC-20.
+         */
+        get: operations["getExam"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1008,6 +1031,56 @@ export interface components {
             upcoming: number;
             ongoing: number;
             ended: number;
+        };
+        /** @description Server quyết định nút vào thi. Thứ tự: đã đóng, chưa mở, có lượt đang làm (RESUME), hết lượt, còn lại START */
+        ExamStart: {
+            /** @enum {string} */
+            action: "START" | "RESUME" | "BLOCKED";
+            /**
+             * @description Chỉ khi BLOCKED (UC-10 3a)
+             * @enum {string|null}
+             */
+            reason: "NOT_OPEN" | "CLOSED" | "NO_ATTEMPTS_LEFT" | null;
+        };
+        MyExamAttempt: {
+            id: components["schemas"]["Uuid"];
+            attemptNo: number;
+            /** @enum {string} */
+            status: "IN_PROGRESS" | "SUBMITTED" | "PENDING_GRADING" | "GRADED";
+            startedAt: components["schemas"]["Timestamp"];
+            submittedAt: components["schemas"]["Timestamp"] | null;
+            /** @description null khi chưa công bố điểm hoặc còn chờ chấm */
+            score: number | null;
+            maxScore: number | null;
+            passed: boolean | null;
+        };
+        ExamLearnerView: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            description: string | null;
+            state: components["schemas"]["ExamState"];
+            /** @description null khi kỳ thi độc lập */
+            courseCode: string | null;
+            courseTitle: string | null;
+            /** @description null: chưa có lịch, Instructor mở tay */
+            openAt: components["schemas"]["Timestamp"] | null;
+            /** @description null: mở tới khi Instructor đóng tay */
+            closeAt: components["schemas"]["Timestamp"] | null;
+            /** @description Đã cộng số phút gia hạn riêng cho người gọi */
+            durationMinutes: number;
+            /** @description Số câu cố định cộng số câu rút ngẫu nhiên */
+            questionCount: number;
+            /** @description Đã cộng số lượt cấp thêm riêng cho người gọi */
+            maxAttempts: number;
+            /** @description Mọi lượt đã bắt đầu */
+            attemptsUsed: number;
+            requireSeb: boolean;
+            start: components["schemas"]["ExamStart"];
+            activeAttemptId: components["schemas"]["Uuid"] | null;
+            resultsPublished: boolean;
+            /** @description Lượt đầu tiên trước */
+            myAttempts: components["schemas"]["MyExamAttempt"][];
+            serverNow: components["schemas"]["Timestamp"];
         };
     };
     responses: {
@@ -1762,6 +1835,47 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getExam: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description SHA-256 hex của URL đầy đủ nối Config Key, SEB tự gửi */
+                "X-SafeExamBrowser-ConfigKeyHash"?: string;
+                /** @description SHA-256 hex của URL đầy đủ nối Browser Exam Key, SEB tự gửi */
+                "X-SafeExamBrowser-RequestHash"?: string;
+            };
+            path: {
+                /** @description exams.id */
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chi tiết kỳ thi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamLearnerView"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Kỳ thi chỉ làm được bằng Safe Exam Browser (SEB_REQUIRED) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        examTitle: string;
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
 }
