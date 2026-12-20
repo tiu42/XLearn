@@ -21,6 +21,8 @@ import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as TeachIndexRouteImport } from './routes/teach/index'
 import { Route as LearnerCoursesIndexRouteImport } from './routes/_learner/courses.index'
 import { Route as LearnerCoursesSlugRouteImport } from './routes/_learner/courses.$slug'
+import { Route as LearnerExamsIndexRouteImport } from './routes/_learner/exams.index'
+import { Route as LearnerExamsExamIdIndexRouteImport } from './routes/_learner/exams.$examId.index'
 import { Route as StudyLearnSlugLessonsLessonIdRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId'
 import { Route as StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId_.attempts.$attemptId'
 import { Route as StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId_.attempts.$attemptId_.review'
@@ -83,6 +85,16 @@ const LearnerCoursesSlugRoute = LearnerCoursesSlugRouteImport.update({
   path: '/courses/$slug',
   getParentRoute: () => LearnerRouteRoute,
 } as any)
+const LearnerExamsIndexRoute = LearnerExamsIndexRouteImport.update({
+  id: '/exams/',
+  path: '/exams/',
+  getParentRoute: () => LearnerRouteRoute,
+} as any)
+const LearnerExamsExamIdIndexRoute = LearnerExamsExamIdIndexRouteImport.update({
+  id: '/exams/$examId/',
+  path: '/exams/$examId/',
+  getParentRoute: () => LearnerRouteRoute,
+} as any)
 const StudyLearnSlugLessonsLessonIdRoute =
   StudyLearnSlugLessonsLessonIdRouteImport.update({
     id: '/learn/$slug/lessons/$lessonId',
@@ -113,6 +125,8 @@ export interface FileRoutesByFullPath {
   '/teach/': typeof TeachIndexRoute
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/courses/': typeof LearnerCoursesIndexRoute
+  '/exams/': typeof LearnerExamsIndexRoute
+  '/exams/$examId/': typeof LearnerExamsExamIdIndexRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
@@ -126,6 +140,8 @@ export interface FileRoutesByTo {
   '/teach': typeof TeachIndexRoute
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/courses': typeof LearnerCoursesIndexRoute
+  '/exams': typeof LearnerExamsIndexRoute
+  '/exams/$examId': typeof LearnerExamsExamIdIndexRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
@@ -144,6 +160,8 @@ export interface FileRoutesById {
   '/teach/': typeof TeachIndexRoute
   '/_learner/courses/$slug': typeof LearnerCoursesSlugRoute
   '/_learner/courses/': typeof LearnerCoursesIndexRoute
+  '/_learner/exams/': typeof LearnerExamsIndexRoute
+  '/_learner/exams/$examId/': typeof LearnerExamsExamIdIndexRoute
   '/_study/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
   '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
   '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId_/review': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
@@ -161,6 +179,8 @@ export interface FileRouteTypes {
     | '/teach/'
     | '/courses/$slug'
     | '/courses/'
+    | '/exams/'
+    | '/exams/$examId/'
     | '/learn/$slug/lessons/$lessonId'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review'
@@ -174,6 +194,8 @@ export interface FileRouteTypes {
     | '/teach'
     | '/courses/$slug'
     | '/courses'
+    | '/exams'
+    | '/exams/$examId'
     | '/learn/$slug/lessons/$lessonId'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review'
@@ -191,6 +213,8 @@ export interface FileRouteTypes {
     | '/teach/'
     | '/_learner/courses/$slug'
     | '/_learner/courses/'
+    | '/_learner/exams/'
+    | '/_learner/exams/$examId/'
     | '/_study/learn/$slug/lessons/$lessonId'
     | '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId'
     | '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId_/review'
@@ -291,6 +315,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LearnerCoursesSlugRouteImport
       parentRoute: typeof LearnerRouteRoute
     }
+    '/_learner/exams/': {
+      id: '/_learner/exams/'
+      path: '/exams'
+      fullPath: '/exams/'
+      preLoaderRoute: typeof LearnerExamsIndexRouteImport
+      parentRoute: typeof LearnerRouteRoute
+    }
+    '/_learner/exams/$examId/': {
+      id: '/_learner/exams/$examId/'
+      path: '/exams/$examId'
+      fullPath: '/exams/$examId/'
+      preLoaderRoute: typeof LearnerExamsExamIdIndexRouteImport
+      parentRoute: typeof LearnerRouteRoute
+    }
     '/_study/learn/$slug/lessons/$lessonId': {
       id: '/_study/learn/$slug/lessons/$lessonId'
       path: '/learn/$slug/lessons/$lessonId'
@@ -320,6 +358,8 @@ interface LearnerRouteRouteChildren {
   LearnerIndexRoute: typeof LearnerIndexRoute
   LearnerCoursesSlugRoute: typeof LearnerCoursesSlugRoute
   LearnerCoursesIndexRoute: typeof LearnerCoursesIndexRoute
+  LearnerExamsIndexRoute: typeof LearnerExamsIndexRoute
+  LearnerExamsExamIdIndexRoute: typeof LearnerExamsExamIdIndexRoute
 }
 
 const LearnerRouteRouteChildren: LearnerRouteRouteChildren = {
@@ -327,6 +367,8 @@ const LearnerRouteRouteChildren: LearnerRouteRouteChildren = {
   LearnerIndexRoute: LearnerIndexRoute,
   LearnerCoursesSlugRoute: LearnerCoursesSlugRoute,
   LearnerCoursesIndexRoute: LearnerCoursesIndexRoute,
+  LearnerExamsIndexRoute: LearnerExamsIndexRoute,
+  LearnerExamsExamIdIndexRoute: LearnerExamsExamIdIndexRoute,
 }
 
 const LearnerRouteRouteWithChildren = LearnerRouteRoute._addFileChildren(
