@@ -52,6 +52,7 @@ class ProblemError(Exception):
         detail: str | None = None,
         errors: list[FieldError] | None = None,
         headers: dict[str, str] | None = None,
+        extensions: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(f"{status} {code}: {title}")
         self.status = status
@@ -60,6 +61,8 @@ class ProblemError(Exception):
         self.detail = detail
         self.errors = errors
         self.headers = headers
+        # Extra members of the problem (RFC 9457 §3.2), camelCase, e.g. {"examTitle": ...}.
+        self.extensions = extensions
 
 
 # Default code for bare HTTP errors raised by the framework (e.g. unknown route).
@@ -88,6 +91,7 @@ def problem_response(
     detail: str | None = None,
     errors: list[FieldError] | None = None,
     headers: dict[str, str] | None = None,
+    extensions: dict[str, Any] | None = None,
 ) -> JSONResponse:
     problem = Problem(
         type=PROBLEM_TYPE_BASE + code.lower().replace("_", "-"),
@@ -99,8 +103,11 @@ def problem_response(
         instance=request.url.path,
         errors=errors,
     )
+    body = problem.model_dump(by_alias=True, exclude_none=True)
+    if extensions:
+        body = {**extensions, **body}  # never lets an extension replace a standard member
     return JSONResponse(
-        problem.model_dump(by_alias=True, exclude_none=True),
+        body,
         status_code=status,
         media_type=PROBLEM_MEDIA_TYPE,
         headers=headers,
@@ -120,6 +127,7 @@ def install_problem_handlers(app: FastAPI) -> None:
             detail=exc.detail,
             errors=exc.errors,
             headers=exc.headers,
+            extensions=exc.extensions,
         )
 
     async def on_validation(request: Request, exc: Exception) -> JSONResponse:
