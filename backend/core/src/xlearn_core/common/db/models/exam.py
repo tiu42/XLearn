@@ -1,0 +1,174 @@
+"""SQLAlchemy models for schema exam (7.7): what the exam list reads so far.
+
+Nothing here refers to schema ai, and the AI service's database role cannot read this schema
+(NFR-AI-08).
+"""
+
+from __future__ import annotations
+
+import enum
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, SmallInteger, String, Text, func
+from sqlalchemy.dialects.postgresql import ARRAY, INET
+from sqlalchemy.orm import Mapped, mapped_column
+
+from xlearn_core.common.db.models.bank import QuestionDifficulty
+from xlearn_core.common.db.models.core import pg_enum
+from xlearn_shared.db_base import Base
+
+
+class ExamStatus(enum.StrEnum):
+    """No CLOSED (20/12/2026): open_at and close_at alone tell whether it is over."""
+
+    DRAFT = "DRAFT"
+    PUBLISHED = "PUBLISHED"
+    ARCHIVED = "ARCHIVED"
+
+
+class ExamGradingMethod(enum.StrEnum):
+    HIGHEST = "HIGHEST"
+    LAST = "LAST"
+
+
+class ReviewMode(enum.StrEnum):
+    IMMEDIATE = "IMMEDIATE"
+    AFTER_CLOSE = "AFTER_CLOSE"
+    NEVER = "NEVER"
+
+
+class ExamAttemptStatus(enum.StrEnum):
+    IN_PROGRESS = "IN_PROGRESS"
+    SUBMITTED = "SUBMITTED"
+    PENDING_GRADING = "PENDING_GRADING"  # a SHORT_TEXT answer waits for the instructor
+    GRADED = "GRADED"
+
+
+class Exam(Base):
+    __tablename__ = "exams"
+    __table_args__ = {"schema": "exam"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
+    title: Mapped[str] = mapped_column(String(250))
+    description: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[ExamStatus] = mapped_column(
+        pg_enum(ExamStatus, "exam_status", "exam"), server_default=ExamStatus.DRAFT.value
+    )
+    # None: not scheduled, opened by hand. Opening or closing by hand writes now() here.
+    open_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # None: open until closed by hand.
+    close_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_minutes: Mapped[int] = mapped_column(SmallInteger)
+    max_attempts: Mapped[int] = mapped_column(SmallInteger, server_default="1")
+    grading_method: Mapped[ExamGradingMethod] = mapped_column(
+        pg_enum(ExamGradingMethod, "exam_grading_method", "exam"),
+        server_default=ExamGradingMethod.HIGHEST.value,
+    )
+    pass_score_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    shuffle_questions: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    shuffle_options: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    review_mode: Mapped[ReviewMode] = mapped_column(
+        pg_enum(ReviewMode, "review_mode", "exam"), server_default=ReviewMode.AFTER_CLOSE.value
+    )
+    results_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    require_seb: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    seb_config_key: Mapped[str | None] = mapped_column(String(64))
+    seb_browser_exam_keys: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    seb_quit_url: Mapped[str | None] = mapped_column(String(500))
+    issues_certificate: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ExamQuestion(Base):
+    """A fixed question (UC-20 step 3)."""
+
+    __tablename__ = "exam_questions"
+    __table_args__ = {"schema": "exam"}
+
+    exam_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam.exams.id"), primary_key=True)
+    question_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("bank.questions.id"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(SmallInteger)
+    points: Mapped[Decimal] = mapped_column(Numeric(6, 2), server_default="1")
+
+
+class ExamRule(Base):
+    """``question_count`` random questions of a topic, fixed, not adaptive (UC-20 step 3)."""
+
+    __tablename__ = "exam_rules"
+    __table_args__ = {"schema": "exam"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    exam_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam.exams.id"))
+    topic_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.topics.id"))
+    difficulty: Mapped[QuestionDifficulty | None] = mapped_column(
+        pg_enum(QuestionDifficulty, "question_difficulty", "bank")
+    )
+    question_count: Mapped[int] = mapped_column(SmallInteger)
+    points_each: Mapped[Decimal] = mapped_column(Numeric(6, 2), server_default="1")
+
+
+class ExamAssignee(Base):
+    """Exactly one of user, department (and the ones below it) or course (its active and
+    completed enrollments). Groups wait for UC-22."""
+
+    __tablename__ = "exam_assignees"
+    __table_args__ = {"schema": "exam"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    exam_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam.exams.id"))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.departments.id"))
+    course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ExamOverride(Base):
+    """Extra attempts or minutes for one candidate (UC-20 6a)."""
+
+    __tablename__ = "exam_overrides"
+    __table_args__ = {"schema": "exam"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    exam_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam.exams.id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    extra_attempts: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    extra_minutes: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    reason: Mapped[str] = mapped_column(String(300))
+    granted_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ExamAttempt(Base):
+    """UC-11."""
+
+    __tablename__ = "exam_attempts"
+    __table_args__ = {"schema": "exam"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    exam_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam.exams.id"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    attempt_no: Mapped[int] = mapped_column(SmallInteger)
+    status: Mapped[ExamAttemptStatus] = mapped_column(
+        pg_enum(ExamAttemptStatus, "exam_attempt_status", "exam"),
+        server_default=ExamAttemptStatus.IN_PROGRESS.value,
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Server time: started_at + duration + extra minutes, never past close_at.
+    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    auto_submitted: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    score: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
+    max_score: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
+    passed: Mapped[bool | None] = mapped_column(Boolean)
+    seb_verified: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    client_ip: Mapped[str | None] = mapped_column(INET)

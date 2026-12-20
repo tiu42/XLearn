@@ -130,3 +130,32 @@ def test_question_versions_cannot_be_rewritten() -> None:
         pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
     finally:
         engine.dispose()
+
+
+def test_exam_privileges() -> None:
+    """Core writes, reports read; the AI role cannot reach schema exam at all (NFR-AI-08)."""
+    sql = text(
+        "SELECT t, has_table_privilege(t, 'SELECT'), has_table_privilege(t, 'INSERT, UPDATE')"
+        " FROM unnest(ARRAY['exam.exams', 'exam.exam_questions', 'exam.exam_rules',"
+        " 'exam.exam_assignees', 'exam.exam_overrides', 'exam.exam_attempts']) AS t"
+    )
+    for url, writes in ((settings.core_db_url, True), (settings.report_db_url, False)):
+        engine = create_engine(url)
+        try:
+            with engine.connect() as conn:
+                for table, can_read, can_write in conn.execute(sql):
+                    assert (can_read, can_write) == (True, writes), (url, table)
+        except OperationalError as exc:
+            pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
+        finally:
+            engine.dispose()
+
+    engine = create_engine(settings.ai_db_url)
+    try:
+        with engine.connect() as conn:
+            with pytest.raises(Exception, match="permission denied for schema exam"):
+                conn.execute(text("SELECT count(*) FROM exam.exams"))
+    except OperationalError as exc:
+        pytest.skip(f"PostgreSQL not reachable: {exc.orig}")
+    finally:
+        engine.dispose()
