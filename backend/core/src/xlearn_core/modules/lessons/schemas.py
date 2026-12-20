@@ -10,6 +10,7 @@ from typing import Any
 from xlearn_core.common.db.models.content import LessonType
 from xlearn_core.common.db.models.learning import ProgressStatus
 from xlearn_core.common.schemas import ApiModel
+from xlearn_core.common.video_checkpoints import CheckpointMarker
 
 
 class VideoFormat(StrEnum):
@@ -23,6 +24,7 @@ class VideoLearnerView(ApiModel):
     duration_ms: int
     max_position_ms: int
     allow_seek_forward: bool
+    checkpoints: list[CheckpointMarker]
 
 
 class LessonLearnerView(ApiModel):

@@ -5,6 +5,7 @@
  */
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-client/client'
+import { uuid4 } from '@/lib/uuid'
 
 type LearningEvent = components['schemas']['LearningEvent']
 type LessonStatus = components['schemas']['LessonProgressStatus']
@@ -76,8 +77,7 @@ function toEvents(lessonId: string, entry: Entry): LearningEvent[] {
   const add = (
     event: Pick<LearningEvent, 'type' | 'blockIndex' | 'slideNo' | 'positionMs' | 'played'>,
   ) =>
-    // Not crypto.randomUUID(): it is missing on plain http, as in a LAN demo.
-    events.push({ clientEventId: uuid(), lessonId, ...event })
+    events.push({ clientEventId: uuid4(), lessonId, ...event })
   if (entry.open) add({ type: 'LESSON_OPEN' })
   if (entry.block !== undefined) add({ type: 'TEXT_PROGRESS', blockIndex: entry.block })
   if (entry.end) add({ type: 'TEXT_SCROLL_END' })
@@ -97,14 +97,6 @@ function toEvents(lessonId: string, entry: Entry): LearningEvent[] {
     }
   }
   return events
-}
-
-function uuid(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6] & 0x0f) | 0x40
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
-  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
 }
 
 type Statuses = Map<string, LessonStatus>

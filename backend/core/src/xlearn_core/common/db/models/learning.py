@@ -43,6 +43,16 @@ class ProgressStatus(enum.StrEnum):
     COMPLETED = "COMPLETED"
 
 
+class AttemptSource(enum.StrEnum):
+    IN_VIDEO = "IN_VIDEO"
+    QUIZ = "QUIZ"
+
+
+class AttemptOutcome(enum.StrEnum):
+    ANSWERED = "ANSWERED"
+    SKIPPED = "SKIPPED"  # in-video questions only
+
+
 class QuizAttemptStatus(enum.StrEnum):
     IN_PROGRESS = "IN_PROGRESS"
     SUBMITTED = "SUBMITTED"  # graded at once: quizzes have no manual grading (18/12/2026)
@@ -150,3 +160,35 @@ class QuizAttemptQuestion(Base):
     saved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_correct: Mapped[bool | None] = mapped_column(Boolean)
     score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+
+
+class QuestionAttempt(Base):
+    """One answer to an in-video question, or to a question of a submitted quiz attempt
+    (UC-05, UC-08; D-19). Exams never write here. Rows are never updated."""
+
+    __tablename__ = "question_attempts"
+    __table_args__ = {"schema": "learning"}
+
+    # In-video: made by the client, so that sending again is harmless (UC-05 3b).
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    question_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bank.questions.id"))
+    question_version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bank.question_versions.id"))
+    source: Mapped[AttemptSource] = mapped_column(
+        pg_enum(AttemptSource, "attempt_source", "learning")
+    )
+    outcome: Mapped[AttemptOutcome] = mapped_column(
+        pg_enum(AttemptOutcome, "attempt_outcome", "learning")
+    )
+    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.lessons.id"))
+    checkpoint_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("content.video_checkpoints.id")
+    )
+    quiz_attempt_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("learning.quiz_attempts.id")
+    )
+    # {selectedKeys, optionIds} or {textAnswer}; None when skipped or left empty.
+    response: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    is_correct: Mapped[bool | None] = mapped_column(Boolean)  # None when skipped
+    response_time_ms: Mapped[int | None] = mapped_column(Integer)

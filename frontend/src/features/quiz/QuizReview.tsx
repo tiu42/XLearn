@@ -10,7 +10,8 @@ import type { CourseDetail } from '@/features/catalog/api'
 import { lessonQuery } from '@/features/lesson/api'
 import { CourseLoader, LessonFrame } from '@/features/lesson/LessonFrame'
 import { ContentSkeleton, LoadFailed } from '@/features/lesson/LessonStates'
-import { ChoiceIndicator } from '@/features/question/QuestionRenderer'
+import { ROW, type Mark } from '@/features/question/marks'
+import { Explanation, OptionsResult } from '@/features/question/OptionsResult'
 import { ApiError } from '@/lib/problem'
 import { cn } from '@/lib/utils'
 
@@ -215,15 +216,6 @@ function RetryBox({
 
 const POINTS = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 
-type Mark = 'right' | 'wrong' | 'chosen' | 'plain'
-
-const ROW: Record<Mark, string> = {
-  right: 'border-[1.5px] border-success bg-success-subtle',
-  wrong: 'border-[1.5px] border-primary bg-brand-subtle',
-  chosen: 'border-[1.5px] border-primary bg-brand-subtle',
-  plain: 'border bg-surface',
-}
-
 /**
  * One question of the review, as in the in-video question result (Figma 325:14959, 325:15146):
  * every option, the learner's choice and the right one marked, then the explanation. Fields
@@ -258,76 +250,19 @@ function ReviewCard({ item }: { item: ReviewQuestion }) {
       >
         {item.question.stem}
       </p>
-      {isText ? <TextReview item={item} /> : <OptionsReview item={item} />}
-      {item.explanation ? (
-        <div className="flex flex-col gap-1 rounded-[10px] bg-panel px-4 py-3 text-[13px] leading-5">
-          <p className="font-semibold">Giải thích</p>
-          <p className="whitespace-pre-line text-muted-foreground wrap-anywhere">
-            {item.explanation}
-          </p>
-        </div>
-      ) : null}
+      {isText ? (
+        <TextReview item={item} />
+      ) : (
+        <OptionsResult
+          type={item.question.type}
+          options={item.question.options ?? []}
+          selectedKeys={item.response?.selectedKeys ?? []}
+          correctKeys={item.correctKeys}
+          isCorrect={item.isCorrect}
+        />
+      )}
+      {item.explanation ? <Explanation text={item.explanation} /> : null}
     </article>
-  )
-}
-
-function OptionsReview({ item }: { item: ReviewQuestion }) {
-  const multi = item.question.type === 'MULTI'
-  const chosen = new Set(item.response?.selectedKeys ?? [])
-  // Without the right keys, a right answer still tells that every chosen key is right.
-  const right = new Set(item.correctKeys ?? (item.isCorrect === true ? chosen : []))
-  const known = item.correctKeys !== null || item.isCorrect !== null
-  return (
-    <ul className="flex flex-col gap-2.5" aria-label="Các đáp án">
-      {(item.question.options ?? []).map((option) => {
-        const isChosen = chosen.has(option.key)
-        const isRight = right.has(option.key)
-        const mark: Mark = isRight
-          ? 'right'
-          : isChosen
-            ? known
-              ? 'wrong'
-              : 'chosen'
-            : 'plain'
-        const tag = isChosen
-          ? isRight
-            ? 'Bạn chọn · Đúng'
-            : 'Bạn chọn'
-          : isRight
-            ? 'Đáp án đúng'
-            : null
-        return (
-          <li
-            key={option.key}
-            className={cn('flex items-center gap-3 rounded-[10px] px-4 py-[13px]', ROW[mark])}
-          >
-            <ChoiceIndicator
-              multi={multi}
-              selected={isChosen || isRight}
-              tone={isRight ? 'success' : 'brand'}
-            />
-            <span
-              className={cn(
-                'min-w-0 flex-1 text-sm leading-[21px] wrap-anywhere',
-                isRight && 'font-medium',
-              )}
-            >
-              {option.key}.&nbsp; {option.text}
-            </span>
-            {tag ? (
-              <span
-                className={cn(
-                  'shrink-0 text-xs leading-4 font-semibold',
-                  isRight ? 'text-success' : 'text-primary',
-                )}
-              >
-                {tag}
-              </span>
-            ) : null}
-          </li>
-        )
-      })}
-    </ul>
   )
 }
 

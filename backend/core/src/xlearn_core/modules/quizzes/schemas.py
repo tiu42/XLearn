@@ -160,3 +160,49 @@ class QuizAttemptResult(ApiModel):
     review_available: bool
     review_available_at: datetime | None
     questions: list[ReviewQuestion] | None
+
+
+# ---------- In-video questions (UC-05 steps 4–5)
+
+
+class AttemptSubmit(ApiModel):
+    """AttemptSubmit (8.5): an answer, or ``skipped: true`` without one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    attempt_id: uuid.UUID
+    selected_keys: list[str] | None = Field(default=None, max_length=len(KEYS))
+    skipped: bool = False
+    response_time_ms: int | None = Field(default=None, ge=0, le=86_400_000)
+
+    @model_validator(mode="after")
+    def _answer_or_skip(self) -> Self:
+        keys = self.selected_keys or []
+        if any(key not in KEYS or len(key) != 1 for key in keys):
+            raise ValueError("selectedKeys holds A to H only")
+        if len(set(keys)) != len(keys):
+            raise ValueError("selectedKeys must not repeat")
+        if self.skipped and keys:
+            raise ValueError("a skipped question has no selectedKeys")
+        if not self.skipped and not keys:
+            raise ValueError("choose at least one option, or skip")
+        return self
+
+
+class AttemptFeedback(ApiModel):
+    """The result of an in-video question (UC-05 step 5, 5a). A skipped one reveals nothing."""
+
+    attempt_id: uuid.UUID
+    skipped: bool
+    is_correct: bool | None
+    selected_keys: list[str]
+    correct_keys: list[str]
+    explanation: str | None
+
+
+class CheckpointQuestion(ApiModel):
+    checkpoint_id: uuid.UUID
+    at_ms: int
+    allow_skip: bool
+    question: LearnerQuestion
+    previous: AttemptFeedback | None

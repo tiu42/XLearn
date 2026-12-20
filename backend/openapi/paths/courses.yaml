@@ -81,7 +81,7 @@ components:
         type: { $ref: '#/components/schemas/LessonType' }
         isRequired: { type: boolean, description: Bài tùy chọn không tính vào hoàn thành khóa (UC-16 bước 4) }
         estimatedMinutes: { type: [integer, 'null'] }
-        questionCount: { type: [integer, 'null'], minimum: 0, description: 'Bài QUIZ: số câu (số slot); null với loại bài khác' }
+        questionCount: { type: [integer, 'null'], minimum: 0, description: 'Bài QUIZ: số câu (số slot); bài VIDEO: số mốc câu hỏi Learner thấy; null với loại bài khác' }
         progressStatus:
           description: null khi chưa tham gia hoặc đã bị gỡ
           oneOf: [ { $ref: '#/components/schemas/LessonProgressStatus' }, { type: 'null' } ]

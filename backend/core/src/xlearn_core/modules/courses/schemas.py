@@ -57,7 +57,7 @@ class LessonOutline(ApiModel):
     type: LessonType
     is_required: bool
     estimated_minutes: int | None
-    question_count: int | None  # QUIZ only
+    question_count: int | None  # QUIZ: its questions; VIDEO: its checkpoints
     progress_status: ProgressStatus | None
     locked: bool
     prerequisite_lesson_id: uuid.UUID | None

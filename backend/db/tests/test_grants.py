@@ -80,7 +80,8 @@ def test_content_and_learning_privileges() -> None:
         " 'content.media_assets', 'content.slide_decks', 'content.slides', 'content.resources',"
         " 'learning.lesson_progress', 'content.topics', 'content.quizzes', 'content.quiz_slots',"
         " 'bank.questions', 'bank.question_topics', 'learning.quiz_attempts',"
-        " 'learning.quiz_attempt_questions']) AS t"
+        " 'learning.quiz_attempt_questions', 'content.video_checkpoints',"
+        " 'learning.question_attempts']) AS t"
     )
     for url, writes in (
         (settings.core_db_url, True),

@@ -55,6 +55,7 @@ from xlearn_core.common.db.models.content import (
     SlideDeckStatus,
     Tag,
     Topic,
+    VideoCheckpoint,
 )
 from xlearn_core.common.db.models.core import Department, User
 from xlearn_core.common.db.models.learning import (
@@ -68,7 +69,15 @@ from xlearn_core.dev_lesson_texts import DEFAULT_TEXT, TEXTS, Node, document, pl
 from xlearn_core.dev_quizzes import QUIZZES, SeedQuestion
 from xlearn_core.dev_quizzes import SAMPLE as SAMPLE_QUIZ
 from xlearn_core.dev_slides import DECKS, IMAGES, SAMPLE, SeedDeck
-from xlearn_core.dev_videos import ABOUT, DEFAULT_ABOUT, SEEKABLE, VIDEO_DURATION_MS, VIDEO_FILE
+from xlearn_core.dev_videos import (
+    ABOUT,
+    CHECKPOINTS,
+    DEFAULT_ABOUT,
+    DEFAULT_CHECKPOINTS,
+    SEEKABLE,
+    VIDEO_DURATION_MS,
+    VIDEO_FILE,
+)
 from xlearn_shared.ids import uuid7
 
 LEARNER = "learner@x.internal"
@@ -454,6 +463,7 @@ async def seed_courses(db: AsyncSession) -> int:
     await _add_lesson_texts(db, instructor, now)
     await _add_slide_decks(db, instructor, now)
     await _add_videos(db, instructor, now)
+    await _add_checkpoints(db, instructor)
     await _add_quizzes(db, instructor, now)
     await db.commit()
     return created
@@ -705,6 +715,35 @@ async def _add_videos(db: AsyncSession, instructor: User, now: datetime) -> None
         lesson.allow_seek_forward = lesson.title in SEEKABLE
         if lesson.published_revision_id is None and lesson.draft_revision_id is None:
             await _publish_body(db, lesson, ABOUT.get(lesson.title, DEFAULT_ABOUT), instructor, now)
+
+
+async def _add_checkpoints(db: AsyncSession, instructor: User) -> None:
+    """In-video questions (UC-05), only in video lessons of the sample courses without any."""
+    lessons = await db.scalars(
+        select(Lesson)
+        .join(Course, Course.id == Lesson.course_id)
+        .where(
+            Course.slug.in_([seed.slug for seed in COURSES]),
+            Lesson.type == LessonType.VIDEO,
+            Lesson.status == ContentStatus.PUBLISHED,
+            ~select(VideoCheckpoint.id).where(VideoCheckpoint.lesson_id == Lesson.id).exists(),
+        )
+    )
+    for lesson in lessons.all():
+        for seed in CHECKPOINTS.get(lesson.title, DEFAULT_CHECKPOINTS):
+            qid = await _add_question(db, lesson.course_id, seed.question, instructor, None)
+            db.add(
+                VideoCheckpoint(
+                    id=uuid7(),
+                    lesson_id=lesson.id,
+                    at_ms=seed.at_ms,
+                    question_id=qid,
+                    allow_skip=seed.allow_skip,
+                    show_explanation=seed.show_explanation,
+                    created_by=instructor.id,
+                )
+            )
+        await db.flush()
 
 
 async def _sample_video(db: AsyncSession, instructor: User) -> MediaAsset:

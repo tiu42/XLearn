@@ -11,6 +11,7 @@ from xlearn_core.common.db.models.learning import ProgressStatus
 from xlearn_core.common.lesson_access import open_lesson
 from xlearn_core.common.lesson_video import main_video
 from xlearn_core.common.storage import signed_url
+from xlearn_core.common.video_checkpoints import markers
 from xlearn_core.modules.lessons import repository
 from xlearn_core.modules.lessons.schemas import (
     LessonLearnerView,
@@ -54,6 +55,7 @@ async def get_lesson(
             duration_ms=video.duration_ms or 0,
             max_position_ms=progress.max_position_ms if progress else 0,
             allow_seek_forward=lesson.allow_seek_forward,
+            checkpoints=await markers(db, user_id, lesson.id),
         )
         if video
         else None,

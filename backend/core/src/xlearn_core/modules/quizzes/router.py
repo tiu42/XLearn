@@ -12,6 +12,9 @@ from xlearn_core.common.auth.deps import AuthenticatedUser
 from xlearn_core.common.db.session import get_session
 from xlearn_core.modules.quizzes import service
 from xlearn_core.modules.quizzes.schemas import (
+    AttemptFeedback,
+    AttemptSubmit,
+    CheckpointQuestion,
     QuizAnswerInput,
     QuizAnswerSaved,
     QuizAttempt,
@@ -24,6 +27,7 @@ router = APIRouter(tags=["Quizzes"])
 Db = Annotated[AsyncSession, Depends(get_session)]
 LessonId = Annotated[uuid.UUID, Path(alias="lessonId")]
 AttemptId = Annotated[uuid.UUID, Path(alias="attemptId")]
+CheckpointId = Annotated[uuid.UUID, Path(alias="checkpointId")]
 
 
 @router.get("/lessons/{lessonId}/quiz/intro", operation_id="getQuizIntro", response_model=QuizIntro)
@@ -86,3 +90,33 @@ async def review_quiz_attempt(
     user: AuthenticatedUser, db: Db, attempt_id: AttemptId
 ) -> QuizAttemptResult:
     return await service.review_attempt(db, user.user_id, attempt_id)
+
+
+@router.get(
+    "/video-checkpoints/{checkpointId}/question",
+    operation_id="getCheckpointQuestion",
+    response_model=CheckpointQuestion,
+)
+async def get_checkpoint_question(
+    user: AuthenticatedUser, db: Db, checkpoint_id: CheckpointId
+) -> CheckpointQuestion:
+    return await service.get_checkpoint_question(db, user.user_id, checkpoint_id)
+
+
+@router.post(
+    "/video-checkpoints/{checkpointId}/attempts",
+    operation_id="answerCheckpoint",
+    response_model=AttemptFeedback,
+    status_code=201,
+)
+async def answer_checkpoint(
+    user: AuthenticatedUser,
+    db: Db,
+    response: Response,
+    checkpoint_id: CheckpointId,
+    body: AttemptSubmit,
+) -> AttemptFeedback:
+    result, created = await service.answer_checkpoint(db, user.user_id, checkpoint_id, body)
+    if not created:
+        response.status_code = 200
+    return result

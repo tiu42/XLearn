@@ -63,6 +63,9 @@ const MESSAGES: Record<string, string> = {
   NOT_ENOUGH_QUESTIONS: 'Bài quiz chưa đủ câu hỏi. Liên hệ giảng viên phụ trách.',
   ATTEMPT_CLOSED: 'Lượt làm đã kết thúc, không sửa được câu trả lời nữa.',
   ATTEMPT_IN_PROGRESS: 'Lượt làm chưa nộp nên chưa xem lại được.',
+  CHECKPOINT_NOT_REACHED:
+    'Chưa lưu được tiến độ xem video nên chưa mở được câu hỏi. Thử lại sau giây lát.',
+  CHECKPOINT_NOT_SKIPPABLE: 'Câu hỏi này không thể bỏ qua.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 

@@ -397,6 +397,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/video-checkpoints/{checkpointId}/question": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkpointId: components["parameters"]["CheckpointId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Lấy đề của mốc khi video chạm mốc (UC-05 bước 4)
+         * @description Quyền xem như getLesson. Mốc bị ẩn với Learner (REMOVED, câu không còn APPROVED, UC-05 2b) → 404. Chỉ trả khi maxPositionMs của Learner ≥ atMs − 3 000, nên không tải trước được cả bộ đề; bài cho tua tới hoặc đã hoàn thành thì không kiểm tra (18/12/2026). Client gửi tiến độ (VIDEO_PROGRESS) trước khi gọi. Đề dùng phiên bản hiện tại của câu, phương án xáo theo từng Learner và mốc, lần nào cũng như nhau (trừ TRUE_FALSE); không có đáp án hay giải thích. Mốc đã trả lời hoặc bỏ qua trả đề đã làm kèm kết quả cũ (UC-05 4a).
+         */
+        get: operations["getCheckpointQuestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/video-checkpoints/{checkpointId}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkpointId: components["parameters"]["CheckpointId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trả lời hoặc bỏ qua câu hỏi giữa video (không tính điểm)
+         * @description Ghi question_attempts (source IN_VIDEO). Idempotent theo attemptId do client sinh (UC-05 3b). Mỗi mốc chỉ ghi lượt đầu; gửi lần nữa (cùng hay khác attemptId) trả 200 kèm kết quả lượt đầu. Trả đúng/sai, đáp án đúng và giải thích (nếu mốc bật hiện giải thích); bỏ qua không lộ đáp án. Mốc không cho bỏ qua mà gửi skipped → 409 CHECKPOINT_NOT_SKIPPABLE; attemptId đã dùng cho câu trả lời khác → 409 CONFLICT; khóa ngoài số phương án hoặc chọn nhiều ở câu một đáp án → 400.
+         */
+        post: operations["answerCheckpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -537,7 +581,7 @@ export interface components {
             /** @description Bài tùy chọn không tính vào hoàn thành khóa (UC-16 bước 4) */
             isRequired: boolean;
             estimatedMinutes: number | null;
-            /** @description Bài QUIZ: số câu (số slot); null với loại bài khác */
+            /** @description Bài QUIZ: số câu (số slot); bài VIDEO: số mốc câu hỏi Learner thấy; null với loại bài khác */
             questionCount: number | null;
             /** @description null khi chưa tham gia hoặc đã bị gỡ */
             progressStatus: components["schemas"]["LessonProgressStatus"] | null;
@@ -615,6 +659,15 @@ export interface components {
             enrolledAt: components["schemas"]["Timestamp"];
             completedAt: components["schemas"]["Timestamp"] | null;
         };
+        /** @description Mốc hiển thị trên thanh tiến trình cho Learner — không kèm đề (8.5) */
+        CheckpointMarker: {
+            id: components["schemas"]["Uuid"];
+            atMs: number;
+            /** @enum {string} */
+            state: "PENDING" | "ANSWERED" | "SKIPPED";
+            /** @description false: phải trả lời, không bỏ qua được; tua tới vượt mốc thì dừng ở mốc (18/12/2026) */
+            allowSkip: boolean;
+        };
         VideoLearnerView: {
             /**
              * Format: uri
@@ -631,6 +684,8 @@ export interface components {
             maxPositionMs: number;
             /** @description Instructor cho tua tới phần chưa xem. Bài đã hoàn thành luôn tua tự do */
             allowSeekForward: boolean;
+            /** @description Mốc câu hỏi giữa video theo thời gian: ACTIVE và câu còn APPROVED (UC-05 2b); không kèm đề */
+            checkpoints: components["schemas"]["CheckpointMarker"][];
         };
         LessonLearnerView: {
             id: components["schemas"]["Uuid"];
@@ -875,6 +930,35 @@ export interface components {
             /** @description Chỉ có khi reviewAvailable; trường nào có giá trị tùy cờ nội dung xem lại */
             questions: components["schemas"]["ReviewQuestion"][] | null;
         };
+        /** @description Kết quả câu hỏi giữa video (UC-05 bước 5, 5a); bỏ qua thì không có đáp án */
+        AttemptFeedback: {
+            attemptId: components["schemas"]["Uuid"];
+            skipped: boolean;
+            /** @description null khi bỏ qua */
+            isCorrect: boolean | null;
+            selectedKeys: string[];
+            /** @description Rỗng khi bỏ qua */
+            correctKeys: string[];
+            /** @description Giải thích đã duyệt; null khi mốc tắt hiện giải thích hoặc bỏ qua */
+            explanation: string | null;
+        };
+        CheckpointQuestion: {
+            checkpointId: components["schemas"]["Uuid"];
+            atMs: number;
+            allowSkip: boolean;
+            question: components["schemas"]["LearnerQuestion"];
+            /** @description Kết quả lần trả lời trước nếu có (UC-05 4a) */
+            previous: components["schemas"]["AttemptFeedback"] | null;
+        };
+        /** @description Có selectedKeys, hoặc skipped = true và không có selectedKeys */
+        AttemptSubmit: {
+            /** @description UUID v7 client sinh; khóa idempotent khi gửi lại (UC-05 3b) */
+            attemptId: components["schemas"]["Uuid"];
+            selectedKeys?: string[] | null;
+            /** @default false */
+            skipped: boolean;
+            responseTimeMs?: number | null;
+        };
     };
     responses: {
         /** @description Dữ liệu không hợp lệ (VALIDATION_FAILED) */
@@ -941,6 +1025,7 @@ export interface components {
         AttemptId: components["schemas"]["Uuid"];
         /** @description Thứ tự câu trong lượt, từ 1 */
         Position: number;
+        CheckpointId: components["schemas"]["Uuid"];
     };
     requestBodies: never;
     headers: {
@@ -1509,6 +1594,89 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getCheckpointQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkpointId: components["parameters"]["CheckpointId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đề của mốc */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckpointQuestion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Chưa xem tới mốc (CHECKPOINT_NOT_REACHED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    answerCheckpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkpointId: components["parameters"]["CheckpointId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttemptSubmit"];
+            };
+        };
+        responses: {
+            /** @description Mốc đã có câu trả lời trước đó */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptFeedback"];
+                };
+            };
+            /** @description Đã ghi */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptFeedback"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Chưa xem tới mốc (CHECKPOINT_NOT_REACHED), mốc không cho bỏ qua (CHECKPOINT_NOT_SKIPPABLE), attemptId đã dùng (CONFLICT) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }
