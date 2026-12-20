@@ -283,6 +283,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/certificates/{certificateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Chi tiết chứng chỉ (SCR-L21): bản xem trước, thông tin, kết quả liên quan
+         * @description Chỉ chứng chỉ của chính người gọi. Chứng chỉ của người khác, đã thu hồi hoặc không tồn tại đều trả 404. holderName và title chụp lúc cấp; course/exam là khóa học hoặc kỳ thi hiện tại (đúng một trong hai khác null). Điểm kỳ thi chỉ có khi điểm đã công bố. Admin chưa xem được chứng chỉ của người khác (chưa có màn hình).
+         */
+        get: operations["getCertificate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificates/{certificateId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Tải PDF chứng chỉ (UC-14 bước 3)
+         * @description Cùng quy tắc 404 như getCertificate. Dựng PDF ngay khi gọi (A4 ngang, bố cục cố định trong code), có mã QR mở trang xác minh; không lưu object storage, không có chữ ký số. Chứng chỉ hết hạn vẫn tải được (UC-14 2a). Content-Disposition attachment, tên tệp ASCII chung-chi-<tên>.pdf.
+         */
+        get: operations["downloadCertificatePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificate-verifications/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Mã xác minh 16 ký tự A–Z 0–9 (Q-11); web bỏ gạch nối và viết hoa trước khi gọi */
+                code: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Xác minh chứng chỉ bằng mã (UC-14 3a)
+         * @description Mọi nhân viên đã đăng nhập (không công khai như Q-11 ghi, theo UC-14 3a). Mã không khớp chứng chỉ nào → 404. Chứng chỉ đã thu hồi vẫn trả về với result REVOKED để người kiểm tra biết; EXPIRED khi đã qua expiresAt.
+         */
+        get: operations["verifyCertificate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lessons/{lessonId}/quiz/intro": {
         parameters: {
             query?: never;
@@ -1007,6 +1074,50 @@ export interface components {
             expiring: number;
             expired: number;
         };
+        /** @description Khóa học đã cấp chứng chỉ, như hiện tại */
+        CertificateCourse: {
+            id: components["schemas"]["Uuid"];
+            slug: string;
+            title: string;
+            /** @description Tiến độ của người nhận; null nếu không còn enrollment */
+            progressPct: number | null;
+        };
+        /** @description Kỳ thi đã cấp chứng chỉ và lượt làm đạt */
+        CertificateExam: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            attemptId: components["schemas"]["Uuid"];
+            submittedAt: components["schemas"]["Timestamp"] | null;
+            /** @description null khi điểm chưa công bố */
+            score: number | null;
+            maxScore: number | null;
+        };
+        CertificateDetail: {
+            id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            source: "COURSE" | "EXAM";
+            /** @description Tên khóa học hoặc kỳ thi lúc cấp */
+            title: string;
+            /** @description Họ tên người nhận lúc cấp */
+            holderName: string;
+            verificationCode: string;
+            issuedAt: components["schemas"]["Timestamp"];
+            /** @description null: vô thời hạn */
+            expiresAt: components["schemas"]["Timestamp"] | null;
+            state: components["schemas"]["CertificateState"];
+            course: components["schemas"]["CertificateCourse"] | null;
+            exam: components["schemas"]["CertificateExam"] | null;
+        };
+        CertificateVerification: {
+            /** @enum {string} */
+            result: "VALID" | "EXPIRED" | "REVOKED";
+            holderName: string;
+            /** @enum {string} */
+            source: "COURSE" | "EXAM";
+            title: string;
+            issuedAt: components["schemas"]["Timestamp"];
+            expiresAt: components["schemas"]["Timestamp"] | null;
+        };
         /** @enum {string} */
         GradingMethod: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST";
         /** @enum {string} */
@@ -1427,6 +1538,7 @@ export interface components {
         Limit: number;
         CourseId: components["schemas"]["Uuid"];
         LessonId: components["schemas"]["Uuid"];
+        CertificateId: components["schemas"]["Uuid"];
         AttemptId: components["schemas"]["Uuid"];
         /** @description Thứ tự câu trong lượt, từ 1 */
         Position: number;
@@ -1865,6 +1977,82 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chi tiết chứng chỉ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    downloadCertificatePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    verifyCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Mã xác minh 16 ký tự A–Z 0–9 (Q-11); web bỏ gạch nối và viết hoa trước khi gọi */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả xác minh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateVerification"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     getQuizIntro: {
