@@ -128,3 +128,23 @@ export function useSubmitExamAttempt(examId: string) {
     onSettled: refresh,
   })
 }
+
+// ---------- Results (UC-12)
+
+export type ExamAttemptResult = components['schemas']['ExamAttemptResult']
+export type ExamReviewBlockedReason = NonNullable<ExamAttemptResult['reviewBlockedReason']>
+
+/** SCR-L12: the result of one attempt and, if the instructor allows it, its review. */
+export const examReviewQuery = (attemptId: string) =>
+  queryOptions({
+    queryKey: ['exam-attempt', attemptId, 'review'],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/exam-attempts/{attemptId}/review', {
+        params: { path: { attemptId } },
+        signal,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    retry: noRetryOn4xx,
+  })

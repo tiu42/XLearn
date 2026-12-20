@@ -1,13 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useLocation } from '@tanstack/react-router'
-import { CircleCheck, ClipboardCheck } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { ClipboardCheck } from 'lucide-react'
 
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { Pill } from '@/components/app/course/Pill'
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useCountdown } from '@/features/question/use-countdown'
 import { ApiError } from '@/lib/problem'
@@ -15,7 +14,6 @@ import { cn } from '@/lib/utils'
 
 import { examDetailQuery, sebRequiredTitle, type ExamLearnerView, type MyExamAttempt } from './api'
 import { formatHms, formatPoints, formatTimeDay, formatTimeLeft } from './format'
-import type { ExamSubmitted } from './history'
 import { SebRequired } from './SebRequired'
 import { StartExamDialog } from './StartExamDialog'
 
@@ -26,8 +24,6 @@ import { StartExamDialog } from './StartExamDialog'
 export function ExamDetailPage({ examId }: { examId: string }) {
   const query = useQuery(examDetailQuery(examId))
   const exam = query.data
-  // Set by the attempt page when it hands over (UC-11 step 5, 4a).
-  const submitted = useLocation({ select: (location) => location.state.examSubmitted })
 
   if (!exam) {
     if (!query.isError) return <Skeleton />
@@ -66,7 +62,6 @@ export function ExamDetailPage({ examId }: { examId: string }) {
           {exam.description}
         </p>
       ) : null}
-      {submitted ? <SubmittedNotice why={submitted} /> : null}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Rules exam={exam} />
         <div className="flex flex-col gap-4">
@@ -79,23 +74,6 @@ export function ExamDetailPage({ examId }: { examId: string }) {
         </div>
       </div>
     </>
-  )
-}
-
-const SUBMITTED: Record<ExamSubmitted, string> = {
-  LEARNER: 'Bạn đã nộp bài.',
-  TIME: 'Đã hết giờ làm bài. Bài làm đã được tự động nộp với các câu trả lời đã lưu.',
-  CLOSED: 'Lượt làm đã kết thúc. Bài làm đã được nộp với các câu trả lời đã lưu.',
-}
-
-function SubmittedNotice({ why }: { why: ExamSubmitted }) {
-  return (
-    <Alert className="mb-6 rounded-xl border-success/30 bg-success-subtle px-3.5 py-3 text-text-secondary *:[svg]:text-success">
-      <CircleCheck />
-      <AlertDescription className="text-sm leading-[21px] text-text-secondary">
-        {SUBMITTED[why]}
-      </AlertDescription>
-    </Alert>
   )
 }
 
@@ -231,24 +209,43 @@ function attemptLine(attempt: MyExamAttempt): string {
   return `${no} · ${formatPoints(attempt.score)}/${formatPoints(attempt.maxScore)} · ${result}`
 }
 
-/** Right card "Kết quả các lượt trước"; the link to the results once one is in (UC-10 3c). */
+/**
+ * Right card "Kết quả các lượt trước": each submitted attempt opens its result, and "Xem kết
+ * quả" the latest one (UC-10 3c, UC-12 step 1).
+ */
 function AttemptsCard({ exam }: { exam: ExamLearnerView }) {
-  const submitted = exam.myAttempts.some((a) => a.status !== 'IN_PROGRESS')
+  const submitted = exam.myAttempts.filter((a) => a.status !== 'IN_PROGRESS')
+  const latest = submitted.at(-1)
   return (
     <Card className="gap-3.5">
       <h2 className="text-sm leading-[21px] font-semibold">Kết quả các lượt trước</h2>
       {exam.myAttempts.length ? (
         <ul className="flex flex-col gap-2 text-[13px] leading-5 text-text-secondary">
           {exam.myAttempts.map((attempt) => (
-            <li key={attempt.id}>{attemptLine(attempt)}</li>
+            <li key={attempt.id}>
+              {attempt.status === 'IN_PROGRESS' ? (
+                attemptLine(attempt)
+              ) : (
+                <Link
+                  to="/exams/$examId/attempts/$attemptId/review"
+                  params={{ examId: exam.id, attemptId: attempt.id }}
+                  className="rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {attemptLine(attempt)}
+                </Link>
+              )}
+            </li>
           ))}
         </ul>
       ) : (
         <p className="text-[13px] leading-5 text-muted-foreground">Chưa có lượt làm nào.</p>
       )}
-      {submitted ? (
+      {latest ? (
         <Button asChild size="s" variant="ghost" className="self-start">
-          <Link to="/exams/$examId/results" params={{ examId: exam.id }}>
+          <Link
+            to="/exams/$examId/attempts/$attemptId/review"
+            params={{ examId: exam.id, attemptId: latest.id }}
+          >
             Xem kết quả
           </Link>
         </Button>
