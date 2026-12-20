@@ -1,5 +1,5 @@
-"""Sample exams for local development (UC-09, UC-10), one per case the exam list and the exam
-detail show.
+"""Sample exams for local development (UC-09, UC-10, UC-11), one per case the exam list, the
+exam detail and the exam attempt show.
 
 Called by ``cli seed-dev`` after the sample courses exist. Safe to run again: an exam that is
 already there (by title) is left as it is. Times are relative to the first run, so an exam
@@ -9,7 +9,6 @@ seeded as upcoming becomes ongoing, then ended, as days pass.
 from __future__ import annotations
 
 import hashlib
-import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -32,6 +31,7 @@ from xlearn_core.common.db.models.exam import (
     Exam,
     ExamAssignee,
     ExamAttempt,
+    ExamAttemptQuestion,
     ExamAttemptStatus,
     ExamGradingMethod,
     ExamOverride,
@@ -69,6 +69,45 @@ PHISHING_POOL = (
     tf("Tên miền người gửi giống tên công ty có thể là giả mạo.", True, "Đúng."),
     tf("Tin nhắn mạo danh lãnh đạo thường hối thúc chuyển tiền gấp.", True, "Đúng."),
     tf("Tệp .exe đính kèm trong email hóa đơn là an toàn.", False, "Không an toàn."),
+)
+# Every kind of question an exam can hold, SHORT_TEXT included (UC-11 6a).
+ALL_KINDS = (
+    SeedQuestion(
+        SINGLE,
+        "Nhận được email lạ yêu cầu cập nhật tài khoản lương qua đường link, cách xử lý đúng nhất?",
+        (
+            ("Bấm vào link vì email có logo công ty", False),
+            ("Trả lời email để hỏi lại người gửi", False),
+            ("Không bấm link, báo cho bộ phận CNTT qua kênh chính thức", True),
+            ("Chuyển tiếp cho đồng nghiệp cùng kiểm tra", False),
+        ),
+        explanation="Quy trình báo cáo email lừa đảo.",
+    ),
+    SeedQuestion(
+        QuestionType.MULTI,
+        "Những dấu hiệu nào cho thấy một email có thể là lừa đảo?",
+        (
+            ("Tên miền người gửi gần giống tên miền công ty", True),
+            ("Hối thúc làm ngay kẻo bị khóa tài khoản", True),
+            ("Gửi từ địa chỉ nội bộ đã biết, đúng chữ ký", False),
+            ("Đính kèm tệp nén có mật khẩu", True),
+        ),
+        explanation="Ba dấu hiệu thường gặp.",
+    ),
+    tf("Có thể dùng chung một mật khẩu cho email công ty và tài khoản cá nhân.", False, "Không."),
+    SeedQuestion(
+        QuestionType.FILL,
+        "Mã xác thực gửi qua tin nhắn là một yếu tố của xác thực ___ lớp.",
+        accepted=("hai", "2"),
+        explanation="Xác thực hai lớp (2FA).",
+    ),
+    SeedQuestion(
+        QuestionType.SHORT_TEXT,
+        "Mô tả ngắn các bước bạn làm khi nghi máy tính bị nhiễm mã độc.",
+        accepted=("Ngắt mạng và báo bộ phận CNTT",),
+        explanation="Ngắt mạng, không tự xử lý, báo CNTT.",
+    ),
+    tf("Khóa màn hình khi rời khỏi chỗ ngồi là quy định bắt buộc.", True, "Đúng."),
 )
 GENERIC = (
     tf("Kỳ thi không có trợ lý AI.", True, "NFR-AI-08."),
@@ -200,6 +239,17 @@ EXAMS: list[SeedExam] = [
         ),
         results_published=True,
     ),
+    SeedExam(
+        "Kiểm tra kiến thức: An toàn thông tin cơ bản",
+        None,
+        "quy-tac-ung-xu",
+        open_in_days=-1,
+        close_in_days=6,
+        duration_minutes=20,
+        max_attempts=3,
+        questions=ALL_KINDS,
+        to_learner=True,
+    ),
     # Not in the dev learner's list: a draft, and an exam for another department.
     SeedExam(
         "Kiểm tra cuối khóa: SQL cơ bản (nháp)",
@@ -266,9 +316,10 @@ async def seed_exams(db: AsyncSession) -> int:
         await db.flush()
 
         bank = courses[seed.bank]
+        fixed: list[Question] = []
         for position, question in enumerate(seed.questions, 1):
-            question_id = await _exam_question(db, bank, question, instructor, None)
-            db.add(ExamQuestion(exam_id=exam.id, question_id=question_id, position=position))
+            fixed.append(await _exam_question(db, bank, question, instructor, None))
+            db.add(ExamQuestion(exam_id=exam.id, question_id=fixed[-1].id, position=position))
         if seed.random_from:
             name, pool, count = seed.random_from
             topic = await db.scalar(
@@ -310,9 +361,10 @@ async def seed_exams(db: AsyncSession) -> int:
             total = Decimal(len(seed.questions) + (seed.random_from[2] if seed.random_from else 0))
             pct = Decimal(str(attempt.score_pct)) if attempt.score_pct is not None else None
             score = (pct * total / 100).quantize(Decimal("0.01")) if pct is not None else None
+            attempt_id = uuid7()
             db.add(
                 ExamAttempt(
-                    id=uuid7(),
+                    id=attempt_id,
                     exam_id=exam.id,
                     user_id=learner.id,
                     attempt_no=no,
@@ -323,10 +375,27 @@ async def seed_exams(db: AsyncSession) -> int:
                     if done
                     else None,
                     score=score,
-                    max_score=total if done else None,
+                    max_score=total if done else Decimal(len(fixed)),
                     passed=pct >= 70 if pct is not None else None,
                 )
             )
+            if not done:  # its paper: the fixed questions, in order (UC-11 4b)
+                await db.flush()
+                for position, (given, seeded) in enumerate(
+                    zip(fixed, seed.questions, strict=True), 1
+                ):
+                    assert given.current_version_id is not None
+                    db.add(
+                        ExamAttemptQuestion(
+                            attempt_id=attempt_id,
+                            position=position,
+                            question_id=given.id,
+                            question_version_id=given.current_version_id,
+                            points=Decimal(1),
+                            option_order=[f"o{i}" for i in range(1, len(seeded.options) + 1)]
+                            or None,
+                        )
+                    )
         await db.flush()
     await db.commit()
     return created
@@ -338,7 +407,7 @@ async def _exam_question(
     seed: SeedQuestion,
     instructor: User,
     topic: Topic | None,
-) -> uuid.UUID:
+) -> Question:
     """An APPROVED exam question with one version, in the course's bank."""
     question = Question(
         id=uuid7(),
@@ -370,4 +439,4 @@ async def _exam_question(
     question.current_version_id = version.id
     if topic:
         db.add(QuestionTopic(question_id=question.id, topic_id=topic.id))
-    return question.id
+    return question
