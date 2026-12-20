@@ -1,4 +1,5 @@
-"""Sample exams for local development (UC-09), one per case the exam list shows.
+"""Sample exams for local development (UC-09, UC-10), one per case the exam list and the exam
+detail show.
 
 Called by ``cli seed-dev`` after the sample courses exist. Safe to run again: an exam that is
 already there (by title) is left as it is. Times are relative to the first run, so an exam
@@ -7,6 +8,7 @@ seeded as upcoming becomes ongoing, then ended, as days pass.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -42,6 +44,10 @@ from xlearn_core.dev_seed import INSTRUCTOR, LEARNER
 from xlearn_shared.ids import uuid7
 
 SINGLE = QuestionType.SINGLE
+
+# Config Key of the sample SEB exams. A real one comes with the .seb file (UC-20); without SEB
+# the detail page shows "Không được phép truy cập" (UC-10 3b).
+DEV_SEB_CONFIG_KEY = hashlib.sha256(b"xlearn-dev-seb-config").hexdigest()
 
 # Exam questions of each course bank (usage EXAM): fixed ones, then a pool for random rules.
 SECURITY = (
@@ -179,6 +185,21 @@ EXAMS: list[SeedExam] = [
         duration_minutes=15,
         to_learner=True,
     ),
+    SeedExam(
+        "Sát hạch nội quy lao động 2026",
+        None,
+        "quy-tac-ung-xu",
+        open_in_days=-3,
+        close_in_days=4,
+        duration_minutes=30,
+        max_attempts=2,
+        to_learner=True,
+        attempts=(
+            SeedAttempt(ExamAttemptStatus.GRADED, 2, 58),
+            SeedAttempt(ExamAttemptStatus.GRADED, 1, 66),
+        ),
+        results_published=True,
+    ),
     # Not in the dev learner's list: a draft, and an exam for another department.
     SeedExam(
         "Kiểm tra cuối khóa: SQL cơ bản (nháp)",
@@ -236,6 +257,7 @@ async def seed_exams(db: AsyncSession) -> int:
             grading_method=ExamGradingMethod.HIGHEST,
             pass_score_pct=Decimal(70),
             require_seb=seed.require_seb,
+            seb_config_key=DEV_SEB_CONFIG_KEY if seed.require_seb else None,
             results_published_at=now if seed.results_published else None,
             created_by=instructor.id,
             published_at=now - timedelta(days=45) if published else None,
@@ -284,7 +306,10 @@ async def seed_exams(db: AsyncSession) -> int:
         for no, attempt in enumerate(seed.attempts, 1):
             started = now - timedelta(days=attempt.days_ago)
             done = attempt.status != ExamAttemptStatus.IN_PROGRESS
-            score = Decimal(str(attempt.score_pct)) if attempt.score_pct is not None else None
+            # Every sample question is worth 1 point: the score is over the exam's total.
+            total = Decimal(len(seed.questions) + (seed.random_from[2] if seed.random_from else 0))
+            pct = Decimal(str(attempt.score_pct)) if attempt.score_pct is not None else None
+            score = (pct * total / 100).quantize(Decimal("0.01")) if pct is not None else None
             db.add(
                 ExamAttempt(
                     id=uuid7(),
@@ -298,8 +323,8 @@ async def seed_exams(db: AsyncSession) -> int:
                     if done
                     else None,
                     score=score,
-                    max_score=Decimal(100) if done else None,
-                    passed=score >= 70 if score is not None else None,
+                    max_score=total if done else None,
+                    passed=pct >= 70 if pct is not None else None,
                 )
             )
         await db.flush()
