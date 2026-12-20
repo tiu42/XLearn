@@ -46,6 +46,9 @@ paths:
   /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
   /me/certificates: { $ref: './paths/learning.yaml#/components/pathItems/myCertificates' }
+  /certificates/{certificateId}: { $ref: './paths/learning.yaml#/components/pathItems/certificateById' }
+  /certificates/{certificateId}/pdf: { $ref: './paths/learning.yaml#/components/pathItems/certificatePdf' }
+  /certificate-verifications/{code}: { $ref: './paths/learning.yaml#/components/pathItems/certificateVerify' }
   /lessons/{lessonId}/quiz/intro: { $ref: './paths/quizzes.yaml#/components/pathItems/quizIntro' }
   /lessons/{lessonId}/quiz/attempts: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptsByLesson' }
   /quiz-attempts/{attemptId}: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptById' }

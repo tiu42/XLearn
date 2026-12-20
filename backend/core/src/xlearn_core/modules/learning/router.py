@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import uuid
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.auth.deps import AuthenticatedUser
@@ -14,16 +16,19 @@ from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.learning import EnrollmentType, ProgressStatus
 from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
-from xlearn_core.modules.learning import certificates, events, service
+from xlearn_core.modules.learning import certificate_pdf, certificates, events, service
 from xlearn_core.modules.learning.certificates import MyCertificatesFilter
 from xlearn_core.modules.learning.repository import MyEnrollmentsFilter
 from xlearn_core.modules.learning.schemas import (
+    CertificateDetail,
+    CertificateVerification,
     EnrollmentOut,
     LearningEventBatch,
     LearningEventResult,
     MyCertificatesPage,
     MyEnrollmentsPage,
 )
+from xlearn_core.settings import get_settings
 
 router = APIRouter(tags=["Enrollment & Progress"])
 
@@ -86,3 +91,68 @@ async def list_my_certificates(
     return await certificates.list_my_certificates(
         db, user.user_id, flt, cursor=cursor, limit=limit
     )
+
+
+CertificateId = Annotated[uuid.UUID, Path(alias="certificateId")]
+
+
+@router.get(
+    "/certificates/{certificateId}",
+    operation_id="getCertificate",
+    response_model=CertificateDetail,
+)
+async def get_certificate(
+    user: AuthenticatedUser, db: Db, certificate_id: CertificateId
+) -> CertificateDetail:
+    return await certificates.get_certificate(db, user.user_id, certificate_id)
+
+
+@router.get(
+    "/certificates/{certificateId}/pdf",
+    operation_id="downloadCertificatePdf",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def download_certificate_pdf(
+    user: AuthenticatedUser, db: Db, certificate_id: CertificateId
+) -> Response:
+    detail = await certificates.get_certificate(db, user.user_id, certificate_id)
+    score = None
+    if detail.exam and detail.exam.score is not None and detail.exam.max_score is not None:
+        score = f"{detail.exam.score:g}/{detail.exam.max_score:g}"
+    web = get_settings().public_web_url.rstrip("/")
+    paper = certificate_pdf.CertificatePaper(
+        holder_name=detail.holder_name,
+        title=detail.title,
+        from_exam=detail.exam is not None,
+        issued_at=detail.issued_at,
+        expires_at=detail.expires_at,
+        expired=detail.state == CertificateState.EXPIRED,
+        verification_code=detail.verification_code,
+        verify_url=f"{web}/certificates/verify?code={certificate_pdf.grouped_code(detail.verification_code)}",
+        score=score,
+    )
+    content = await run_in_threadpool(certificate_pdf.render, paper)
+    name = certificate_pdf.file_name(detail.title)
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{name}"; '
+            f"filename*=UTF-8''{quote(name)}",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get(
+    "/certificate-verifications/{code}",
+    operation_id="verifyCertificate",
+    response_model=CertificateVerification,
+)
+async def verify_certificate(
+    user: AuthenticatedUser,
+    db: Db,
+    code: Annotated[str, Path(pattern="^[A-Z0-9]{16}$")],
+) -> CertificateVerification:
+    return await certificates.verify_certificate(db, code)

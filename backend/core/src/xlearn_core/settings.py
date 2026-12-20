@@ -36,6 +36,11 @@ class CoreSettings(XlSettings):
     # front changes host and path. Not set: the URL the request reached the Core API with.
     public_api_url: str | None = None
 
+    # --- Certificates (UC-14) ---
+    # The web app's address as browsers see it: the QR code on a certificate's PDF opens
+    # {public_web_url}/certificates/verify?code=...
+    public_web_url: str = "http://localhost:5173"
+
     # --- Object storage, S3-compatible (9.1) ---
     s3_endpoint_url: str = "http://localhost:8333"
     # Host in the URLs given to browsers; the endpoint when not set.
