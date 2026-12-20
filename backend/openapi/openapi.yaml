@@ -54,6 +54,7 @@ paths:
   /video-checkpoints/{checkpointId}/question: { $ref: './paths/quizzes.yaml#/components/pathItems/checkpointQuestion' }
   /video-checkpoints/{checkpointId}/attempts: { $ref: './paths/quizzes.yaml#/components/pathItems/checkpointAttempts' }
   /me/exams: { $ref: './paths/exams.yaml#/components/pathItems/myExams' }
+  /exams/{examId}: { $ref: './paths/exams.yaml#/components/pathItems/examById' }
 components:
   securitySchemes:
     bearerAuth:

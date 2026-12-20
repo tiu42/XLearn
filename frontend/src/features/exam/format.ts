@@ -29,3 +29,32 @@ export function scheduleLabel(exam: Pick<MyExamRow, 'state' | 'openAt' | 'closeA
   const opens = `Mở ${formatDay(vnDay(openAt))} · ${formatTime(openAt)}`
   return closeAt && vnDay(closeAt) === vnDay(openAt) ? `${opens} – ${formatTime(closeAt)}` : opens
 }
+
+/** "09:00 · 15/12/2026", Vietnam time (Figma 365:21787). */
+export function formatTimeDay(timestamp: string): string {
+  return `${formatTime(timestamp)} · ${formatDay(vnDay(timestamp), true)}`
+}
+
+const POINTS = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
+
+/** 100 → "100", 58.5 → "58,5". */
+export function formatPoints(value: number): string {
+  return POINTS.format(value)
+}
+
+/** Time left, roughly: "4 ngày 6 giờ", "3 giờ 20 phút", "12 phút". */
+export function formatTimeLeft(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000))
+  const days = Math.floor(minutes / 1440)
+  const hours = Math.floor((minutes % 1440) / 60)
+  if (days) return hours ? `${days} ngày ${hours} giờ` : `${days} ngày`
+  const rest = minutes % 60
+  if (hours) return rest ? `${hours} giờ ${rest} phút` : `${hours} giờ`
+  return `${minutes} phút`
+}
+
+/** Minutes as "hh:mm:ss": 45 → "00:45:00", 90 → "01:30:00". */
+export function formatHms(minutes: number): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}:00`
+}

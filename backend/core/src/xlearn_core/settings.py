@@ -30,6 +30,12 @@ class CoreSettings(XlSettings):
     login_lock_seconds: int = 900
     bcrypt_rounds: int = 12
 
+    # --- Safe Exam Browser (UC-10, UC-11) ---
+    # The API's address as browsers see it, e.g. https://xlearn.x.internal/api/v1 (dev:
+    # http://localhost:5173/api/v1). SEB hashes that full URL with its keys, and the proxy in
+    # front changes host and path. Not set: the URL the request reached the Core API with.
+    public_api_url: str | None = None
+
     # --- Object storage, S3-compatible (9.1) ---
     s3_endpoint_url: str = "http://localhost:8333"
     # Host in the URLs given to browsers; the endpoint when not set.

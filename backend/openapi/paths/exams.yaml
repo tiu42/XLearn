@@ -1,5 +1,5 @@
 # openapi/paths/exams.yaml — Tag Exams. Served by Core API (Exam Module). Never calls AI.
-# UC-09 so far; the exam detail (UC-10), attempts (UC-11), results (UC-12) and exam management
+# UC-09 and the exam detail as learners see it (UC-10) so far; attempts (UC-11), results (UC-12) and exam management
 # (UC-20) are added with their features.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Exams', version: 1.0.0 }
@@ -36,6 +36,36 @@ components:
                     counts: { $ref: '#/components/schemas/ExamStateCounts' }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    examById:
+      parameters:
+        - { name: examId, in: path, required: true, description: exams.id, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      get:
+        tags: [Exams]
+        operationId: getExam
+        summary: 'Chi tiết kỳ thi (SCR-L20): quy chế, cách vào thi, các lượt của tôi'
+        description: 'Chỉ thí sinh (cùng quy tắc với listMyExams) mới thấy; kỳ thi khác trả 404 như không tồn tại. Kỳ thi yêu cầu SEB mà request không mang hash đúng (X-SafeExamBrowser-ConfigKeyHash với exams.seb_config_key, hoặc X-SafeExamBrowser-RequestHash với một khóa trong exams.seb_browser_exam_keys, tính trên URL đầy đủ mà trình duyệt gửi) trả 403 SEB_REQUIRED, chỉ kèm tên kỳ thi (UC-10 3b). Bản cho Instructor (Exam) có ở UC-20.'
+        x-roles: [LEARNER]
+        x-uc: [UC-10]
+        x-no-ai: true
+        x-db-table: exam.exams, exam.exam_overrides, exam.exam_attempts, exam.exam_questions, exam.exam_rules
+        parameters:
+          - { name: X-SafeExamBrowser-ConfigKeyHash, in: header, required: false, description: 'SHA-256 hex của URL đầy đủ nối Config Key, SEB tự gửi', schema: { type: string } }
+          - { name: X-SafeExamBrowser-RequestHash, in: header, required: false, description: 'SHA-256 hex của URL đầy đủ nối Browser Exam Key, SEB tự gửi', schema: { type: string } }
+        responses:
+          '200': { description: Chi tiết kỳ thi, content: { application/json: { schema: { $ref: '#/components/schemas/ExamLearnerView' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403':
+            description: 'Kỳ thi chỉ làm được bằng Safe Exam Browser (SEB_REQUIRED)'
+            content:
+              application/problem+json:
+                schema:
+                  allOf:
+                    - { $ref: '../common.yaml#/components/schemas/Problem' }
+                    - type: object
+                      required: [examTitle]
+                      properties:
+                        examTitle: { type: string }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
   schemas:
     ExamState:
       type: string
@@ -66,3 +96,49 @@ components:
         upcoming: { type: integer }
         ongoing: { type: integer }
         ended: { type: integer }
+    ExamLearnerView:
+      type: object
+      additionalProperties: false
+      x-db-table: exam.exams
+      required: [id, title, description, state, courseCode, courseTitle, openAt, closeAt, durationMinutes, questionCount, maxAttempts, attemptsUsed, requireSeb, start, activeAttemptId, resultsPublished, myAttempts, serverNow]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        state: { $ref: '#/components/schemas/ExamState' }
+        courseCode: { type: [string, 'null'], description: 'null khi kỳ thi độc lập' }
+        courseTitle: { type: [string, 'null'] }
+        openAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ], description: 'null: chưa có lịch, Instructor mở tay' }
+        closeAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ], description: 'null: mở tới khi Instructor đóng tay' }
+        durationMinutes: { type: integer, description: Đã cộng số phút gia hạn riêng cho người gọi }
+        questionCount: { type: integer, description: Số câu cố định cộng số câu rút ngẫu nhiên }
+        maxAttempts: { type: integer, description: Đã cộng số lượt cấp thêm riêng cho người gọi }
+        attemptsUsed: { type: integer, description: Mọi lượt đã bắt đầu, kể cả lượt đang làm }
+        requireSeb: { type: boolean }
+        start: { $ref: '#/components/schemas/ExamStart' }
+        activeAttemptId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        resultsPublished: { type: boolean }
+        myAttempts: { type: array, items: { $ref: '#/components/schemas/MyExamAttempt' }, description: Lượt đầu tiên trước }
+        serverNow: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    ExamStart:
+      type: object
+      additionalProperties: false
+      description: 'Server quyết định nút vào thi. Thứ tự: đã đóng, chưa mở, có lượt đang làm (RESUME), hết lượt, còn lại START'
+      required: [action, reason]
+      properties:
+        action: { type: string, enum: [START, RESUME, BLOCKED] }
+        reason: { type: [string, 'null'], enum: [NOT_OPEN, CLOSED, NO_ATTEMPTS_LEFT, null], description: 'Chỉ khi BLOCKED (UC-10 3a)' }
+    MyExamAttempt:
+      type: object
+      additionalProperties: false
+      x-db-table: exam.exam_attempts
+      required: [id, attemptNo, status, startedAt, submittedAt, score, maxScore, passed]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        attemptNo: { type: integer }
+        status: { type: string, enum: [IN_PROGRESS, SUBMITTED, PENDING_GRADING, GRADED] }
+        startedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        submittedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        score: { type: [number, 'null'], description: 'null khi chưa công bố điểm hoặc còn chờ chấm' }
+        maxScore: { type: [number, 'null'] }
+        passed: { type: [boolean, 'null'] }
