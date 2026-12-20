@@ -17,7 +17,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import lesson_completion
+from xlearn_core.common import lesson_completion, question_grading
 from xlearn_core.common.db.models.bank import QuestionType
 from xlearn_core.common.db.models.content import LessonType, Quiz, QuizSlot, QuizSlotKind
 from xlearn_core.common.db.models.learning import (
@@ -29,15 +29,14 @@ from xlearn_core.common.db.models.learning import (
     QuizAttemptStatus,
 )
 from xlearn_core.common.lesson_access import OpenLesson, open_lesson
+from xlearn_core.common.question_grading import CHOICE_TYPES, KEYS, SHUFFLED_TYPES
 from xlearn_core.modules.quizzes import grading, repository
 from xlearn_core.modules.quizzes.repository import Drawn
-from xlearn_core.modules.quizzes.schemas import KEYS, CannotStartReason, QuizAnswerInput
+from xlearn_core.modules.quizzes.schemas import CannotStartReason, QuizAnswerInput
 from xlearn_shared.ids import uuid7
 from xlearn_shared.problem import ProblemError
 
 _rng = random.SystemRandom()
-CHOICE_TYPES = frozenset({QuestionType.SINGLE, QuestionType.MULTI, QuestionType.TRUE_FALSE})
-SHUFFLED_TYPES = frozenset({QuestionType.SINGLE, QuestionType.MULTI})  # not Đúng / Sai
 
 
 @dataclass(frozen=True)
@@ -244,7 +243,7 @@ def _checked_response(
     if response is None:
         return None
     invalid = ProblemError(400, "VALIDATION_FAILED", "Câu trả lời không hợp với loại câu hỏi")
-    if qtype in grading.TEXT_TYPES:
+    if qtype in question_grading.TEXT_TYPES:
         if response.selected_keys is not None:
             raise invalid
         text = (response.text_answer or "").strip()
@@ -271,7 +270,7 @@ async def submit(
     """Grades the attempt (step 5), then the quiz (step 6). The caller commits."""
     total = Decimal(0)
     for aq, version, qtype in await repository.list_attempt_questions(db, attempt.id):
-        aq.is_correct = grading.is_correct(
+        aq.is_correct = question_grading.is_correct(
             qtype, aq.option_order, version.options, version.accepted_answers, aq.response
         )
         aq.score = aq.points if aq.is_correct else Decimal(0)
@@ -288,7 +287,7 @@ async def submit(
                 outcome=AttemptOutcome.ANSWERED,
                 lesson_id=attempt.lesson_id,
                 quiz_attempt_id=attempt.id,
-                response=grading.with_option_ids(aq.response, aq.option_order),
+                response=question_grading.with_option_ids(aq.response, aq.option_order),
                 is_correct=aq.is_correct,
             )
         )

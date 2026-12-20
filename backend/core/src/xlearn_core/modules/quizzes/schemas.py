@@ -16,10 +16,8 @@ from pydantic import ConfigDict, Field, model_validator
 from xlearn_core.common.db.models.bank import QuestionType
 from xlearn_core.common.db.models.content import QuizGradingMethod, QuizReviewPolicy
 from xlearn_core.common.db.models.learning import QuizAttemptStatus
+from xlearn_core.common.question_grading import KEYS
 from xlearn_core.common.schemas import ApiModel
-
-# Option keys as shown, after shuffling. A question has at most 8 options.
-KEYS = "ABCDEFGH"
 
 
 class QuestionOption(ApiModel):

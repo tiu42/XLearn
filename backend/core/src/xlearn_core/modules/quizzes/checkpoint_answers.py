@@ -12,14 +12,14 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import lesson_completion
+from xlearn_core.common import lesson_completion, question_grading
 from xlearn_core.common.db.models.bank import QuestionType
 from xlearn_core.common.db.models.learning import (
     AttemptOutcome,
     AttemptSource,
     QuestionAttempt,
 )
-from xlearn_core.modules.quizzes import grading
+from xlearn_core.common.question_grading import KEYS
 from xlearn_core.modules.quizzes.checkpoints import (
     answered_version,
     check_reached,
@@ -28,7 +28,7 @@ from xlearn_core.modules.quizzes.checkpoints import (
     open_checkpoint,
     option_order,
 )
-from xlearn_core.modules.quizzes.schemas import KEYS, AttemptFeedback, AttemptSubmit
+from xlearn_core.modules.quizzes.schemas import AttemptFeedback, AttemptSubmit
 from xlearn_shared.problem import ProblemError
 
 
@@ -59,8 +59,8 @@ async def answer(
             oc.type != QuestionType.MULTI and len(keys) > 1
         ):
             raise ProblemError(400, "VALIDATION_FAILED", "Câu trả lời không hợp với câu hỏi")
-        response = grading.with_option_ids({"selectedKeys": keys}, order)
-        is_correct = grading.is_correct(oc.type, order, oc.version.options, None, response)
+        response = question_grading.with_option_ids({"selectedKeys": keys}, order)
+        is_correct = question_grading.is_correct(oc.type, order, oc.version.options, None, response)
 
     recorded = QuestionAttempt(
         id=body.attempt_id,

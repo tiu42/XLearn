@@ -8,7 +8,8 @@ import pytest
 
 from xlearn_core.common.db.models.bank import QuestionType
 from xlearn_core.common.db.models.content import QuizGradingMethod
-from xlearn_core.modules.quizzes.grading import correct_keys, is_correct, normalize, quiz_grade
+from xlearn_core.common.question_grading import correct_keys, is_correct, normalize
+from xlearn_core.modules.quizzes.grading import quiz_grade
 
 OPTIONS = [
     {"id": "o1", "text": "Một", "is_correct": True},

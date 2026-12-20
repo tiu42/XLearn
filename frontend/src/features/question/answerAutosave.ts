@@ -1,7 +1,8 @@
 /**
- * Autosave of quiz answers (UC-08 step 3; decided 18/12/2026).
+ * Autosave of the answers of an attempt, for quizzes (UC-08 step 3; decided 18/12/2026) and
+ * exams (UC-11 step 4, 4b).
  *
- * - Every change is sent at once (the page debounces typing): PUT questions/{position}.
+ * - Every change is sent at once (the page debounces typing), one request per question.
  * - One request in flight per question. A change made meanwhile waits and is sent next, so an
  *   older answer can never overwrite a newer one on the server.
  * - What the server has not confirmed stays in localStorage under the attempt, and is sent
@@ -12,9 +13,11 @@ import { useSyncExternalStore } from 'react'
 
 import { ApiError } from '@/lib/problem'
 
-import { saveAnswer, type QuizResponse } from './api'
+import type { Answer } from './answer'
 
-export type Change = { response?: QuizResponse | null; flagged?: boolean }
+export type Change = { response?: Answer | null; flagged?: boolean }
+/** Sends one change; resolves with the server's savedAt. */
+export type SaveAnswer = (position: number, change: Change) => Promise<string>
 /** closed: the attempt was submitted elsewhere or its time is up (409 ATTEMPT_CLOSED). */
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed' | 'closed'
 
@@ -24,10 +27,8 @@ const RETRY_MS = [2_000, 5_000, 10_000, 30_000]
 // Stands in for localStorage where it is blocked or full.
 const memory = new Map<string, string>()
 
-const keyOf = (attemptId: string) => `xl_quiz_answers:${attemptId}`
-
-function readStored(attemptId: string): Record<number, Change> {
-  const key = keyOf(attemptId)
+/** `key` names the attempt in localStorage, e.g. `xl_quiz_answers:<attemptId>`. */
+function readStored(key: string): Record<number, Change> {
   try {
     return JSON.parse(memory.get(key) ?? localStorage.getItem(key) ?? '{}') as Record<
       number,
@@ -38,8 +39,7 @@ function readStored(attemptId: string): Record<number, Change> {
   }
 }
 
-function writeStored(attemptId: string, pending: Map<number, Change>) {
-  const key = keyOf(attemptId)
+function writeStored(key: string, pending: Map<number, Change>) {
   try {
     if (pending.size === 0) {
       localStorage.removeItem(key)
@@ -53,12 +53,12 @@ function writeStored(attemptId: string, pending: Map<number, Change>) {
 }
 
 /** Changes kept from an earlier visit that the server may not have. */
-export function storedChanges(attemptId: string): Record<number, Change> {
-  return readStored(attemptId)
+export function storedChanges(key: string): Record<number, Change> {
+  return readStored(key)
 }
 
-export function forgetAttempt(attemptId: string) {
-  writeStored(attemptId, new Map())
+export function forgetStored(key: string) {
+  writeStored(key, new Map())
 }
 
 export class AnswerSaver {
@@ -70,12 +70,14 @@ export class AnswerSaver {
   private snapshot: Snapshot
   private closed = false
 
-  private readonly attemptId: string
+  private readonly key: string
+  private readonly save: SaveAnswer
 
-  constructor(attemptId: string, lastSavedAt: string | null) {
-    this.attemptId = attemptId
+  constructor(key: string, lastSavedAt: string | null, save: SaveAnswer) {
+    this.key = key
+    this.save = save
     this.snapshot = { state: lastSavedAt ? 'saved' : 'idle', lastSavedAt }
-    for (const [position, change] of Object.entries(readStored(attemptId))) {
+    for (const [position, change] of Object.entries(readStored(key))) {
       this.pending.set(Number(position), change)
     }
   }
@@ -96,7 +98,7 @@ export class AnswerSaver {
 
   change(position: number, change: Change) {
     this.pending.set(position, { ...this.pending.get(position), ...change })
-    writeStored(this.attemptId, this.pending)
+    writeStored(this.key, this.pending)
     this.send(position)
   }
 
@@ -145,15 +147,15 @@ export class AnswerSaver {
   /** False when it has to be sent again later. */
   private async put(position: number, change: Change): Promise<boolean> {
     try {
-      const savedAt = await saveAnswer(this.attemptId, position, change)
+      const savedAt = await this.save(position, change)
       this.failures = 0
-      writeStored(this.attemptId, this.pending)
+      writeStored(this.key, this.pending)
       this.set({ lastSavedAt: savedAt })
       return true
     } catch (error) {
       if (error instanceof ApiError && error.code === 'ATTEMPT_CLOSED') {
         this.pending.clear()
-        writeStored(this.attemptId, this.pending)
+        writeStored(this.key, this.pending)
         this.stop()
         this.set({ state: 'closed' })
         return false
@@ -163,7 +165,7 @@ export class AnswerSaver {
       }
       // Network or server trouble: keep it, under anything newer, and try again later.
       this.pending.set(position, { ...change, ...this.pending.get(position) })
-      writeStored(this.attemptId, this.pending)
+      writeStored(this.key, this.pending)
       this.set({ state: 'failed' })
       this.scheduleRetry()
       return false

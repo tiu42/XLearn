@@ -3,19 +3,32 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, func, literal, or_, select
+from sqlalchemy import ColumnElement, Select, and_, case, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.course_queries import plain_search
+from xlearn_core.common.db.models.bank import (
+    Question,
+    QuestionStatus,
+    QuestionTopic,
+    QuestionType,
+    QuestionUsage,
+    QuestionVersion,
+)
 from xlearn_core.common.db.models.content import Course
 from xlearn_core.common.db.models.exam import (
     Exam,
+    ExamAnswer,
     ExamAssignee,
     ExamAttempt,
+    ExamAttemptQuestion,
+    ExamAttemptStatus,
     ExamOverride,
     ExamQuestion,
     ExamRule,
@@ -275,3 +288,171 @@ async def my_attempts(
         .order_by(ExamAttempt.attempt_no)
     )
     return list(rows)
+
+
+async def lock_candidate(db: AsyncSession, exam_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Until the transaction ends: two requests of one candidate cannot both start an attempt."""
+    await db.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"exam:{exam_id}:{user_id}", 0)))
+    )
+
+
+# ---------- Drawing a paper (UC-11 step 3)
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """A question an attempt may be given: APPROVED, for exams, its current version."""
+
+    question_id: uuid.UUID
+    type: QuestionType
+    version: QuestionVersion
+
+
+def _eligible() -> Select[uuid.UUID, QuestionType, QuestionVersion]:
+    return (
+        select(Question.id, Question.type, QuestionVersion)
+        .join(QuestionVersion, QuestionVersion.id == Question.current_version_id)
+        .where(
+            Question.status == QuestionStatus.APPROVED,
+            Question.usage.in_((QuestionUsage.EXAM, QuestionUsage.BOTH)),
+        )
+    )
+
+
+async def list_fixed(db: AsyncSession, exam_id: uuid.UUID) -> list[ExamQuestion]:
+    rows = await db.scalars(
+        select(ExamQuestion).where(ExamQuestion.exam_id == exam_id).order_by(ExamQuestion.position)
+    )
+    return list(rows)
+
+
+async def list_rules(db: AsyncSession, exam_id: uuid.UUID) -> list[ExamRule]:
+    rows = await db.scalars(
+        select(ExamRule).where(ExamRule.exam_id == exam_id).order_by(ExamRule.id)
+    )
+    return list(rows)
+
+
+async def eligible_questions(
+    db: AsyncSession, question_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, Drawn]:
+    if not question_ids:
+        return {}
+    rows = await db.execute(_eligible().where(Question.id.in_(question_ids)))
+    return {qid: Drawn(qid, qtype, version) for qid, qtype, version in rows}
+
+
+async def draw(db: AsyncSession, rule: ExamRule, exclude: Collection[uuid.UUID]) -> list[Drawn]:
+    """Up to ``rule.question_count`` questions of its topic and difficulty, at random."""
+    query = (
+        _eligible()
+        .join(QuestionTopic, QuestionTopic.question_id == Question.id)
+        .where(QuestionTopic.topic_id == rule.topic_id)
+        .order_by(func.random())
+        .limit(rule.question_count)
+    )
+    if rule.difficulty is not None:
+        query = query.where(Question.difficulty == rule.difficulty)
+    if exclude:
+        query = query.where(Question.id.not_in(exclude))
+    return [Drawn(qid, qtype, version) for qid, qtype, version in await db.execute(query)]
+
+
+# ---------- Attempts
+
+
+async def find_attempt(
+    db: AsyncSession, attempt_id: uuid.UUID, user_id: uuid.UUID, *, lock: bool = False
+) -> ExamAttempt | None:
+    """The caller's attempt; None for someone else's. ``lock``: FOR UPDATE."""
+    query = (
+        select(ExamAttempt)
+        .where(ExamAttempt.id == attempt_id, ExamAttempt.user_id == user_id)
+        .execution_options(populate_existing=True)
+    )
+    if lock:
+        query = query.with_for_update()
+    return await db.scalar(query)
+
+
+async def in_progress(db: AsyncSession, user_id: uuid.UUID) -> list[tuple[ExamAttempt, Exam]]:
+    """Every attempt of the user still in progress, whatever the exam."""
+    rows = await db.execute(
+        select(ExamAttempt, Exam)
+        .join(Exam, Exam.id == ExamAttempt.exam_id)
+        .where(
+            ExamAttempt.user_id == user_id,
+            ExamAttempt.status == ExamAttemptStatus.IN_PROGRESS,
+        )
+    )
+    return [(attempt, exam) for attempt, exam in rows]
+
+
+async def course_title(db: AsyncSession, course_id: uuid.UUID | None) -> str | None:
+    if course_id is None:
+        return None
+    return await db.scalar(select(Course.title).where(Course.id == course_id))
+
+
+@dataclass(frozen=True)
+class PaperRow:
+    question: ExamAttemptQuestion
+    version: QuestionVersion
+    type: QuestionType
+    answer: ExamAnswer | None
+
+
+async def list_paper(db: AsyncSession, attempt_id: uuid.UUID) -> list[PaperRow]:
+    rows = await db.execute(
+        select(ExamAttemptQuestion, QuestionVersion, Question.type, ExamAnswer)
+        .join(QuestionVersion, QuestionVersion.id == ExamAttemptQuestion.question_version_id)
+        .join(Question, Question.id == ExamAttemptQuestion.question_id)
+        .outerjoin(
+            ExamAnswer,
+            and_(
+                ExamAnswer.attempt_id == ExamAttemptQuestion.attempt_id,
+                ExamAnswer.position == ExamAttemptQuestion.position,
+            ),
+        )
+        .where(ExamAttemptQuestion.attempt_id == attempt_id)
+        .order_by(ExamAttemptQuestion.position)
+        .execution_options(populate_existing=True)
+    )
+    return [PaperRow(aq, version, qtype, answer) for aq, version, qtype, answer in rows]
+
+
+async def find_paper_question(
+    db: AsyncSession, attempt_id: uuid.UUID, position: int
+) -> tuple[ExamAttemptQuestion, QuestionType] | None:
+    row = (
+        await db.execute(
+            select(ExamAttemptQuestion, Question.type)
+            .join(Question, Question.id == ExamAttemptQuestion.question_id)
+            .where(
+                ExamAttemptQuestion.attempt_id == attempt_id,
+                ExamAttemptQuestion.position == position,
+            )
+        )
+    ).one_or_none()
+    return (row[0], row[1]) if row else None
+
+
+async def save_answer(
+    db: AsyncSession, attempt_id: uuid.UUID, position: int, values: dict[str, Any]
+) -> None:
+    """Inserts the answer or updates only the given columns: two saves of one question in
+    flight never lose the other's field."""
+    stmt = insert(ExamAnswer).values(attempt_id=attempt_id, position=position, **values)
+    await db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[ExamAnswer.attempt_id, ExamAnswer.position],
+            set_={key: stmt.excluded[key] for key in values},
+        )
+    )
+
+
+async def last_saved_at(db: AsyncSession, attempt_id: uuid.UUID) -> datetime | None:
+    return await db.scalar(
+        select(func.max(ExamAnswer.saved_at)).where(ExamAnswer.attempt_id == attempt_id)
+    )

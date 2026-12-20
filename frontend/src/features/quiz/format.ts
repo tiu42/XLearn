@@ -59,12 +59,3 @@ export function formatSpent(startedAt: string, endedAt: string): string {
   const mm = String(Math.floor(seconds / 60)).padStart(2, '0')
   return `${mm}:${String(seconds % 60).padStart(2, '0')}`
 }
-
-/** Countdown: "14:32", "1:05:09". */
-export function formatRemaining(ms: number): string {
-  const total = Math.max(0, Math.ceil(ms / 1000))
-  const h = Math.floor(total / 3600)
-  const mm = String(Math.floor((total % 3600) / 60)).padStart(2, '0')
-  const ss = String(total % 60).padStart(2, '0')
-  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
-}

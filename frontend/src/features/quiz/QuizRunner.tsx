@@ -14,15 +14,25 @@ import { QuestionRenderer } from '@/features/question/QuestionRenderer'
 import { ApiError, errorMessage } from '@/lib/problem'
 import { cn } from '@/lib/utils'
 
-import { AnswerSaver, forgetAttempt, storedChanges, useSaveState, type Change } from './answerAutosave'
-import { quizAttemptQuery, useSubmitAttempt, type QuizAttempt } from './api'
-import { formatClock, formatRemaining } from './format'
+import {
+  AnswerSaver,
+  forgetStored,
+  storedChanges,
+  useSaveState,
+  type Change,
+} from '@/features/question/answerAutosave'
+import { formatRemaining, useCountdown } from '@/features/question/use-countdown'
+
+import { quizAttemptQuery, saveAnswer, useSubmitAttempt, type QuizAttempt } from './api'
+import { formatClock } from './format'
 import { QuizNavCard, QuizSidePanel, type CellState } from './QuizNav'
 import { QuizTitle } from './QuizParts'
 import { QuizSummary } from './QuizSummary'
-import { useCountdown } from './use-countdown'
 
 export type RunnerSearch = { q?: number; summary?: boolean }
+
+/** Where the answers the server has not confirmed wait, per attempt. */
+const storeKey = (attemptId: string) => `xl_quiz_answers:${attemptId}`
 
 type Props = {
   slug: string
@@ -49,7 +59,7 @@ function AttemptLoader({ course, lessonId, attemptId, search }: Props & { course
 
   useEffect(() => {
     if (submitted) {
-      forgetAttempt(attemptId)
+      forgetStored(storeKey(attemptId))
       void navigate({
         to: '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review',
         params: { slug: course.slug, lessonId, attemptId },
@@ -137,7 +147,7 @@ function Runner({
 
   // What the server had, then what an earlier visit could not send.
   const [local, setLocal] = useState<Record<number, Local>>(() => {
-    const stored = storedChanges(attempt.id)
+    const stored = storedChanges(storeKey(attempt.id))
     return Object.fromEntries(
       attempt.questions.map((q) => {
         const change = stored[q.position]
@@ -174,13 +184,18 @@ function Runner({
     }
     submit.mutate(attempt.id, {
       onSuccess: () => {
-        forgetAttempt(attempt.id)
+        forgetStored(storeKey(attempt.id))
         void toReview()
       },
       onError: (error) => setSubmitError(errorMessage(error)),
     })
   }
-  const [saver] = useState(() => new AnswerSaver(attempt.id, attempt.lastSavedAt))
+  const [saver] = useState(
+    () =>
+      new AnswerSaver(storeKey(attempt.id), attempt.lastSavedAt, (position, value) =>
+        saveAnswer(attempt.id, position, value),
+      ),
+  )
   useEffect(() => {
     saver.start()
     return () => saver.stop()
