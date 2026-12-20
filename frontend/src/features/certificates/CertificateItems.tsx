@@ -1,3 +1,4 @@
+import { useMutation } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import logoIcon from '@/assets/brand/logo-icon.svg'
@@ -6,7 +7,7 @@ import sealExpired from '@/assets/certificate/seal-expired.svg'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-import type { MyCertificateRow } from './api'
+import { downloadCertificatePdf, type MyCertificateRow } from './api'
 import { validityLabel } from './format'
 
 /**
@@ -38,9 +39,29 @@ function Paper({ holder, title, expired }: { holder: string; title: string; expi
   )
 }
 
+/** "Tải PDF" of a card, kept for expired certificates too (UC-14 2a), unlike Figma. */
+function DownloadButton({ certificateId }: { certificateId: string }) {
+  const download = useMutation({ mutationFn: () => downloadCertificatePdf(certificateId) })
+  let label = 'Tải PDF'
+  if (download.isPending) label = 'Đang tạo…'
+  else if (download.isError) label = 'Lỗi, thử lại'
+  return (
+    <Button
+      variant="outline"
+      size="s"
+      className="relative bg-surface px-4"
+      disabled={download.isPending}
+      aria-live="polite"
+      onClick={() => download.mutate()}
+    >
+      {label}
+    </Button>
+  )
+}
+
 /**
  * Figma "Certificate Card" (160:1675), without its status tag (the validity line and the grey
- * card of an expired one say it) and without "Tải PDF" until the PDF exists (UC-14).
+ * card of an expired one say it).
  */
 function CertificateCard({ cert, holder }: { cert: MyCertificateRow; holder: string }) {
   const expired = cert.state === 'EXPIRED'
@@ -75,17 +96,20 @@ function CertificateCard({ cert, holder }: { cert: MyCertificateRow; holder: str
             {validityLabel(cert)}
           </p>
         </div>
-        {/* Above the link that covers the card. The title already is that link for keyboards. */}
-        <Button asChild variant="ghost" size="s" className="relative self-start px-3 text-text-secondary">
-          <Link
-            to="/certificates/$certificateId"
-            params={{ certificateId: cert.id }}
-            tabIndex={-1}
-            aria-hidden
-          >
-            Xem chi tiết
-          </Link>
-        </Button>
+        <div className="flex items-center justify-between gap-2">
+          {/* Above the link that covers the card. The title already is that link for keyboards. */}
+          <Button asChild variant="ghost" size="s" className="relative px-3 text-text-secondary">
+            <Link
+              to="/certificates/$certificateId"
+              params={{ certificateId: cert.id }}
+              tabIndex={-1}
+              aria-hidden
+            >
+              Xem chi tiết
+            </Link>
+          </Button>
+          <DownloadButton certificateId={cert.id} />
+        </div>
       </div>
     </li>
   )
