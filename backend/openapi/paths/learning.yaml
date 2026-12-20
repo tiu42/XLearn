@@ -66,7 +66,63 @@ components:
                     counts: { $ref: '#/components/schemas/LearningStatusCounts' }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    myCertificates:
+      get:
+        tags: [Enrollment & Progress]
+        operationId: listMyCertificates
+        summary: 'Chứng chỉ của tôi (SCR-L13): còn hiệu lực, sắp hết hạn, đã hết hạn'
+        description: 'Chứng chỉ hệ thống tự cấp khi người gọi hoàn thành khóa bật cấp chứng chỉ, hoặc đạt kỳ thi bật cấp chứng chỉ sau khi điểm được công bố; Instructor đặt việc có cấp và thời hạn trên từng khóa/kỳ thi (UC-15, UC-20). Không trả chứng chỉ đã thu hồi. Trạng thái chỉ theo expiresAt: EXPIRED khi đã qua, EXPIRING khi còn ≤ 30 ngày, còn lại (hoặc vô thời hạn) ACTIVE. Sắp xếp: cấp gần nhất trước.'
+        x-roles: [LEARNER]
+        x-uc: [UC-13]
+        x-db-table: learning.certificates
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, description: 'Tìm không phân biệt dấu trong tên chứng chỉ (tên khóa học hoặc kỳ thi lúc cấp)', schema: { type: string, maxLength: 100 } }
+          - { name: state, in: query, schema: { $ref: '#/components/schemas/CertificateState' } }
+        responses:
+          '200':
+            description: Chứng chỉ của tôi
+            content:
+              application/json:
+                schema:
+                  type: object
+                  required: [items, page, totalCount, counts]
+                  properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/MyCertificateRow' } }
+                    page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+                    totalCount: { type: integer, description: Tổng số chứng chỉ khớp bộ lọc trên mọi trang }
+                    counts: { $ref: '#/components/schemas/CertificateStateCounts' }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
   schemas:
+    CertificateState:
+      type: string
+      enum: [ACTIVE, EXPIRING, EXPIRED]
+      description: 'Theo expiresAt lúc gọi: EXPIRED khi đã qua, EXPIRING khi hết hạn trong ≤ 30 ngày, còn lại ACTIVE (kể cả vô thời hạn)'
+    MyCertificateRow:
+      type: object
+      additionalProperties: false
+      x-db-table: learning.certificates
+      required: [id, source, title, courseId, examId, issuedAt, expiresAt, state]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        source: { type: string, enum: [COURSE, EXAM], description: 'Cấp do hoàn thành khóa học hay đạt kỳ thi' }
+        title: { type: string, description: 'Tên khóa học hoặc kỳ thi lúc cấp; đổi tên sau đó không đổi chứng chỉ' }
+        courseId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        examId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        issuedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        expiresAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ], description: 'null: vô thời hạn' }
+        state: { $ref: '#/components/schemas/CertificateState' }
+    CertificateStateCounts:
+      type: object
+      description: 'Số chứng chỉ theo trạng thái, tính theo q, không tính state'
+      required: [all, active, expiring, expired]
+      properties:
+        all: { type: integer }
+        active: { type: integer }
+        expiring: { type: integer }
+        expired: { type: integer }
     LearningEvent:
       type: object
       required: [clientEventId, lessonId, type]

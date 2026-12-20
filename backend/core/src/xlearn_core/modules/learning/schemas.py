@@ -9,6 +9,7 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
+from xlearn_core.common.certificates import CertificateState
 from xlearn_core.common.db.models.content import CourseLevel
 from xlearn_core.common.db.models.learning import EnrollmentStatus, EnrollmentType, ProgressStatus
 from xlearn_core.common.due import DueState
@@ -61,6 +62,36 @@ class MyEnrollmentsPage(ApiModel):
     page: PageInfo
     total_count: int
     counts: LearningStatusCounts
+
+
+class CertificateSource(StrEnum):
+    COURSE = "COURSE"
+    EXAM = "EXAM"
+
+
+class MyCertificateRow(ApiModel):
+    id: uuid.UUID
+    source: CertificateSource
+    title: str
+    course_id: uuid.UUID | None
+    exam_id: uuid.UUID | None
+    issued_at: datetime
+    expires_at: datetime | None
+    state: CertificateState
+
+
+class CertificateStateCounts(ApiModel):
+    all: int
+    active: int
+    expiring: int
+    expired: int
+
+
+class MyCertificatesPage(ApiModel):
+    items: list[MyCertificateRow]
+    page: PageInfo
+    total_count: int
+    counts: CertificateStateCounts
 
 
 class LearningEventType(StrEnum):
