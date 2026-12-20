@@ -11,19 +11,18 @@ import type { Lesson } from '@/features/lesson/api'
 import { LessonNav } from '@/features/lesson/LessonNav'
 import { ContentSkeleton, LoadFailed } from '@/features/lesson/LessonStates'
 import { RichText } from '@/features/lesson/RichText'
+import { formatRemaining, useCountdown } from '@/features/question/use-countdown'
 import { ApiError, errorMessage } from '@/lib/problem'
 
 import { quizIntroQuery, useStartAttempt, type QuizAttemptRow, type QuizIntro as Intro } from './api'
 import {
   formatDateTime,
-  formatRemaining,
   formatScore,
   formatSpent,
   formatTimeDate,
   GRADING_LABEL,
 } from './format'
 import { ActionBox, InfoTable, QuizTitle, SectionTitle } from './QuizParts'
-import { useCountdown } from './use-countdown'
 
 /**
  * SCR-L08 intro (UC-08 step 1; Figma 328:14269, 328:14414, 328:14573, 328:14746): settings,

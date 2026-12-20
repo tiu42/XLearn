@@ -3,30 +3,10 @@ import { useState, type ReactNode } from 'react'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import type { CourseDetail } from '@/features/catalog/api'
 import { CourseOutline } from '@/features/lesson/LessonFrame'
-import { cn } from '@/lib/utils'
+import type { CellState } from '@/features/question/cells'
+import { QuestionCell } from '@/features/question/QuestionCell'
 
-export type CellState = 'empty' | 'answered' | 'current' | 'flagged' | 'right' | 'wrong' | 'done'
-
-// Figma "Question Cell" (212:12734), plus right / wrong for the review (328:14896).
-const CELL: Record<CellState, string> = {
-  empty: 'border-input bg-surface text-text-secondary',
-  answered: 'border-foreground bg-foreground text-primary-foreground',
-  current: 'border-2 border-primary bg-surface text-primary-700',
-  flagged: 'border-warning bg-warning-subtle text-warning',
-  right: 'border-success bg-success text-primary-foreground',
-  wrong: 'border-primary bg-primary text-primary-foreground',
-  done: 'border-input bg-subtle text-foreground',
-}
-
-const CELL_LABEL: Record<CellState, string> = {
-  empty: 'chưa trả lời',
-  answered: 'đã trả lời',
-  current: 'đang xem',
-  flagged: 'đánh dấu xem lại',
-  right: 'đúng',
-  wrong: 'sai',
-  done: '',
-}
+export type { CellState }
 
 /** The numbered grid of an attempt's questions (Figma 415:23216). */
 export function QuizNavCard({
@@ -54,18 +34,7 @@ export function QuizNavCard({
       <ol className="grid grid-cols-[repeat(auto-fill,40px)] gap-x-[19px] gap-y-3">
         {cells.map(({ position, state }) => (
           <li key={position}>
-            <button
-              type="button"
-              onClick={() => onPick(position)}
-              aria-current={state === 'current' ? 'step' : undefined}
-              aria-label={`Câu ${position}${CELL_LABEL[state] ? `, ${CELL_LABEL[state]}` : ''}`}
-              className={cn(
-                'flex size-10 items-center justify-center rounded-[10px] border text-sm leading-[21px] font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                CELL[state],
-              )}
-            >
-              {position}
-            </button>
+            <QuestionCell position={position} state={state} onPick={onPick} />
           </li>
         ))}
       </ol>
