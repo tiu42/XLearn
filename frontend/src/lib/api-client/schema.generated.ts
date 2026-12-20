@@ -263,6 +263,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chứng chỉ của tôi (SCR-L13): còn hiệu lực, sắp hết hạn, đã hết hạn
+         * @description Chứng chỉ hệ thống tự cấp khi người gọi hoàn thành khóa bật cấp chứng chỉ, hoặc đạt kỳ thi bật cấp chứng chỉ sau khi điểm được công bố; Instructor đặt việc có cấp và thời hạn trên từng khóa/kỳ thi (UC-15, UC-20). Không trả chứng chỉ đã thu hồi. Trạng thái chỉ theo expiresAt: EXPIRED khi đã qua, EXPIRING khi còn ≤ 30 ngày, còn lại (hoặc vô thời hạn) ACTIVE. Sắp xếp: cấp gần nhất trước.
+         */
+        get: operations["listMyCertificates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lessons/{lessonId}/quiz/intro": {
         parameters: {
             query?: never;
@@ -958,6 +978,34 @@ export interface components {
             notStarted: number;
             inProgress: number;
             completed: number;
+        };
+        /**
+         * @description Theo expiresAt lúc gọi: EXPIRED khi đã qua, EXPIRING khi hết hạn trong ≤ 30 ngày, còn lại ACTIVE (kể cả vô thời hạn)
+         * @enum {string}
+         */
+        CertificateState: "ACTIVE" | "EXPIRING" | "EXPIRED";
+        MyCertificateRow: {
+            id: components["schemas"]["Uuid"];
+            /**
+             * @description Cấp do hoàn thành khóa học hay đạt kỳ thi
+             * @enum {string}
+             */
+            source: "COURSE" | "EXAM";
+            /** @description Tên khóa học hoặc kỳ thi lúc cấp; đổi tên sau đó không đổi chứng chỉ */
+            title: string;
+            courseId: components["schemas"]["Uuid"] | null;
+            examId: components["schemas"]["Uuid"] | null;
+            issuedAt: components["schemas"]["Timestamp"];
+            /** @description null: vô thời hạn */
+            expiresAt: components["schemas"]["Timestamp"] | null;
+            state: components["schemas"]["CertificateState"];
+        };
+        /** @description Số chứng chỉ theo trạng thái, tính theo q, không tính state */
+        CertificateStateCounts: {
+            all: number;
+            active: number;
+            expiring: number;
+            expired: number;
         };
         /** @enum {string} */
         GradingMethod: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST";
@@ -1777,6 +1825,41 @@ export interface operations {
                         /** @description Tổng số khóa khớp bộ lọc trên mọi trang */
                         totalCount: number;
                         counts: components["schemas"]["LearningStatusCounts"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listMyCertificates: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Tìm không phân biệt dấu trong tên chứng chỉ (tên khóa học hoặc kỳ thi lúc cấp) */
+                q?: string;
+                state?: components["schemas"]["CertificateState"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chứng chỉ của tôi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MyCertificateRow"][];
+                        page: components["schemas"]["PageInfo"];
+                        /** @description Tổng số chứng chỉ khớp bộ lọc trên mọi trang */
+                        totalCount: number;
+                        counts: components["schemas"]["CertificateStateCounts"];
                     };
                 };
             };
