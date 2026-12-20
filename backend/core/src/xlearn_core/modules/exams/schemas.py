@@ -187,6 +187,62 @@ class ExamAttemptView(ApiModel):
     questions: list[ExamAttemptQuestion]
 
 
+class ExamReviewBlockedReason(StrEnum):
+    """Why the questions of a submitted attempt are not shown (UC-12 3a), first reason first."""
+
+    NEVER = "NEVER"  # the instructor does not allow the review
+    NOT_PUBLISHED = "NOT_PUBLISHED"  # results not published yet (UC-12 2b)
+    PENDING_GRADING = "PENDING_GRADING"  # an answer waits for the instructor (2a)
+    NOT_CLOSED = "NOT_CLOSED"  # AFTER_CLOSE and the exam is still open
+    IN_PROGRESS = "IN_PROGRESS"  # the user is taking an exam right now
+
+
+class ExamAttemptRow(ApiModel):
+    """A submitted attempt. Score and result stay null until published and graded."""
+
+    id: uuid.UUID
+    attempt_no: int
+    status: ExamAttemptStatus
+    started_at: datetime
+    submitted_at: datetime | None
+    auto_submitted: bool
+    score: float | None
+    max_score: float | None
+    passed: bool | None
+
+
+class ExamReviewQuestion(ApiModel):
+    """One question of the review; what the review settings hide is null."""
+
+    position: int
+    question: ExamQuestion
+    response: ExamResponse | None
+    points: float
+    score: float | None
+    is_correct: bool | None
+    correct_keys: list[str] | None
+    accepted_answers: list[str] | None
+    explanation: str | None
+
+
+class ExamAttemptResult(ApiModel):
+    """SCR-L12 (UC-12): the result of one attempt and, if allowed, its review. Shaped like
+    QuizAttemptResult."""
+
+    attempt: ExamAttemptRow
+    exam_id: uuid.UUID
+    exam_title: str
+    results_published: bool
+    attempts_used: int
+    max_attempts: int  # extra attempts granted to the learner included
+    correct_count: int | None
+    question_count: int
+    review_available: bool
+    review_blocked_reason: ExamReviewBlockedReason | None
+    review_available_at: datetime | None  # AFTER_CLOSE: when the exam closes
+    questions: list[ExamReviewQuestion] | None
+
+
 class ExamResult(ApiModel):
     """What submitting gives back. The score stays null until the instructor publishes the
     results, and while an answer waits to be graded by hand (UC-12 2a, 2b)."""

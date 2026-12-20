@@ -1,5 +1,5 @@
-"""Sample exams for local development (UC-09, UC-10, UC-11), one per case the exam list, the
-exam detail and the exam attempt show.
+"""Sample exams for local development (UC-09 to UC-12), one per case the exam list, the exam
+detail, the exam attempt and its result show.
 
 Called by ``cli seed-dev`` after the sample courses exist. Safe to run again: an exam that is
 already there (by title) is left as it is. Times are relative to the first run, so an exam
@@ -29,6 +29,7 @@ from xlearn_core.common.db.models.content import Course, Topic
 from xlearn_core.common.db.models.core import Department, User
 from xlearn_core.common.db.models.exam import (
     Exam,
+    ExamAnswer,
     ExamAssignee,
     ExamAttempt,
     ExamAttemptQuestion,
@@ -38,6 +39,7 @@ from xlearn_core.common.db.models.exam import (
     ExamQuestion,
     ExamRule,
     ExamStatus,
+    ReviewMode,
 )
 from xlearn_core.dev_quizzes import SeedQuestion, tf
 from xlearn_core.dev_seed import INSTRUCTOR, LEARNER
@@ -120,7 +122,7 @@ GENERIC = (
 class SeedAttempt:
     status: ExamAttemptStatus
     days_ago: int
-    score_pct: float | None = None
+    right: int = 0  # submitted: the first ``right`` questions answered right, the rest wrong
 
 
 @dataclass(frozen=True)
@@ -145,6 +147,7 @@ class SeedExam:
     attempts: tuple[SeedAttempt, ...] = ()
     extra_attempts: int = 0
     results_published: bool = False
+    review_mode: ReviewMode = ReviewMode.NEVER  # the default: score only (UC-12 3a)
 
 
 EXAMS: list[SeedExam] = [
@@ -202,8 +205,9 @@ EXAMS: list[SeedExam] = [
         max_attempts=2,
         to_course="quan-ly-thoi-gian",
         final_exam=True,
-        attempts=(SeedAttempt(ExamAttemptStatus.GRADED, 15, 86),),
+        attempts=(SeedAttempt(ExamAttemptStatus.GRADED, 15, right=3),),
         results_published=True,
+        review_mode=ReviewMode.AFTER_CLOSE,
     ),
     SeedExam(
         "Kiểm tra năng lực: Kỹ năng đàm phán",
@@ -232,12 +236,14 @@ EXAMS: list[SeedExam] = [
         close_in_days=4,
         duration_minutes=30,
         max_attempts=2,
+        questions=ALL_KINDS,
         to_learner=True,
         attempts=(
-            SeedAttempt(ExamAttemptStatus.GRADED, 2, 58),
-            SeedAttempt(ExamAttemptStatus.GRADED, 1, 66),
+            SeedAttempt(ExamAttemptStatus.GRADED, 2, right=3),
+            SeedAttempt(ExamAttemptStatus.GRADED, 1, right=5),
         ),
         results_published=True,
+        review_mode=ReviewMode.IMMEDIATE,
     ),
     SeedExam(
         "Kiểm tra kiến thức: An toàn thông tin cơ bản",
@@ -309,6 +315,7 @@ async def seed_exams(db: AsyncSession) -> int:
             require_seb=seed.require_seb,
             seb_config_key=DEV_SEB_CONFIG_KEY if seed.require_seb else None,
             results_published_at=now if seed.results_published else None,
+            review_mode=seed.review_mode,
             created_by=instructor.id,
             published_at=now - timedelta(days=45) if published else None,
         )
@@ -357,10 +364,10 @@ async def seed_exams(db: AsyncSession) -> int:
         for no, attempt in enumerate(seed.attempts, 1):
             started = now - timedelta(days=attempt.days_ago)
             done = attempt.status != ExamAttemptStatus.IN_PROGRESS
-            # Every sample question is worth 1 point: the score is over the exam's total.
-            total = Decimal(len(seed.questions) + (seed.random_from[2] if seed.random_from else 0))
-            pct = Decimal(str(attempt.score_pct)) if attempt.score_pct is not None else None
-            score = (pct * total / 100).quantize(Decimal("0.01")) if pct is not None else None
+            # Every sample question is worth 1 point. A submitted attempt was given the fixed
+            # questions only, so its score is over them.
+            total = Decimal(len(fixed))
+            score = Decimal(attempt.right) if done else None
             attempt_id = uuid7()
             db.add(
                 ExamAttempt(
@@ -375,25 +382,38 @@ async def seed_exams(db: AsyncSession) -> int:
                     if done
                     else None,
                     score=score,
-                    max_score=total if done else Decimal(len(fixed)),
-                    passed=pct >= 70 if pct is not None else None,
+                    max_score=total,
+                    passed=(
+                        score * 100 >= exam.pass_score_pct * total if score is not None else None
+                    ),
                 )
             )
-            if not done:  # its paper: the fixed questions, in order (UC-11 4b)
+            await db.flush()
+            # Its paper: the fixed questions, in order (UC-11 4b; the review of UC-12).
+            for position, (given, seeded) in enumerate(zip(fixed, seed.questions, strict=True), 1):
+                assert given.current_version_id is not None
+                db.add(
+                    ExamAttemptQuestion(
+                        attempt_id=attempt_id,
+                        position=position,
+                        question_id=given.id,
+                        question_version_id=given.current_version_id,
+                        points=Decimal(1),
+                        option_order=[f"o{i}" for i in range(1, len(seeded.options) + 1)] or None,
+                    )
+                )
+            if done:
                 await db.flush()
-                for position, (given, seeded) in enumerate(
-                    zip(fixed, seed.questions, strict=True), 1
-                ):
-                    assert given.current_version_id is not None
+                for position, seeded in enumerate(seed.questions, 1):
+                    right = position <= attempt.right
                     db.add(
-                        ExamAttemptQuestion(
+                        ExamAnswer(
                             attempt_id=attempt_id,
                             position=position,
-                            question_id=given.id,
-                            question_version_id=given.current_version_id,
-                            points=Decimal(1),
-                            option_order=[f"o{i}" for i in range(1, len(seeded.options) + 1)]
-                            or None,
+                            response=_response(seeded, right=right),
+                            saved_at=started + timedelta(minutes=position),
+                            is_correct=right,
+                            auto_score=Decimal(1 if right else 0),
                         )
                     )
         await db.flush()
@@ -440,3 +460,14 @@ async def _exam_question(
     if topic:
         db.add(QuestionTopic(question_id=question.id, topic_id=topic.id))
     return question
+
+
+def _response(seed: SeedQuestion, *, right: bool) -> dict[str, list[str] | str] | None:
+    """A sample answer, right or wrong; a wrong text answer is left blank (no grading by
+    hand needed)."""
+    if not seed.options:
+        return {"textAnswer": seed.accepted[0]} if right else None
+    keys = [chr(ord("A") + i) for i, (_, ok) in enumerate(seed.options) if ok == right]
+    if not right:
+        keys = keys[:1]
+    return {"selectedKeys": keys}

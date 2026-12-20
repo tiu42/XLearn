@@ -1,6 +1,6 @@
 # openapi/paths/exams.yaml — Tag Exams. Served by Core API (Exam Module). Never calls AI.
-# UC-09, the exam detail as learners see it (UC-10) and taking an exam (UC-11) so far; results (UC-12) and exam
-# management (UC-20) are added with their features.
+# UC-09, the exam detail as learners see it (UC-10), taking an exam (UC-11) and its results (UC-12) so far; exam
+# management (UC-20) is added with its feature.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Exams', version: 1.0.0 }
 paths: {}
@@ -152,6 +152,23 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '#/components/responses/SebRequired' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    examReview:
+      parameters:
+        - { $ref: '#/components/parameters/AttemptId' }
+      get:
+        tags: [Exams]
+        operationId: getExamAttemptReview
+        summary: 'Kết quả một lượt và phần xem lại bài làm (UC-12)'
+        description: 'Như kết quả quiz (UC-08). Chỉ lượt của chính người gọi (khác → 404); không cần SEB. Lượt đang làm → 409 ATTEMPT_IN_PROGRESS, trừ khi đã quá deadline: khi đó nộp trước (UC-11 4a). Điểm (attempt.score) chỉ có khi điểm đã công bố và lượt không chờ chấm. Phần xem lại (questions) chỉ có khi reviewAvailable; không thì reviewBlockedReason theo thứ tự: NEVER (giảng viên không cho xem lại, mặc định), NOT_PUBLISHED, PENDING_GRADING, NOT_CLOSED (AFTER_CLOSE, kỳ thi chưa đóng; reviewAvailableAt = closeAt nếu có), IN_PROGRESS (người dùng đang làm một kỳ thi). Trong phần xem lại, ba cờ reviewShowCorrectness / Answer / Explanation của kỳ thi quyết định isCorrect và score, correctKeys và acceptedAnswers, explanation. correctCount chỉ có khi được xem đúng/sai.'
+        x-roles: [LEARNER]
+        x-uc: [UC-12]
+        x-no-ai: true
+        x-db-table: exam.exams, exam.exam_attempts, exam.exam_attempt_questions, exam.exam_answers
+        responses:
+          '200': { description: Kết quả lượt làm, content: { application/json: { schema: { $ref: '#/components/schemas/ExamAttemptResult' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
   parameters:
     AttemptId:
       name: attemptId
@@ -346,3 +363,51 @@ components:
         score: { type: [number, 'null'], description: 'null khi chưa công bố điểm hoặc còn chờ chấm' }
         maxScore: { type: [number, 'null'] }
         passed: { type: [boolean, 'null'] }
+    ExamAttemptRow:
+      type: object
+      additionalProperties: false
+      x-db-table: exam.exam_attempts
+      required: [id, attemptNo, status, startedAt, submittedAt, autoSubmitted, score, maxScore, passed]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        attemptNo: { type: integer }
+        status: { $ref: '#/components/schemas/ExamAttemptStatus' }
+        startedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        submittedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        autoSubmitted: { type: boolean }
+        score: { type: [number, 'null'], description: 'null khi chưa công bố điểm hoặc còn chờ chấm' }
+        maxScore: { type: [number, 'null'] }
+        passed: { type: [boolean, 'null'] }
+    ExamReviewQuestion:
+      type: object
+      additionalProperties: false
+      x-db-table: exam.exam_attempt_questions, exam.exam_answers
+      required: [position, question, response, points, score, isCorrect, correctKeys, acceptedAnswers, explanation]
+      properties:
+        position: { type: integer }
+        question: { $ref: '#/components/schemas/ExamQuestion' }
+        response: { oneOf: [ { $ref: '#/components/schemas/ExamResponse' }, { type: 'null' } ] }
+        points: { type: number }
+        score: { type: [number, 'null'], description: 'Điểm chấm tay nếu có, không thì điểm tự động; null khi không cho xem đúng/sai' }
+        isCorrect: { type: [boolean, 'null'] }
+        correctKeys: { type: [array, 'null'], items: { type: string }, description: 'Câu lựa chọn, khi cho xem đáp án' }
+        acceptedAnswers: { type: [array, 'null'], items: { type: string }, description: 'FILL / SHORT_TEXT, khi cho xem đáp án' }
+        explanation: { type: [string, 'null'] }
+    ExamAttemptResult:
+      type: object
+      additionalProperties: false
+      x-db-table: exam.exams, exam.exam_attempts
+      required: [attempt, examId, examTitle, resultsPublished, attemptsUsed, maxAttempts, correctCount, questionCount, reviewAvailable, reviewBlockedReason, reviewAvailableAt, questions]
+      properties:
+        attempt: { $ref: '#/components/schemas/ExamAttemptRow' }
+        examId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        examTitle: { type: string }
+        resultsPublished: { type: boolean }
+        attemptsUsed: { type: integer }
+        maxAttempts: { type: integer, description: Đã cộng lượt cấp thêm }
+        correctCount: { type: [integer, 'null'] }
+        questionCount: { type: integer }
+        reviewAvailable: { type: boolean }
+        reviewBlockedReason: { type: [string, 'null'], enum: [NEVER, NOT_PUBLISHED, PENDING_GRADING, NOT_CLOSED, IN_PROGRESS, null] }
+        reviewAvailableAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        questions: { type: [array, 'null'], items: { $ref: '#/components/schemas/ExamReviewQuestion' } }

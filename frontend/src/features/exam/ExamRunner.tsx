@@ -53,13 +53,13 @@ export function ExamAttemptPage({ examId, attemptId, search }: Props) {
   const attempt = query.data
   const over = attempt !== undefined && attempt.status !== 'IN_PROGRESS'
 
-  // Submitted elsewhere, or its time ran out while away: back to the exam.
+  // Submitted elsewhere, or its time ran out while away: on to its result (UC-12).
   useEffect(() => {
     if (over) {
       forgetStored(storeKey(attemptId))
       void navigate({
-        to: '/exams/$examId',
-        params: { examId },
+        to: '/exams/$examId/attempts/$attemptId/review',
+        params: { examId, attemptId },
         replace: true,
         state: { examSubmitted: 'CLOSED' },
       })
@@ -196,8 +196,8 @@ function Runner({
       onSuccess: () => {
         forgetStored(storeKey(attempt.id))
         void navigate({
-          to: '/exams/$examId',
-          params: { examId: attempt.examId },
+          to: '/exams/$examId/attempts/$attemptId/review',
+          params: { examId: attempt.examId, attemptId: attempt.id },
           replace: true,
           state: { examSubmitted: why },
         })

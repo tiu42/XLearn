@@ -22,10 +22,11 @@ import {
   type Change,
 } from '@/features/question/answerAutosave'
 import { formatRemaining, useCountdown } from '@/features/question/use-countdown'
+import { QuestionNavCard } from '@/features/question/QuestionNavCard'
 
 import { quizAttemptQuery, saveAnswer, useSubmitAttempt, type QuizAttempt } from './api'
 import { formatClock } from './format'
-import { QuizNavCard, QuizSidePanel, type CellState } from './QuizNav'
+import { QuizSidePanel, type CellState } from './QuizNav'
 import { QuizTitle } from './QuizParts'
 import { QuizSummary } from './QuizSummary'
 
@@ -247,7 +248,7 @@ function Runner({
           : 'Câu trả lời được lưu tự động'
 
   const navCard = (
-    <QuizNavCard
+    <QuestionNavCard
       title={remaining !== null ? 'Thời gian còn lại' : 'Câu hỏi'}
       aside={
         remaining !== null ? (

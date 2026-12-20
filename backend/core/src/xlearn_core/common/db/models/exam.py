@@ -81,9 +81,14 @@ class Exam(Base):
     pass_score_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2))
     shuffle_questions: Mapped[bool] = mapped_column(Boolean, server_default="true")
     shuffle_options: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    # NEVER by default: only the score, unless the instructor allows the review (UC-12 3a).
     review_mode: Mapped[ReviewMode] = mapped_column(
-        pg_enum(ReviewMode, "review_mode", "exam"), server_default=ReviewMode.AFTER_CLOSE.value
+        pg_enum(ReviewMode, "review_mode", "exam"), server_default=ReviewMode.NEVER.value
     )
+    # What the review holds once allowed, as on quizzes.
+    review_show_correctness: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    review_show_answer: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    review_show_explanation: Mapped[bool] = mapped_column(Boolean, server_default="true")
     results_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     require_seb: Mapped[bool] = mapped_column(Boolean, server_default="false")
     seb_config_key: Mapped[str | None] = mapped_column(String(64))

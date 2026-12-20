@@ -578,6 +578,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/exam-attempts/{attemptId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description exam_attempts.id */
+                attemptId: components["parameters"]["AttemptId-2"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Kết quả một lượt và phần xem lại bài làm (UC-12)
+         * @description Như kết quả quiz (UC-08). Chỉ lượt của chính người gọi (khác → 404); không cần SEB. Lượt đang làm → 409 ATTEMPT_IN_PROGRESS, trừ khi đã quá deadline: khi đó nộp trước (UC-11 4a). Điểm (attempt.score) chỉ có khi điểm đã công bố và lượt không chờ chấm. Phần xem lại (questions) chỉ có khi reviewAvailable; không thì reviewBlockedReason theo thứ tự: NEVER (giảng viên không cho xem lại, mặc định), NOT_PUBLISHED, PENDING_GRADING, NOT_CLOSED (AFTER_CLOSE, kỳ thi chưa đóng; reviewAvailableAt = closeAt nếu có), IN_PROGRESS (người dùng đang làm một kỳ thi). Trong phần xem lại, ba cờ reviewShowCorrectness / Answer / Explanation của kỳ thi quyết định isCorrect và score, correctKeys và acceptedAnswers, explanation. correctCount chỉ có khi được xem đúng/sai.
+         */
+        get: operations["getExamAttemptReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1239,6 +1262,48 @@ export interface components {
             score: number | null;
             maxScore: number | null;
             passed: boolean | null;
+        };
+        ExamAttemptRow: {
+            id: components["schemas"]["Uuid"];
+            attemptNo: number;
+            status: components["schemas"]["ExamAttemptStatus"];
+            startedAt: components["schemas"]["Timestamp"];
+            submittedAt: components["schemas"]["Timestamp"] | null;
+            autoSubmitted: boolean;
+            /** @description null khi chưa công bố điểm hoặc còn chờ chấm */
+            score: number | null;
+            maxScore: number | null;
+            passed: boolean | null;
+        };
+        ExamReviewQuestion: {
+            position: number;
+            question: components["schemas"]["ExamQuestion"];
+            response: components["schemas"]["ExamResponse"] | null;
+            points: number;
+            /** @description Điểm chấm tay nếu có, không thì điểm tự động; null khi không cho xem đúng/sai */
+            score: number | null;
+            isCorrect: boolean | null;
+            /** @description Câu lựa chọn, khi cho xem đáp án */
+            correctKeys: string[] | null;
+            /** @description FILL / SHORT_TEXT, khi cho xem đáp án */
+            acceptedAnswers: string[] | null;
+            explanation: string | null;
+        };
+        ExamAttemptResult: {
+            attempt: components["schemas"]["ExamAttemptRow"];
+            examId: components["schemas"]["Uuid"];
+            examTitle: string;
+            resultsPublished: boolean;
+            attemptsUsed: number;
+            /** @description Đã cộng lượt cấp thêm */
+            maxAttempts: number;
+            correctCount: number | null;
+            questionCount: number;
+            reviewAvailable: boolean;
+            /** @enum {string|null} */
+            reviewBlockedReason: "NEVER" | "NOT_PUBLISHED" | "PENDING_GRADING" | "NOT_CLOSED" | "IN_PROGRESS" | null;
+            reviewAvailableAt: components["schemas"]["Timestamp"] | null;
+            questions: components["schemas"]["ExamReviewQuestion"][] | null;
         };
     };
     responses: {
@@ -2195,6 +2260,32 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["SebRequired"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getExamAttemptReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description exam_attempts.id */
+                attemptId: components["parameters"]["AttemptId-2"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả lượt làm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamAttemptResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

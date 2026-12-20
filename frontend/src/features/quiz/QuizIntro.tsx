@@ -13,6 +13,7 @@ import { ContentSkeleton, LoadFailed } from '@/features/lesson/LessonStates'
 import { RichText } from '@/features/lesson/RichText'
 import { formatRemaining, useCountdown } from '@/features/question/use-countdown'
 import { ApiError, errorMessage } from '@/lib/problem'
+import { ActionBox, InfoTable, SectionTitle } from '@/features/question/ResultParts'
 
 import { quizIntroQuery, useStartAttempt, type QuizAttemptRow, type QuizIntro as Intro } from './api'
 import {
@@ -22,7 +23,7 @@ import {
   formatTimeDate,
   GRADING_LABEL,
 } from './format'
-import { ActionBox, InfoTable, QuizTitle, SectionTitle } from './QuizParts'
+import { QuizTitle } from './QuizParts'
 
 /**
  * SCR-L08 intro (UC-08 step 1; Figma 328:14269, 328:14414, 328:14573, 328:14746): settings,

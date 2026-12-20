@@ -20,6 +20,7 @@ from xlearn_core.modules.exams.repository import MyExamsFilter
 from xlearn_core.modules.exams.schemas import (
     ExamAnswerInput,
     ExamAnswerSaved,
+    ExamAttemptResult,
     ExamAttemptView,
     ExamLearnerView,
     ExamResult,
@@ -113,6 +114,17 @@ async def submit_exam_attempt(
     user: AuthenticatedUser, db: Db, redis: RedisDep, attempt_id: AttemptId, request: Request
 ) -> ExamResult:
     return await service.submit_attempt(db, redis, user.user_id, attempt_id, SebRequest.of(request))
+
+
+@router.get(
+    "/exam-attempts/{attemptId}/review",
+    operation_id="getExamAttemptReview",
+    response_model=ExamAttemptResult,
+)
+async def get_exam_attempt_review(
+    user: AuthenticatedUser, db: Db, redis: RedisDep, attempt_id: AttemptId
+) -> ExamAttemptResult:
+    return await service.review_attempt(db, redis, user.user_id, attempt_id)
 
 
 def _ip(host: str) -> str | None:
