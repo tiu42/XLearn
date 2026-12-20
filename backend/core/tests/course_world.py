@@ -71,6 +71,7 @@ class World:
         row: dict[str, Any] = {
             "title": title,
             "slug": f"khoa-{self.n}",
+            "code": f"K-{self.n}",
             "category_id": self.tech,
             "status": "PUBLISHED",
             "self_enroll_enabled": True,

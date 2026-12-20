@@ -1,0 +1,68 @@
+# openapi/paths/exams.yaml — Tag Exams. Served by Core API (Exam Module). Never calls AI.
+# UC-09 so far; the exam detail (UC-10), attempts (UC-11), results (UC-12) and exam management
+# (UC-20) are added with their features.
+openapi: 3.1.0
+info: { title: 'Xlearn API — Exams', version: 1.0.0 }
+paths: {}
+components:
+  pathItems:
+    myExams:
+      get:
+        tags: [Exams]
+        operationId: listMyExams
+        summary: 'Kỳ thi của tôi (SCR-L10): sắp diễn ra, đang diễn ra, đã diễn ra'
+        description: 'Kỳ thi PUBLISHED mà người gọi là thí sinh (UC-20 bước 4): được gán theo người, theo phòng ban của mình hoặc phòng ban cấp trên, hoặc theo khóa mình có enrollment ACTIVE/COMPLETED; hoặc đã có lượt làm (người bị gỡ khỏi khóa vẫn thấy). Trạng thái chỉ theo openAt/closeAt, không theo số lượt đã làm: UPCOMING khi chưa có openAt hoặc chưa tới, ENDED khi đã qua closeAt, còn lại ONGOING. Mở/đóng tay ghi giờ hiện tại vào openAt/closeAt (UC-20). Sắp xếp: đang diễn ra (đóng sớm nhất trước, kỳ thi không có giờ đóng sau), sắp diễn ra (mở sớm nhất trước, chưa có lịch sau), đã diễn ra (đóng gần nhất trước). Không trả kết quả thi.'
+        x-roles: [LEARNER]
+        x-uc: [UC-09]
+        x-no-ai: true
+        x-db-table: exam.exams, exam.exam_assignees, exam.exam_overrides, exam.exam_attempts, exam.exam_questions, exam.exam_rules
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, description: 'Tìm không phân biệt dấu trong tên kỳ thi, tên và mã khóa học', schema: { type: string, maxLength: 100 } }
+          - { name: state, in: query, schema: { $ref: '#/components/schemas/ExamState' } }
+        responses:
+          '200':
+            description: Kỳ thi của tôi
+            content:
+              application/json:
+                schema:
+                  type: object
+                  required: [items, page, totalCount, counts]
+                  properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/MyExamRow' } }
+                    page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+                    totalCount: { type: integer, description: Tổng số kỳ thi khớp bộ lọc trên mọi trang }
+                    counts: { $ref: '#/components/schemas/ExamStateCounts' }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+  schemas:
+    ExamState:
+      type: string
+      enum: [UPCOMING, ONGOING, ENDED]
+      description: 'Sắp diễn ra / Đang diễn ra / Đã diễn ra, theo openAt và closeAt'
+    MyExamRow:
+      type: object
+      additionalProperties: false
+      x-db-table: exam.exams
+      required: [id, title, courseCode, state, openAt, closeAt, durationMinutes, questionCount, maxAttempts, attemptsUsed]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        courseCode: { type: [string, 'null'], description: 'Mã khóa học; null khi kỳ thi độc lập' }
+        state: { $ref: '#/components/schemas/ExamState' }
+        openAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ], description: 'null: chưa có lịch, Instructor mở tay' }
+        closeAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ], description: 'null: mở tới khi Instructor đóng tay' }
+        durationMinutes: { type: integer, description: Đã cộng số phút gia hạn riêng cho người gọi }
+        questionCount: { type: integer, description: Số câu cố định cộng số câu rút ngẫu nhiên }
+        maxAttempts: { type: integer, description: Đã cộng số lượt cấp thêm riêng cho người gọi }
+        attemptsUsed: { type: integer }
+    ExamStateCounts:
+      type: object
+      description: 'Số kỳ thi theo trạng thái, tính theo q, không tính state'
+      required: [all, upcoming, ongoing, ended]
+      properties:
+        all: { type: integer }
+        upcoming: { type: integer }
+        ongoing: { type: integer }
+        ended: { type: integer }

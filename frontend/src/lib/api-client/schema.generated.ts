@@ -441,6 +441,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/exams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kỳ thi của tôi (SCR-L10): sắp diễn ra, đang diễn ra, đã diễn ra
+         * @description Kỳ thi PUBLISHED mà người gọi là thí sinh (UC-20 bước 4): được gán theo người, theo phòng ban của mình hoặc phòng ban cấp trên, hoặc theo khóa mình có enrollment ACTIVE/COMPLETED; hoặc đã có lượt làm (người bị gỡ khỏi khóa vẫn thấy). Trạng thái chỉ theo openAt/closeAt, không theo số lượt đã làm: UPCOMING khi chưa có openAt hoặc chưa tới, ENDED khi đã qua closeAt, còn lại ONGOING. Mở/đóng tay ghi giờ hiện tại vào openAt/closeAt (UC-20). Sắp xếp: đang diễn ra (đóng sớm nhất trước, kỳ thi không có giờ đóng sau), sắp diễn ra (mở sớm nhất trước, chưa có lịch sau), đã diễn ra (đóng gần nhất trước). Không trả kết quả thi.
+         */
+        get: operations["listMyExams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -958,6 +978,36 @@ export interface components {
             /** @default false */
             skipped: boolean;
             responseTimeMs?: number | null;
+        };
+        /**
+         * @description Sắp diễn ra / Đang diễn ra / Đã diễn ra, theo openAt và closeAt
+         * @enum {string}
+         */
+        ExamState: "UPCOMING" | "ONGOING" | "ENDED";
+        MyExamRow: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            /** @description Mã khóa học; null khi kỳ thi độc lập */
+            courseCode: string | null;
+            state: components["schemas"]["ExamState"];
+            /** @description null: chưa có lịch, Instructor mở tay */
+            openAt: components["schemas"]["Timestamp"] | null;
+            /** @description null: mở tới khi Instructor đóng tay */
+            closeAt: components["schemas"]["Timestamp"] | null;
+            /** @description Đã cộng số phút gia hạn riêng cho người gọi */
+            durationMinutes: number;
+            /** @description Số câu cố định cộng số câu rút ngẫu nhiên */
+            questionCount: number;
+            /** @description Đã cộng số lượt cấp thêm riêng cho người gọi */
+            maxAttempts: number;
+            attemptsUsed: number;
+        };
+        /** @description Số kỳ thi theo trạng thái, tính theo q, không tính state */
+        ExamStateCounts: {
+            all: number;
+            upcoming: number;
+            ongoing: number;
+            ended: number;
         };
     };
     responses: {
@@ -1677,6 +1727,41 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    listMyExams: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Tìm không phân biệt dấu trong tên kỳ thi, tên và mã khóa học */
+                q?: string;
+                state?: components["schemas"]["ExamState"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kỳ thi của tôi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MyExamRow"][];
+                        page: components["schemas"]["PageInfo"];
+                        /** @description Tổng số kỳ thi khớp bộ lọc trên mọi trang */
+                        totalCount: number;
+                        counts: components["schemas"]["ExamStateCounts"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
 }

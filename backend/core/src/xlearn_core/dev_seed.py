@@ -212,6 +212,25 @@ REMOTE_MODULES = (
 )
 
 
+# Short names, like Moodle's (courses.code). Set on the sample courses every run, so a database
+# migrated before codes existed (K0001…) gets them too.
+CODES: dict[str, str] = {
+    "an-toan-ve-sinh-lao-dong-2026": "ATVSLD-2026",
+    "bao-mat-thong-tin": "BMTT-101",
+    "quy-tac-ung-xu": "QTUX-101",
+    "excel-nang-cao": "EXCEL-201",
+    "quan-ly-thoi-gian": "QLTG-101",
+    "dam-phan-voi-khach-hang": "DPKH-201",
+    "giao-tiep-hybrid": "GTHB-101",
+    "lam-viec-tu-xa": "LVTX-101",
+    "kem-cap-va-phan-hoi": "KCPH-201",
+    "sql-co-ban": "SQL-101",
+    "thuyet-trinh-thuyet-phuc": "TTTP-201",
+    "van-hanh-kubernetes": "K8S-301",
+    "tiep-don-khach-hang": "TDKH-101",
+    "xu-ly-tinh-huong-kho": "XLTH-201",
+}
+
 COURSES: list[SeedCourse] = [
     SeedCourse(
         "an-toan-ve-sinh-lao-dong-2026",
@@ -411,6 +430,9 @@ async def seed_courses(db: AsyncSession) -> int:
 
     tags = {t.name: t for t in await db.scalars(select(Tag))}
     existing = set(await db.scalars(select(Course.slug)))
+    for course in await db.scalars(select(Course).where(Course.slug.in_(CODES))):
+        course.code = CODES[course.slug]
+    await db.flush()
     now = datetime.now(UTC)
     created = 0
     for index, seed in enumerate(COURSES):
@@ -421,6 +443,7 @@ async def seed_courses(db: AsyncSession) -> int:
         course = Course(
             id=uuid7(),
             slug=seed.slug,
+            code=CODES[seed.slug],
             title=seed.title,
             short_description=seed.summary,
             description=seed.description,

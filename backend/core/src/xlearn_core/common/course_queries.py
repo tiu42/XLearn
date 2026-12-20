@@ -1,4 +1,4 @@
-"""SQL pieces shared by the Courses and Learning modules."""
+"""SQL pieces shared by the Courses, Learning and Exams modules."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, String, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from xlearn_core.common.db.models.content import (
     ContentStatus,
@@ -23,11 +24,26 @@ from xlearn_core.common.db.models.content import (
     SelfEnrollScope,
     Tag,
 )
-from xlearn_core.common.db.models.core import Department, User
+from xlearn_core.common.db.models.core import User
+from xlearn_core.common.departments import own_and_above
 
 
 def _plain(value: ColumnElement[Any]) -> ColumnElement[str]:
     return func.unaccent(func.lower(value), type_=String)
+
+
+def contains_all_words(text: ColumnElement[str], words: list[str]) -> ColumnElement[bool]:
+    """Every word appears in ``text`` (already made plain), ignoring case and accents.
+    strpos, not LIKE: % and _ typed by the user stay plain characters."""
+    return and_(*(func.strpos(text, _plain(literal(word, String))) > 0 for word in words))
+
+
+def plain_search(
+    q: str, *columns: ColumnElement[Any] | InstrumentedAttribute[Any]
+) -> ColumnElement[bool]:
+    """Accent-insensitive search (4.8): every word of ``q`` appears in one of ``columns``."""
+    words = unicodedata.normalize("NFC", q).split()
+    return contains_all_words(_plain(func.concat_ws(" ", *columns)), words)
 
 
 class CourseSearch:
@@ -58,9 +74,8 @@ class CourseSearch:
             )
         )
 
-        # strpos, not LIKE: % and _ typed by the user stay plain characters.
         def has_all_words(text: ColumnElement[str]) -> ColumnElement[bool]:
-            return and_(*(func.strpos(text, _plain(literal(word, String))) > 0 for word in words))
+            return contains_all_words(text, words)
 
         self.condition = has_all_words(everything)
         self.rank: ColumnElement[int] = case(
@@ -76,16 +91,6 @@ def clean_query(q: str | None) -> str | None:
 def self_enrollable_by(user_id: uuid.UUID) -> ColumnElement[bool]:
     """Q-13: published, open to self-enrolment, and open to the user: the whole company,
     or a department that is the user's own or one above it."""
-    own = (
-        select(Department.id, Department.parent_id)
-        .join(User, User.department_id == Department.id)
-        .where(User.id == user_id)
-        .cte("own_and_above", recursive=True)
-    )
-    # UNION, not UNION ALL: a cycle in the department tree must not loop forever.
-    own_and_above = own.union(
-        select(Department.id, Department.parent_id).join(own, Department.id == own.c.parent_id)
-    )
     return and_(
         Course.status == CourseStatus.PUBLISHED,
         Course.self_enroll_enabled,
@@ -93,7 +98,7 @@ def self_enrollable_by(user_id: uuid.UUID) -> ColumnElement[bool]:
             Course.self_enroll_scope == SelfEnrollScope.COMPANY,
             Course.id.in_(
                 select(CourseDepartment.course_id).where(
-                    CourseDepartment.department_id.in_(select(own_and_above.c.id))
+                    CourseDepartment.department_id.in_(own_and_above(user_id))
                 )
             ),
         ),

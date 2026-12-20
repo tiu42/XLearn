@@ -12,7 +12,7 @@ const NAV: NavItem[] = [
   { label: 'Trang chủ', icon: 'home', to: '/' },
   { label: 'Danh mục khóa học', icon: 'library', to: '/courses' },
   { label: 'Khóa học của tôi', icon: 'myCourses', to: '/my-courses' },
-  { label: 'Kỳ thi', icon: 'exam' },
+  { label: 'Kỳ thi', icon: 'exam', to: '/exams' },
   { label: 'Chứng chỉ', icon: 'certificate' },
 ]
 

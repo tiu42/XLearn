@@ -149,6 +149,8 @@ class Course(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     slug: Mapped[str] = mapped_column(String(160))
+    # Short name, like Moodle's: ATTT-101 (A–Z, 0–9, "-"); the exam list labels courses by it.
+    code: Mapped[str] = mapped_column(String(20))
     title: Mapped[str] = mapped_column(String(250))
     short_description: Mapped[str | None] = mapped_column(String(300))
     description: Mapped[str | None] = mapped_column(Text)
@@ -170,7 +172,8 @@ class Course(Base):
         pg_enum(CompletionRule, "completion_rule", "content"),
         server_default=CompletionRule.ALL_LESSONS.value,
     )
-    final_exam_id: Mapped[uuid.UUID | None]  # FK comes with exam.exams
+    # FK to exam.exams in the database; not declared here, so content models load without exam.
+    final_exam_id: Mapped[uuid.UUID | None]
     issues_certificate: Mapped[bool] = mapped_column(Boolean, server_default="false")
     certificate_validity_months: Mapped[int | None] = mapped_column(SmallInteger)
     duplicated_from_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
