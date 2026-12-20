@@ -19,7 +19,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import question_grading
+from xlearn_core.common import certificates, question_grading
 from xlearn_core.common.db.models.bank import QuestionType
 from xlearn_core.common.db.models.exam import (
     Exam,
@@ -279,7 +279,8 @@ async def submit(
 ) -> None:
     """Grades every question automatically. A SHORT_TEXT answer that matches no accepted answer
     waits for the instructor (6a): the attempt is PENDING_GRADING, without score or result,
-    until UC-20 grades it. The caller holds the attempt FOR UPDATE and commits."""
+    until UC-20 grades it. A passed attempt gives the exam's certificate if the results are
+    already published (UC-13). The caller holds the attempt FOR UPDATE and commits."""
     total = Decimal(0)
     pending = False
     for row in await repository.list_paper(db, attempt.id):
@@ -327,6 +328,8 @@ async def submit(
         attempt.score = total
         attempt.passed = passed(total, attempt.max_score or Decimal(0), exam.pass_score_pct)
     await db.flush()
+    if attempt.status == ExamAttemptStatus.GRADED:
+        await certificates.issue_for_exam(db, exam, attempt, submitted_at)
 
 
 def passed(score: Decimal, max_score: Decimal, pass_score_pct: Decimal) -> bool:

@@ -9,16 +9,19 @@ from fastapi import APIRouter, Depends, Path, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.auth.deps import AuthenticatedUser
+from xlearn_core.common.certificates import CertificateState
 from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.learning import EnrollmentType, ProgressStatus
 from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
-from xlearn_core.modules.learning import events, service
+from xlearn_core.modules.learning import certificates, events, service
+from xlearn_core.modules.learning.certificates import MyCertificatesFilter
 from xlearn_core.modules.learning.repository import MyEnrollmentsFilter
 from xlearn_core.modules.learning.schemas import (
     EnrollmentOut,
     LearningEventBatch,
     LearningEventResult,
+    MyCertificatesPage,
     MyEnrollmentsPage,
 )
 
@@ -66,3 +69,20 @@ async def post_learning_events(
     user: AuthenticatedUser, db: Db, batch: LearningEventBatch
 ) -> LearningEventResult:
     return await events.record(db, user.user_id, batch.events)
+
+
+@router.get(
+    "/me/certificates", operation_id="listMyCertificates", response_model=MyCertificatesPage
+)
+async def list_my_certificates(
+    user: AuthenticatedUser,
+    db: Db,
+    cursor: CursorParam = None,
+    limit: LimitParam = DEFAULT_LIMIT,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    state: CertificateState | None = None,
+) -> MyCertificatesPage:
+    flt = MyCertificatesFilter(q=clean_query(q), state=state)
+    return await certificates.list_my_certificates(
+        db, user.user_id, flt, cursor=cursor, limit=limit
+    )

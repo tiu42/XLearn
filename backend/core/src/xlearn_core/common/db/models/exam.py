@@ -95,6 +95,8 @@ class Exam(Base):
     seb_browser_exam_keys: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     seb_quit_url: Mapped[str | None] = mapped_column(String(500))
     issues_certificate: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    # None: the certificate never expires (as on courses).
+    certificate_validity_months: Mapped[int | None] = mapped_column(SmallInteger)
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

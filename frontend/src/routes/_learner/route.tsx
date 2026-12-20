@@ -13,7 +13,7 @@ const NAV: NavItem[] = [
   { label: 'Danh mục khóa học', icon: 'library', to: '/courses' },
   { label: 'Khóa học của tôi', icon: 'myCourses', to: '/my-courses' },
   { label: 'Kỳ thi', icon: 'exam', to: '/exams' },
-  { label: 'Chứng chỉ', icon: 'certificate' },
+  { label: 'Chứng chỉ', icon: 'certificate', to: '/certificates' },
 ]
 
 // Pathless layout of the Learning space: every signed-in user (LEARNER is implicit).

@@ -11,6 +11,7 @@ from decimal import Decimal
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import certificates
 from xlearn_core.common.course_queries import visible_lesson
 from xlearn_core.common.db.models.content import CompletionRule, Lesson, Module
 from xlearn_core.common.db.models.learning import (
@@ -95,8 +96,8 @@ async def count_for_completion(db: AsyncSession, enrollment: Enrollment) -> tupl
 
 
 async def _update_course_progress(db: AsyncSession, opened: OpenLesson, now: datetime) -> None:
-    """A finished course stays finished, whatever is added to it later. Certificates are
-    issued here once UC-13 exists."""
+    """A finished course stays finished, whatever is added to it later; finishing it gives
+    the certificate the course grants, if any (UC-13)."""
     enrollment = opened.enrollment
     if enrollment.status == EnrollmentStatus.COMPLETED:
         return
@@ -105,3 +106,4 @@ async def _update_course_progress(db: AsyncSession, opened: OpenLesson, now: dat
     if done == total and opened.course.completion_rule == CompletionRule.ALL_LESSONS:
         enrollment.status = EnrollmentStatus.COMPLETED
         enrollment.completed_at = now
+        await certificates.issue_for_course(db, enrollment.user_id, opened.course, now)

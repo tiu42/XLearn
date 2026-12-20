@@ -26,7 +26,7 @@ tags:
   - name: Lessons
     description: Nội dung bài học cho người học (UC-06)
   - name: Enrollment & Progress
-    description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04), sự kiện học (UC-06)
+    description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04), sự kiện học (UC-06), chứng chỉ của tôi (UC-13)
   - name: Quizzes
     description: Làm quiz kiểu Moodle (UC-08) và câu hỏi giữa video (UC-05). Không gọi AI
   - name: Exams
@@ -45,6 +45,7 @@ paths:
   /lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonSlidesLearner' }
   /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
+  /me/certificates: { $ref: './paths/learning.yaml#/components/pathItems/myCertificates' }
   /lessons/{lessonId}/quiz/intro: { $ref: './paths/quizzes.yaml#/components/pathItems/quizIntro' }
   /lessons/{lessonId}/quiz/attempts: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptsByLesson' }
   /quiz-attempts/{attemptId}: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptById' }
