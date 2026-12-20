@@ -3,22 +3,22 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 
-import { Pill } from '@/components/app/course/Pill'
 import { EmptyState } from '@/components/app/EmptyState'
 import { Button } from '@/components/ui/button'
 import type { CourseDetail } from '@/features/catalog/api'
 import { lessonQuery } from '@/features/lesson/api'
 import { CourseLoader, LessonFrame } from '@/features/lesson/LessonFrame'
 import { ContentSkeleton, LoadFailed } from '@/features/lesson/LessonStates'
-import { ROW, type Mark } from '@/features/question/marks'
-import { Explanation, OptionsResult } from '@/features/question/OptionsResult'
+import { QuestionNavCard } from '@/features/question/QuestionNavCard'
+import { ActionBox, InfoTable, SectionTitle } from '@/features/question/ResultParts'
+import { reviewCellState } from '@/features/question/cells'
+import { ReviewCard } from '@/features/question/ReviewCard'
 import { ApiError } from '@/lib/problem'
-import { cn } from '@/lib/utils'
 
-import { quizReviewQuery, type QuizAttemptResult, type ReviewQuestion } from './api'
+import { quizReviewQuery, type QuizAttemptResult } from './api'
 import { formatDateTime, formatScore, formatSpent, formatTimeDate, GRADING_LABEL } from './format'
-import { QuizNavCard, QuizSidePanel, type CellState } from './QuizNav'
-import { ActionBox, InfoTable, QuizTitle, SectionTitle } from './QuizParts'
+import { QuizSidePanel } from './QuizNav'
+import { QuizTitle } from './QuizParts'
 
 type Props = { slug: string; lessonId: string; attemptId: string }
 
@@ -82,7 +82,7 @@ function ReviewLoader({ course, lessonId, attemptId }: Props & { course: CourseD
   const scrollTo = (position: number) =>
     document.getElementById(`cau-${position}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const nav = shown ? (
-    <QuizNavCard
+    <QuestionNavCard
       title="Kết quả"
       aside={
         result.correctCount !== null ? (
@@ -91,7 +91,7 @@ function ReviewLoader({ course, lessonId, attemptId }: Props & { course: CourseD
           </span>
         ) : null
       }
-      cells={questions.map((q) => ({ position: q.position, state: cellState(q) }))}
+      cells={questions.map((q) => ({ position: q.position, state: reviewCellState(q) }))}
       onPick={scrollTo}
       footer={
         <Link
@@ -128,12 +128,6 @@ function ReviewLoader({ course, lessonId, attemptId }: Props & { course: CourseD
       </div>
     </LessonFrame>
   )
-}
-
-function cellState(q: ReviewQuestion): CellState {
-  if (q.isCorrect === true) return 'right'
-  if (q.isCorrect === false) return 'wrong'
-  return 'done'
 }
 
 function outOf(score: number, max: number) {
@@ -211,92 +205,5 @@ function RetryBox({
         </Button>
       }
     />
-  )
-}
-
-const POINTS = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
-
-/**
- * One question of the review, as in the in-video question result (Figma 325:14959, 325:15146):
- * every option, the learner's choice and the right one marked, then the explanation. Fields
- * the review settings hide are null and simply not marked.
- */
-function ReviewCard({ item }: { item: ReviewQuestion }) {
-  const stemId = `cau-${item.position}-de`
-  const isText = item.question.type === 'FILL' || item.question.type === 'SHORT_TEXT'
-  return (
-    <article
-      id={`cau-${item.position}`}
-      aria-labelledby={stemId}
-      className="flex scroll-mt-[84px] flex-col gap-[18px] rounded-2xl border bg-surface p-5 sm:p-6"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm leading-[21px]">
-          <span className="font-semibold text-primary-700">Câu {item.position}</span>
-          <span className="text-muted-foreground">
-            {' '}
-            · {item.score !== null ? `${POINTS.format(item.score)}/` : ''}
-            {POINTS.format(item.points)} điểm
-          </span>
-        </p>
-        {item.isCorrect === true ? <Pill tone="success">Đúng</Pill> : null}
-        {item.isCorrect === false ? (
-          <Pill tone="brand">{item.response ? 'Sai' : 'Chưa trả lời'}</Pill>
-        ) : null}
-      </div>
-      <p
-        id={stemId}
-        className="text-lg leading-[27px] font-semibold whitespace-pre-line wrap-anywhere"
-      >
-        {item.question.stem}
-      </p>
-      {isText ? (
-        <TextReview item={item} />
-      ) : (
-        <OptionsResult
-          type={item.question.type}
-          options={item.question.options ?? []}
-          selectedKeys={item.response?.selectedKeys ?? []}
-          correctKeys={item.correctKeys}
-          isCorrect={item.isCorrect}
-        />
-      )}
-      {item.explanation ? <Explanation text={item.explanation} /> : null}
-    </article>
-  )
-}
-
-function TextReview({ item }: { item: ReviewQuestion }) {
-  const answer = item.response?.textAnswer?.trim()
-  const mark: Mark =
-    item.isCorrect === true ? 'right' : item.isCorrect === false ? 'wrong' : 'chosen'
-  return (
-    <div className="flex flex-col gap-2.5">
-      <div className={cn('flex items-center gap-3 rounded-[10px] px-4 py-[13px]', ROW[mark])}>
-        <span className="min-w-0 flex-1 text-sm leading-[21px] wrap-anywhere">
-          {answer || <span className="text-muted-foreground italic">Chưa trả lời</span>}
-        </span>
-        {answer ? (
-          <span
-            className={cn(
-              'shrink-0 text-xs leading-4 font-semibold',
-              mark === 'right' ? 'text-success' : 'text-primary',
-            )}
-          >
-            {mark === 'right' ? 'Bạn trả lời · Đúng' : 'Bạn trả lời'}
-          </span>
-        ) : null}
-      </div>
-      {item.acceptedAnswers?.length ? (
-        <div className="flex items-center gap-3 rounded-[10px] border-[1.5px] border-success bg-success-subtle px-4 py-[13px]">
-          <span className="min-w-0 flex-1 text-sm leading-[21px] font-medium wrap-anywhere">
-            {item.acceptedAnswers.join(' / ')}
-          </span>
-          <span className="shrink-0 text-xs leading-4 font-semibold text-success">
-            Đáp án đúng
-          </span>
-        </div>
-      ) : null}
-    </div>
   )
 }
