@@ -10,6 +10,7 @@ from xlearn_core.common.db.session import dispose_engine, get_engine
 from xlearn_core.common.redis import close_redis, get_redis
 from xlearn_core.modules.auth.router import router as auth_router
 from xlearn_core.modules.courses.router import router as courses_router
+from xlearn_core.modules.exams.router import router as exams_router
 from xlearn_core.modules.learning.router import router as learning_router
 from xlearn_core.modules.lessons.router import router as lessons_router
 from xlearn_core.modules.quizzes.router import router as quizzes_router
@@ -30,6 +31,7 @@ app.include_router(courses_router)
 app.include_router(lessons_router)
 app.include_router(learning_router)
 app.include_router(quizzes_router)
+app.include_router(exams_router)
 
 
 @app.get("/health", operation_id="getHealth", tags=["Health"])

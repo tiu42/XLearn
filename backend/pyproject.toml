@@ -71,3 +71,16 @@ name = "xlearn_shared does not import the apps"
 type = "forbidden"
 source_modules = ["xlearn_shared"]
 forbidden_modules = ["xlearn_core", "xlearn_ai"]
+
+[[tool.importlinter.contracts]]
+name = "Exams import no other module: only common and xlearn_shared (no AI, NFR-AI-08)"
+type = "forbidden"
+source_modules = ["xlearn_core.modules.exams"]
+allow_indirect_imports = true  # common.auth.deps reads tokens from modules.auth
+forbidden_modules = [
+    "xlearn_core.modules.auth",
+    "xlearn_core.modules.courses",
+    "xlearn_core.modules.learning",
+    "xlearn_core.modules.lessons",
+    "xlearn_core.modules.quizzes",
+]
