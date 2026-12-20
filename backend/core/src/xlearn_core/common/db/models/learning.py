@@ -53,6 +53,11 @@ class AttemptOutcome(enum.StrEnum):
     SKIPPED = "SKIPPED"  # in-video questions only
 
 
+class CertificateStatus(enum.StrEnum):
+    VALID = "VALID"
+    REVOKED = "REVOKED"  # expiry is not stored: it follows expires_at (21/12/2026)
+
+
 class QuizAttemptStatus(enum.StrEnum):
     IN_PROGRESS = "IN_PROGRESS"
     SUBMITTED = "SUBMITTED"  # graded at once: quizzes have no manual grading (18/12/2026)
@@ -192,3 +197,28 @@ class QuestionAttempt(Base):
     response: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     is_correct: Mapped[bool | None] = mapped_column(Boolean)  # None when skipped
     response_time_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+class Certificate(Base):
+    """Issued by the system for a completed course or a passed exam (UC-13). ``title`` keeps
+    the course's or exam's title at issue time."""
+
+    __tablename__ = "certificates"
+    __table_args__ = {"schema": "learning"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
+    # FKs to schema exam in the database; not declared, so learning models load without exam.
+    exam_id: Mapped[uuid.UUID | None]
+    exam_attempt_id: Mapped[uuid.UUID | None]
+    title: Mapped[str] = mapped_column(String(250))
+    verification_code: Mapped[str] = mapped_column(String(16))
+    status: Mapped[CertificateStatus] = mapped_column(
+        pg_enum(CertificateStatus, "certificate_status", "learning"),
+        server_default=CertificateStatus.VALID.value,
+    )
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None: never
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
