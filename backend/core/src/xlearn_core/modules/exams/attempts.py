@@ -188,19 +188,21 @@ async def open_attempt(
     db: AsyncSession,
     user_id: uuid.UUID,
     attempt_id: uuid.UUID,
-    seb: SebRequest,
+    seb: SebRequest | None,
     now: datetime,
     *,
     lock: bool = False,
 ) -> OpenAttempt:
     """The caller's attempt, submitted first if its time is up (the caller commits). Someone
-    else's answers 404. ``lock`` holds it FOR UPDATE until the transaction ends."""
+    else's answers 404. ``lock`` holds it FOR UPDATE until the transaction ends. ``seb`` None:
+    no SEB check, for reading the result of an attempt (UC-12)."""
     attempt = await repository.find_attempt(db, attempt_id, user_id, lock=lock)
     if attempt is None:
         raise _not_found()
     exam = await db.get(Exam, attempt.exam_id)
     assert exam is not None
-    check_seb(exam, seb)
+    if seb is not None:
+        check_seb(exam, seb)
     if attempt.status == ExamAttemptStatus.IN_PROGRESS and now >= deadline(attempt, exam):
         if not lock:  # grading needs the row to itself
             locked = await repository.find_attempt(db, attempt_id, user_id, lock=True)

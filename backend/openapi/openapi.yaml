@@ -59,6 +59,7 @@ paths:
   /exam-attempts/{attemptId}: { $ref: './paths/exams.yaml#/components/pathItems/examAttemptById' }
   /exam-attempts/{attemptId}/answers/{position}: { $ref: './paths/exams.yaml#/components/pathItems/examAnswer' }
   /exam-attempts/{attemptId}/submit: { $ref: './paths/exams.yaml#/components/pathItems/examSubmit' }
+  /exam-attempts/{attemptId}/review: { $ref: './paths/exams.yaml#/components/pathItems/examReview' }
 components:
   securitySchemes:
     bearerAuth:

@@ -12,17 +12,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.db.models.exam import Exam, ExamAttempt, ExamAttemptStatus
 from xlearn_core.common.pagination import Cursor, PageInfo
-from xlearn_core.common.question_grading import KEYS
-from xlearn_core.modules.exams import attempts, exam_lock, repository
+from xlearn_core.modules.exams import attempts, exam_lock, repository, results
 from xlearn_core.modules.exams.repository import MyExamsFilter, PaperRow
 from xlearn_core.modules.exams.schemas import (
     ExamAnswerInput,
     ExamAnswerSaved,
     ExamAttemptQuestion,
+    ExamAttemptResult,
     ExamAttemptView,
     ExamLearnerView,
-    ExamQuestion,
-    ExamQuestionOption,
     ExamResponse,
     ExamResult,
     ExamStart,
@@ -124,7 +122,7 @@ async def get_exam(
         await db.commit()
         await exam_lock.refresh(db, redis, user_id, now)
         active = None
-    published = results_published(exam, now)
+    published = results.results_published(exam, now)
     max_attempts = exam.max_attempts + found.extra_attempts
     return ExamLearnerView(
         id=exam.id,
@@ -148,18 +146,8 @@ async def get_exam(
     )
 
 
-def results_published(exam: Exam, now: datetime) -> bool:
-    return exam.results_published_at is not None and exam.results_published_at <= now
-
-
-def score_shown(attempt: ExamAttempt, published: bool) -> bool:
-    """A PENDING_GRADING attempt has no final score yet (UC-12 2a), and nothing shows before
-    the instructor publishes the results (2b)."""
-    return published and attempt.status in (ExamAttemptStatus.SUBMITTED, ExamAttemptStatus.GRADED)
-
-
 def _attempt(attempt: ExamAttempt, published: bool) -> MyExamAttempt:
-    shown = score_shown(attempt, published)
+    shown = results.score_shown(attempt, published)
     return MyExamAttempt(
         id=attempt.id,
         attempt_no=attempt.attempt_no,
@@ -228,7 +216,7 @@ async def submit_attempt(
     now = attempts.now_utc()
     await exam_lock.refresh(db, redis, user_id, now)
     attempt = opened.attempt
-    shown = score_shown(attempt, results_published(opened.exam, now))
+    shown = results.score_shown(attempt, results.results_published(opened.exam, now))
     return ExamResult(
         attempt_id=attempt.id,
         exam_id=attempt.exam_id,
@@ -263,23 +251,56 @@ async def _attempt_view(
 
 
 def _paper_question(row: PaperRow) -> ExamAttemptQuestion:
-    aq, version = row.question, row.version
-    texts = {option["id"]: option["text"] for option in version.options or ()}
-    order = aq.option_order
     response: dict[str, Any] | None = row.answer.response if row.answer else None
     return ExamAttemptQuestion(
-        position=aq.position,
-        points=float(aq.points),
-        question=ExamQuestion(
-            type=row.type,
-            stem=version.stem,
-            options=[
-                ExamQuestionOption(key=KEYS[i], text=texts[option_id])
-                for i, option_id in enumerate(order)
-            ]
-            if order is not None
-            else None,
-        ),
+        position=row.question.position,
+        points=float(row.question.points),
+        question=results.exam_question(row),
         response=ExamResponse.model_validate(response) if response else None,
         flagged=row.answer.flagged if row.answer else False,
+    )
+
+
+# ---------- Results and review (UC-12)
+
+
+async def review_attempt(
+    db: AsyncSession, redis: Redis, user_id: uuid.UUID, attempt_id: uuid.UUID
+) -> ExamAttemptResult:
+    """SCR-L12. No SEB needed: the attempt is over. One still in progress answers 409
+    ATTEMPT_IN_PROGRESS, unless its time is up: then it is submitted first (UC-11 4a)."""
+    now = attempts.now_utc()
+    opened = await attempts.open_attempt(db, user_id, attempt_id, None, now)
+    await db.commit()
+    attempt, exam = opened.attempt, opened.exam
+    if attempt.status == ExamAttemptStatus.IN_PROGRESS:
+        raise ProblemError(409, "ATTEMPT_IN_PROGRESS", "Lượt làm chưa nộp")
+    await exam_lock.refresh(db, redis, user_id, now)  # in case it expired just now
+
+    found = await repository.get_my_exam(db, exam.id, user_id, now=now)
+    if found is None:
+        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy lượt làm")
+    mine = await repository.my_attempts(db, exam.id, user_id)
+    taking = [
+        a for a, e in await repository.in_progress(db, user_id) if exam_lock.deadline(a, e) > now
+    ]
+    published = results.results_published(exam, now)
+    reason, available_at = results.review_blocked(exam, attempt, now, taking=bool(taking))
+    available = reason is None
+    rows = await repository.list_paper(db, attempt.id)
+    return ExamAttemptResult(
+        attempt=results.attempt_row(attempt, published),
+        exam_id=exam.id,
+        exam_title=exam.title,
+        results_published=published,
+        attempts_used=len(mine),
+        max_attempts=exam.max_attempts + found.extra_attempts,
+        correct_count=sum(bool(row.answer and row.answer.is_correct) for row in rows)
+        if available and exam.review_show_correctness
+        else None,
+        question_count=len(rows),
+        review_available=available,
+        review_blocked_reason=reason,
+        review_available_at=available_at,
+        questions=results.review_questions(exam, rows) if available else None,
     )
