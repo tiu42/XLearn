@@ -16,6 +16,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import certificates
 from xlearn_core.common.db.models.bank import (
     Question,
     QuestionSource,
@@ -148,6 +149,8 @@ class SeedExam:
     extra_attempts: int = 0
     results_published: bool = False
     review_mode: ReviewMode = ReviewMode.NEVER  # the default: score only (UC-12 3a)
+    certificate: bool = False
+    certificate_months: int | None = None
 
 
 EXAMS: list[SeedExam] = [
@@ -208,6 +211,7 @@ EXAMS: list[SeedExam] = [
         attempts=(SeedAttempt(ExamAttemptStatus.GRADED, 15, right=3),),
         results_published=True,
         review_mode=ReviewMode.AFTER_CLOSE,
+        certificate=True,  # never expires
     ),
     SeedExam(
         "Kiểm tra năng lực: Kỹ năng đàm phán",
@@ -244,6 +248,8 @@ EXAMS: list[SeedExam] = [
         ),
         results_published=True,
         review_mode=ReviewMode.IMMEDIATE,
+        certificate=True,
+        certificate_months=24,
     ),
     SeedExam(
         "Kiểm tra kiến thức: An toàn thông tin cơ bản",
@@ -294,6 +300,12 @@ async def seed_exams(db: AsyncSession) -> int:
     def at(days: float | None) -> datetime | None:
         return None if days is None else now + timedelta(days=days)
 
+    # As the instructor would set them (UC-20), for databases seeded before UC-13.
+    by_title = {seed.title: seed for seed in EXAMS}
+    for exam_row in await db.scalars(select(Exam).where(Exam.title.in_(by_title))):
+        exam_row.issues_certificate = by_title[exam_row.title].certificate
+        exam_row.certificate_validity_months = by_title[exam_row.title].certificate_months
+
     created = 0
     for seed in EXAMS:
         if seed.title in existing:
@@ -316,6 +328,8 @@ async def seed_exams(db: AsyncSession) -> int:
             seb_config_key=DEV_SEB_CONFIG_KEY if seed.require_seb else None,
             results_published_at=now if seed.results_published else None,
             review_mode=seed.review_mode,
+            issues_certificate=seed.certificate,
+            certificate_validity_months=seed.certificate_months,
             created_by=instructor.id,
             published_at=now - timedelta(days=45) if published else None,
         )
@@ -417,8 +431,30 @@ async def seed_exams(db: AsyncSession) -> int:
                         )
                     )
         await db.flush()
+    await _add_certificates(db, learner)
     await db.commit()
     return created
+
+
+async def _add_certificates(db: AsyncSession, learner: User) -> None:
+    """The certificates of the exams the dev learner passed, issued when the results were
+    published (UC-13)."""
+    passed = await db.execute(
+        select(Exam, ExamAttempt)
+        .join(ExamAttempt, ExamAttempt.exam_id == Exam.id)
+        .where(
+            ExamAttempt.user_id == learner.id,
+            ExamAttempt.status == ExamAttemptStatus.GRADED,
+            ExamAttempt.passed.is_(True),
+            Exam.issues_certificate,
+            Exam.results_published_at.is_not(None),
+        )
+        .order_by(ExamAttempt.submitted_at)
+    )
+    for exam, attempt in passed:
+        assert exam.results_published_at is not None and attempt.submitted_at is not None
+        at = max(exam.results_published_at, attempt.submitted_at)
+        await certificates.issue_for_exam(db, exam, attempt, at)
 
 
 async def _exam_question(

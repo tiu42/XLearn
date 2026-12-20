@@ -18,7 +18,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import storage
+from xlearn_core.common import certificates, storage
 from xlearn_core.common.db.models.bank import (
     Question,
     QuestionSource,
@@ -112,6 +112,7 @@ class SeedEnrollment:
     due_in_days: int | None = None
     opened_next: bool = False  # the lesson after them is in progress
     removed: bool = False
+    completed_days_ago: int = 2  # when every lesson is done
 
 
 @dataclass(frozen=True)
@@ -222,6 +223,8 @@ CODES: dict[str, str] = {
     "quan-ly-thoi-gian": "QLTG-101",
     "dam-phan-voi-khach-hang": "DPKH-201",
     "giao-tiep-hybrid": "GTHB-101",
+    "an-toan-ve-sinh-lao-dong-2025": "ATVSLD-2025",
+    "phong-chay-chua-chay-2025": "PCCC-2025",
     "lam-viec-tu-xa": "LVTX-101",
     "kem-cap-va-phan-hoi": "KCPH-201",
     "sql-co-ban": "SQL-101",
@@ -307,6 +310,7 @@ COURSES: list[SeedCourse] = [
         ("ban-hang",),
         departments=("KD",),
         enrollment=SeedEnrollment(assigned=False, done=6),
+        certificate=True,  # never expires
     ),
     SeedCourse(
         "giao-tiep-hybrid",
@@ -389,6 +393,34 @@ COURSES: list[SeedCourse] = [
         "Giữ bình tĩnh, ghi nhận vấn đề và đưa phương án phù hợp.",
         enrollment=SeedEnrollment(assigned=False, done=1, removed=True),
     ),
+    # Last year's mandatory courses, finished long ago: their certificates have expired or
+    # are about to (UC-13).
+    SeedCourse(
+        "an-toan-ve-sinh-lao-dong-2025",
+        "An toàn & vệ sinh lao động 2025",
+        "an-toan",
+        BASIC,
+        90,
+        4,
+        "Bản năm 2025 của khóa an toàn bắt buộc.",
+        status=CourseStatus.ARCHIVED,
+        enrollment=SeedEnrollment(assigned=True, done=4, completed_days_ago=400),
+        certificate=True,
+        certificate_months=12,
+    ),
+    SeedCourse(
+        "phong-chay-chua-chay-2025",
+        "Phòng cháy chữa cháy cơ sở 2025",
+        "an-toan",
+        BASIC,
+        60,
+        3,
+        "Sử dụng bình chữa cháy và thoát hiểm an toàn.",
+        status=CourseStatus.ARCHIVED,
+        enrollment=SeedEnrollment(assigned=True, done=3, completed_days_ago=350),
+        certificate=True,
+        certificate_months=12,
+    ),
 ]
 
 
@@ -430,8 +462,12 @@ async def seed_courses(db: AsyncSession) -> int:
 
     tags = {t.name: t for t in await db.scalars(select(Tag))}
     existing = set(await db.scalars(select(Course.slug)))
+    by_slug = {seed.slug: seed for seed in COURSES}
     for course in await db.scalars(select(Course).where(Course.slug.in_(CODES))):
         course.code = CODES[course.slug]
+        # As the instructor would set them (UC-15 step 4), for databases seeded before UC-13.
+        course.issues_certificate = by_slug[course.slug].certificate
+        course.certificate_validity_months = by_slug[course.slug].certificate_months
     await db.flush()
     now = datetime.now(UTC)
     created = 0
@@ -488,8 +524,26 @@ async def seed_courses(db: AsyncSession) -> int:
     await _add_videos(db, instructor, now)
     await _add_checkpoints(db, instructor)
     await _add_quizzes(db, instructor, now)
+    await _add_certificates(db, learner)
     await db.commit()
     return created
+
+
+async def _add_certificates(db: AsyncSession, learner: User) -> None:
+    """The certificates the dev learner would have got for the courses already finished,
+    dated when they were finished (UC-13)."""
+    finished = await db.execute(
+        select(Enrollment, Course)
+        .join(Course, Course.id == Enrollment.course_id)
+        .where(
+            Enrollment.user_id == learner.id,
+            Enrollment.status == EnrollmentStatus.COMPLETED,
+            Course.issues_certificate,
+        )
+    )
+    for enrollment, course in finished:
+        assert enrollment.completed_at is not None
+        await certificates.issue_for_course(db, learner.id, course, enrollment.completed_at)
 
 
 def _generated_lessons(seed: SeedCourse) -> tuple[SeedLesson, ...]:
@@ -577,9 +631,13 @@ async def _enroll(
         progress_pct=Decimal(100 * done_required) / len(required),
         last_lesson_id=lessons[opened - 1].id if opened else None,
         enrolled_by=instructor.id if seed.assigned else None,
-        enrolled_at=now - timedelta(days=20),
-        last_accessed_at=now - timedelta(days=index + 1) if seed.done else None,
-        completed_at=now - timedelta(days=2) if finished else None,
+        enrolled_at=now - timedelta(days=max(20, seed.completed_days_ago + 10)),
+        last_accessed_at=(
+            now - timedelta(days=max(index + 1, seed.completed_days_ago if finished else 0))
+            if seed.done
+            else None
+        ),
+        completed_at=now - timedelta(days=seed.completed_days_ago) if finished else None,
         removed_at=now - timedelta(days=1) if seed.removed else None,
         removed_by=instructor.id if seed.removed else None,
         removed_reason="Đăng ký nhầm khóa" if seed.removed else None,
@@ -594,7 +652,7 @@ async def _enroll(
                 lesson_id=lesson.id,
                 enrollment_id=enrollment.id,
                 status=ProgressStatus.COMPLETED if done else ProgressStatus.IN_PROGRESS,
-                completed_at=now - timedelta(days=2) if done else None,
+                completed_at=now - timedelta(days=seed.completed_days_ago) if done else None,
             )
         )
 
