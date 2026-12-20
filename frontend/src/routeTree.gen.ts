@@ -23,6 +23,8 @@ import { Route as LearnerCoursesIndexRouteImport } from './routes/_learner/cours
 import { Route as LearnerCoursesSlugRouteImport } from './routes/_learner/courses.$slug'
 import { Route as LearnerExamsIndexRouteImport } from './routes/_learner/exams.index'
 import { Route as LearnerExamsExamIdIndexRouteImport } from './routes/_learner/exams.$examId.index'
+import { Route as LearnerExamsExamIdAttemptRouteImport } from './routes/_learner/exams.$examId.attempt'
+import { Route as LearnerExamsExamIdResultsRouteImport } from './routes/_learner/exams.$examId.results'
 import { Route as StudyLearnSlugLessonsLessonIdRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId'
 import { Route as StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId_.attempts.$attemptId'
 import { Route as StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId_.attempts.$attemptId_.review'
@@ -95,6 +97,18 @@ const LearnerExamsExamIdIndexRoute = LearnerExamsExamIdIndexRouteImport.update({
   path: '/exams/$examId/',
   getParentRoute: () => LearnerRouteRoute,
 } as any)
+const LearnerExamsExamIdAttemptRoute =
+  LearnerExamsExamIdAttemptRouteImport.update({
+    id: '/exams/$examId/attempt',
+    path: '/exams/$examId/attempt',
+    getParentRoute: () => LearnerRouteRoute,
+  } as any)
+const LearnerExamsExamIdResultsRoute =
+  LearnerExamsExamIdResultsRouteImport.update({
+    id: '/exams/$examId/results',
+    path: '/exams/$examId/results',
+    getParentRoute: () => LearnerRouteRoute,
+  } as any)
 const StudyLearnSlugLessonsLessonIdRoute =
   StudyLearnSlugLessonsLessonIdRouteImport.update({
     id: '/learn/$slug/lessons/$lessonId',
@@ -126,6 +140,8 @@ export interface FileRoutesByFullPath {
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/courses/': typeof LearnerCoursesIndexRoute
   '/exams/': typeof LearnerExamsIndexRoute
+  '/exams/$examId/attempt': typeof LearnerExamsExamIdAttemptRoute
+  '/exams/$examId/results': typeof LearnerExamsExamIdResultsRoute
   '/exams/$examId/': typeof LearnerExamsExamIdIndexRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
@@ -141,6 +157,8 @@ export interface FileRoutesByTo {
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/courses': typeof LearnerCoursesIndexRoute
   '/exams': typeof LearnerExamsIndexRoute
+  '/exams/$examId/attempt': typeof LearnerExamsExamIdAttemptRoute
+  '/exams/$examId/results': typeof LearnerExamsExamIdResultsRoute
   '/exams/$examId': typeof LearnerExamsExamIdIndexRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
@@ -161,6 +179,8 @@ export interface FileRoutesById {
   '/_learner/courses/$slug': typeof LearnerCoursesSlugRoute
   '/_learner/courses/': typeof LearnerCoursesIndexRoute
   '/_learner/exams/': typeof LearnerExamsIndexRoute
+  '/_learner/exams/$examId/attempt': typeof LearnerExamsExamIdAttemptRoute
+  '/_learner/exams/$examId/results': typeof LearnerExamsExamIdResultsRoute
   '/_learner/exams/$examId/': typeof LearnerExamsExamIdIndexRoute
   '/_study/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
   '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
@@ -180,6 +200,8 @@ export interface FileRouteTypes {
     | '/courses/$slug'
     | '/courses/'
     | '/exams/'
+    | '/exams/$examId/attempt'
+    | '/exams/$examId/results'
     | '/exams/$examId/'
     | '/learn/$slug/lessons/$lessonId'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
@@ -195,6 +217,8 @@ export interface FileRouteTypes {
     | '/courses/$slug'
     | '/courses'
     | '/exams'
+    | '/exams/$examId/attempt'
+    | '/exams/$examId/results'
     | '/exams/$examId'
     | '/learn/$slug/lessons/$lessonId'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
@@ -214,6 +238,8 @@ export interface FileRouteTypes {
     | '/_learner/courses/$slug'
     | '/_learner/courses/'
     | '/_learner/exams/'
+    | '/_learner/exams/$examId/attempt'
+    | '/_learner/exams/$examId/results'
     | '/_learner/exams/$examId/'
     | '/_study/learn/$slug/lessons/$lessonId'
     | '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId'
@@ -329,6 +355,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LearnerExamsExamIdIndexRouteImport
       parentRoute: typeof LearnerRouteRoute
     }
+    '/_learner/exams/$examId/attempt': {
+      id: '/_learner/exams/$examId/attempt'
+      path: '/exams/$examId/attempt'
+      fullPath: '/exams/$examId/attempt'
+      preLoaderRoute: typeof LearnerExamsExamIdAttemptRouteImport
+      parentRoute: typeof LearnerRouteRoute
+    }
+    '/_learner/exams/$examId/results': {
+      id: '/_learner/exams/$examId/results'
+      path: '/exams/$examId/results'
+      fullPath: '/exams/$examId/results'
+      preLoaderRoute: typeof LearnerExamsExamIdResultsRouteImport
+      parentRoute: typeof LearnerRouteRoute
+    }
     '/_study/learn/$slug/lessons/$lessonId': {
       id: '/_study/learn/$slug/lessons/$lessonId'
       path: '/learn/$slug/lessons/$lessonId'
@@ -359,6 +399,8 @@ interface LearnerRouteRouteChildren {
   LearnerCoursesSlugRoute: typeof LearnerCoursesSlugRoute
   LearnerCoursesIndexRoute: typeof LearnerCoursesIndexRoute
   LearnerExamsIndexRoute: typeof LearnerExamsIndexRoute
+  LearnerExamsExamIdAttemptRoute: typeof LearnerExamsExamIdAttemptRoute
+  LearnerExamsExamIdResultsRoute: typeof LearnerExamsExamIdResultsRoute
   LearnerExamsExamIdIndexRoute: typeof LearnerExamsExamIdIndexRoute
 }
 
@@ -368,6 +410,8 @@ const LearnerRouteRouteChildren: LearnerRouteRouteChildren = {
   LearnerCoursesSlugRoute: LearnerCoursesSlugRoute,
   LearnerCoursesIndexRoute: LearnerCoursesIndexRoute,
   LearnerExamsIndexRoute: LearnerExamsIndexRoute,
+  LearnerExamsExamIdAttemptRoute: LearnerExamsExamIdAttemptRoute,
+  LearnerExamsExamIdResultsRoute: LearnerExamsExamIdResultsRoute,
   LearnerExamsExamIdIndexRoute: LearnerExamsExamIdIndexRoute,
 }
 
