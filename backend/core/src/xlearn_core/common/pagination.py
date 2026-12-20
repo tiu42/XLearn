@@ -1,7 +1,8 @@
 """Cursor pagination (8.1): keyset over (rank asc, at desc, id desc).
 
 ``rank`` is a small integer the query computes (due state, search relevance), ``at``
-a non-null timestamp and ``id`` the tie-breaker.
+a non-null timestamp and ``id`` the tie-breaker. A query may sort some ranks by ``at``
+ascending instead (the soonest exam first): ``after(..., ascending=True)`` for those.
 """
 
 from __future__ import annotations
@@ -59,13 +60,20 @@ class Cursor:
 
 
 def after(
-    cursor: Cursor, rank: ColumnElement[int], at: ColumnElement[Any], id_: ColumnElement[Any]
+    cursor: Cursor,
+    rank: ColumnElement[int],
+    at: ColumnElement[Any],
+    id_: ColumnElement[Any],
+    *,
+    ascending: bool = False,
 ) -> ColumnElement[bool]:
-    """Rows that come after ``cursor`` in the order rank asc, at desc, id desc."""
+    """Rows that come after ``cursor`` in the order rank asc, at desc, id desc; with
+    ``ascending``, the rank of the cursor is sorted by at asc (then id desc)."""
+    later = at > cursor.at if ascending else at < cursor.at
     return or_(
         rank > cursor.rank,
         and_(
             rank == cursor.rank,
-            or_(at < cursor.at, and_(at == cursor.at, id_ < cursor.id)),
+            or_(later, and_(at == cursor.at, id_ < cursor.id)),
         ),
     )
