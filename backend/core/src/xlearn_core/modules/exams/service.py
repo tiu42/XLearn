@@ -1,18 +1,30 @@
-"""My exams (UC-09) and the detail of one (UC-10). Exams never call AI (NFR-AI-08)."""
+"""My exams (UC-09), the detail of one (UC-10) and taking it (UC-11). Exams never call AI
+(NFR-AI-08)."""
 
 from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.db.models.exam import ExamAttempt, ExamAttemptStatus
+from xlearn_core.common.db.models.exam import Exam, ExamAttempt, ExamAttemptStatus
 from xlearn_core.common.pagination import Cursor, PageInfo
-from xlearn_core.modules.exams import repository
-from xlearn_core.modules.exams.repository import MyExamsFilter
+from xlearn_core.common.question_grading import KEYS
+from xlearn_core.modules.exams import attempts, exam_lock, repository
+from xlearn_core.modules.exams.repository import MyExamsFilter, PaperRow
 from xlearn_core.modules.exams.schemas import (
+    ExamAnswerInput,
+    ExamAnswerSaved,
+    ExamAttemptQuestion,
+    ExamAttemptView,
     ExamLearnerView,
+    ExamQuestion,
+    ExamQuestionOption,
+    ExamResponse,
+    ExamResult,
     ExamStart,
     ExamStartAction,
     ExamStartBlockedReason,
@@ -22,7 +34,7 @@ from xlearn_core.modules.exams.schemas import (
     MyExamRow,
     MyExamsPage,
 )
-from xlearn_core.modules.exams.seb import SebRequest, seb_verified
+from xlearn_core.modules.exams.seb import SebRequest
 from xlearn_shared.problem import ProblemError
 
 
@@ -93,7 +105,7 @@ def _start(
 
 
 async def get_exam(
-    db: AsyncSession, exam_id: uuid.UUID, user_id: uuid.UUID, seb: SebRequest
+    db: AsyncSession, redis: Redis, exam_id: uuid.UUID, user_id: uuid.UUID, seb: SebRequest
 ) -> ExamLearnerView:
     """UC-10. An exam the user is not a candidate of answers 404, like one that does not
     exist. One that needs SEB, opened elsewhere, answers 403 SEB_REQUIRED with its title
@@ -103,17 +115,16 @@ async def get_exam(
     if found is None:
         raise ProblemError(404, "NOT_FOUND", "Không tìm thấy kỳ thi")
     exam = found.exam
-    if not seb_verified(exam, seb):
-        raise ProblemError(
-            403,
-            "SEB_REQUIRED",
-            "Kỳ thi này chỉ làm được bằng Safe Exam Browser",
-            extensions={"examTitle": exam.title},
-        )
+    attempts.check_seb(exam, seb)
 
-    attempts = await repository.my_attempts(db, exam.id, user_id)
-    published = exam.results_published_at is not None and exam.results_published_at <= now
-    active = next((a for a in attempts if a.status == ExamAttemptStatus.IN_PROGRESS), None)
+    mine = await repository.my_attempts(db, exam.id, user_id)
+    active = next((a for a in mine if a.status == ExamAttemptStatus.IN_PROGRESS), None)
+    if active and now >= exam_lock.deadline(active, exam):
+        await attempts.open_attempt(db, user_id, active.id, seb, now, lock=True)
+        await db.commit()
+        await exam_lock.refresh(db, redis, user_id, now)
+        active = None
+    published = results_published(exam, now)
     max_attempts = exam.max_attempts + found.extra_attempts
     return ExamLearnerView(
         id=exam.id,
@@ -127,19 +138,28 @@ async def get_exam(
         duration_minutes=exam.duration_minutes + found.extra_minutes,
         question_count=found.question_count,
         max_attempts=max_attempts,
-        attempts_used=len(attempts),
+        attempts_used=len(mine),
         require_seb=exam.require_seb,
-        start=_start(found.state, active, len(attempts), max_attempts),
+        start=_start(found.state, active, len(mine), max_attempts),
         active_attempt_id=active.id if active else None,
         results_published=published,
-        my_attempts=[_attempt(a, published) for a in attempts],
+        my_attempts=[_attempt(a, published) for a in mine],
         server_now=now,
     )
 
 
+def results_published(exam: Exam, now: datetime) -> bool:
+    return exam.results_published_at is not None and exam.results_published_at <= now
+
+
+def score_shown(attempt: ExamAttempt, published: bool) -> bool:
+    """A PENDING_GRADING attempt has no final score yet (UC-12 2a), and nothing shows before
+    the instructor publishes the results (2b)."""
+    return published and attempt.status in (ExamAttemptStatus.SUBMITTED, ExamAttemptStatus.GRADED)
+
+
 def _attempt(attempt: ExamAttempt, published: bool) -> MyExamAttempt:
-    # A PENDING_GRADING attempt has no final score yet (UC-12 2a).
-    shown = published and attempt.status in (ExamAttemptStatus.SUBMITTED, ExamAttemptStatus.GRADED)
+    shown = score_shown(attempt, published)
     return MyExamAttempt(
         id=attempt.id,
         attempt_no=attempt.attempt_no,
@@ -149,4 +169,117 @@ def _attempt(attempt: ExamAttempt, published: bool) -> MyExamAttempt:
         score=float(attempt.score) if shown and attempt.score is not None else None,
         max_score=float(attempt.max_score) if shown and attempt.max_score is not None else None,
         passed=attempt.passed if shown else None,
+    )
+
+
+# ---------- Taking an exam (UC-11)
+
+
+async def start_attempt(
+    db: AsyncSession,
+    redis: Redis,
+    user_id: uuid.UUID,
+    exam_id: uuid.UUID,
+    seb: SebRequest,
+    client_ip: str | None,
+) -> tuple[ExamAttemptView, bool]:
+    try:
+        attempt, found, created = await attempts.start(db, user_id, exam_id, seb, client_ip)
+    except ProblemError:
+        await db.commit()  # keeps an attempt that expired on the way
+        await exam_lock.refresh(db, redis, user_id, attempts.now_utc())
+        raise
+    await db.commit()
+    now = attempts.now_utc()
+    await exam_lock.refresh(db, redis, user_id, now)
+    return await _attempt_view(db, attempt, found.exam, found.course_title, now), created
+
+
+async def get_attempt(
+    db: AsyncSession, redis: Redis, user_id: uuid.UUID, attempt_id: uuid.UUID, seb: SebRequest
+) -> ExamAttemptView:
+    now = attempts.now_utc()
+    opened = await attempts.open_attempt(db, user_id, attempt_id, seb, now)
+    await db.commit()
+    if opened.attempt.status != ExamAttemptStatus.IN_PROGRESS:
+        await exam_lock.refresh(db, redis, user_id, now)
+    course_title = await repository.course_title(db, opened.exam.course_id)
+    return await _attempt_view(db, opened.attempt, opened.exam, course_title, now)
+
+
+async def save_answer(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    attempt_id: uuid.UUID,
+    position: int,
+    answer: ExamAnswerInput,
+    seb: SebRequest,
+) -> ExamAnswerSaved:
+    saved_at = await attempts.save_answer(db, user_id, attempt_id, position, answer, seb)
+    await db.commit()
+    return ExamAnswerSaved(position=position, saved_at=saved_at)
+
+
+async def submit_attempt(
+    db: AsyncSession, redis: Redis, user_id: uuid.UUID, attempt_id: uuid.UUID, seb: SebRequest
+) -> ExamResult:
+    opened = await attempts.submit_by_learner(db, user_id, attempt_id, seb)
+    await db.commit()
+    now = attempts.now_utc()
+    await exam_lock.refresh(db, redis, user_id, now)
+    attempt = opened.attempt
+    shown = score_shown(attempt, results_published(opened.exam, now))
+    return ExamResult(
+        attempt_id=attempt.id,
+        exam_id=attempt.exam_id,
+        status=attempt.status,
+        submitted_at=attempt.submitted_at,
+        auto_submitted=attempt.auto_submitted,
+        score=float(attempt.score) if shown and attempt.score is not None else None,
+        max_score=float(attempt.max_score) if shown and attempt.max_score is not None else None,
+        passed=attempt.passed if shown else None,
+    )
+
+
+async def _attempt_view(
+    db: AsyncSession, attempt: ExamAttempt, exam: Exam, course_title: str | None, now: datetime
+) -> ExamAttemptView:
+    taking = attempt.status == ExamAttemptStatus.IN_PROGRESS
+    rows = await repository.list_paper(db, attempt.id) if taking else []
+    return ExamAttemptView(
+        id=attempt.id,
+        exam_id=exam.id,
+        exam_title=exam.title,
+        course_title=course_title,
+        attempt_no=attempt.attempt_no,
+        status=attempt.status,
+        started_at=attempt.started_at,
+        deadline_at=exam_lock.deadline(attempt, exam),
+        server_now=now,
+        last_saved_at=await repository.last_saved_at(db, attempt.id),
+        require_seb=exam.require_seb,
+        questions=[_paper_question(row) for row in rows],
+    )
+
+
+def _paper_question(row: PaperRow) -> ExamAttemptQuestion:
+    aq, version = row.question, row.version
+    texts = {option["id"]: option["text"] for option in version.options or ()}
+    order = aq.option_order
+    response: dict[str, Any] | None = row.answer.response if row.answer else None
+    return ExamAttemptQuestion(
+        position=aq.position,
+        points=float(aq.points),
+        question=ExamQuestion(
+            type=row.type,
+            stem=version.stem,
+            options=[
+                ExamQuestionOption(key=KEYS[i], text=texts[option_id])
+                for i, option_id in enumerate(order)
+            ]
+            if order is not None
+            else None,
+        ),
+        response=ExamResponse.model_validate(response) if response else None,
+        flagged=row.answer.flagged if row.answer else False,
     )

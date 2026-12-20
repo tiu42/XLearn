@@ -1,4 +1,4 @@
-"""SQLAlchemy models for schema exam (7.7): what the exam list reads so far.
+"""SQLAlchemy models for schema exam (7.7): exams, their candidates, attempts and answers.
 
 Nothing here refers to schema ai, and the AI service's database role cannot read this schema
 (NFR-AI-08).
@@ -10,9 +10,20 @@ import enum
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, SmallInteger, String, Text, func
-from sqlalchemy.dialects.postgresql import ARRAY, INET
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from xlearn_core.common.db.models.bank import QuestionDifficulty
@@ -172,3 +183,47 @@ class ExamAttempt(Base):
     passed: Mapped[bool | None] = mapped_column(Boolean)
     seb_verified: Mapped[bool] = mapped_column(Boolean, server_default="false")
     client_ip: Mapped[str | None] = mapped_column(INET)
+
+
+class ExamAttemptQuestion(Base):
+    """A question of an attempt's paper, fixed when the attempt starts (UC-11 step 3)."""
+
+    __tablename__ = "exam_attempt_questions"
+    __table_args__ = {"schema": "exam"}
+
+    attempt_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("exam.exam_attempts.id"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, primary_key=True)  # from 1, as shown
+    question_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bank.questions.id"))
+    question_version_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bank.question_versions.id"))
+    points: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    # Option ids in the order shown; the candidate's keys A, B, … index into it.
+    option_order: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+
+
+class ExamAnswer(Base):
+    """The candidate's answer to one question (UC-11 step 4), graded on submit (step 6)."""
+
+    __tablename__ = "exam_answers"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["attempt_id", "position"],
+            ["exam.exam_attempt_questions.attempt_id", "exam.exam_attempt_questions.position"],
+        ),
+        {"schema": "exam"},
+    )
+
+    attempt_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    position: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    # {selectedKeys: [..]} or {textAnswer: ".."}; null: not answered.
+    response: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    flagged: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Null for a SHORT_TEXT answer waiting for the instructor (UC-11 6a).
+    is_correct: Mapped[bool | None] = mapped_column(Boolean)
+    auto_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    manual_score: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    graded_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    grade_reason: Mapped[str | None] = mapped_column(String(500))
