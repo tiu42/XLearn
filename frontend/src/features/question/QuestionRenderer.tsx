@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 import type { Answer, Option, QuestionType } from './answer'
@@ -34,6 +35,7 @@ export function QuestionRenderer({
     return (
       <TextAnswer
         key={name}
+        long={type === 'SHORT_TEXT'}
         value={answer?.textAnswer ?? ''}
         labelledBy={labelledBy}
         onChange={(text) => onChange(text.trim() ? { textAnswer: text } : null)}
@@ -121,10 +123,13 @@ export function ChoiceIndicator({
 }
 
 function TextAnswer({
+  long,
   value,
   labelledBy,
   onChange,
 }: {
+  /** SHORT_TEXT (exams only): a few sentences, in a text area. */
+  long: boolean
   value: string
   labelledBy: string
   onChange: (text: string) => void
@@ -142,21 +147,22 @@ function TextAnswer({
   const onLeave = useEffectEvent(() => commit(text))
   useEffect(() => () => onLeave(), [])
 
-  return (
-    <Input
-      aria-labelledby={labelledBy}
-      value={text}
-      maxLength={2000}
-      placeholder="Nhập câu trả lời của bạn"
-      autoComplete="off"
-      className="h-12 text-[15px]"
-      onChange={(event) => {
-        const next = event.target.value
-        setText(next)
-        clearTimeout(timer.current)
-        timer.current = setTimeout(() => commit(next), TYPING_PAUSE_MS)
-      }}
-      onBlur={() => commit(text)}
-    />
+  const props = {
+    'aria-labelledby': labelledBy,
+    value: text,
+    placeholder: 'Nhập câu trả lời của bạn',
+    autoComplete: 'off',
+    onChange: (event: { target: { value: string } }) => {
+      const next = event.target.value
+      setText(next)
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => commit(next), TYPING_PAUSE_MS)
+    },
+    onBlur: () => commit(text),
+  }
+  return long ? (
+    <Textarea {...props} maxLength={20000} rows={6} className="text-[15px] leading-6" />
+  ) : (
+    <Input {...props} maxLength={2000} className="h-12 text-[15px]" />
   )
 }
