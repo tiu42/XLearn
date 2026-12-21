@@ -81,6 +81,10 @@ const MESSAGES: Record<string, string> = {
   COVER_TOO_LARGE: 'Ảnh bìa tối đa 5 MB.',
   COVER_TOO_SMALL: 'Ảnh bìa cần tối thiểu 1280×720.',
   COVER_UNREADABLE: 'Không đọc được ảnh này. Chọn ảnh JPEG, PNG hoặc WebP khác.',
+  FILE_TOO_LARGE: 'Video tối đa 4 GB.',
+  UNSUPPORTED_MEDIA_TYPE: 'Chọn video MP4, MOV, WebM hoặc MKV.',
+  UPLOAD_CLOSED: 'Lần tải lên này đã kết thúc. Hãy tải video lên lại.',
+  UPLOAD_INCOMPLETE: 'Tệp chưa được tải lên đủ. Hãy tải video lên lại.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 

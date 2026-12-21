@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Controller, type UseFormReturn } from 'react-hook-form'
+import { Controller, useWatch, type UseFormReturn } from 'react-hook-form'
 
 import { formatDay, vnDay } from '@/components/app/course/format'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,7 @@ import { lessonNumbers } from '@/features/authoring/outline/format'
 
 import type { AuthoringLesson } from './api'
 import type { LessonValues } from './form'
+import { videoMinutes } from './video/minutes'
 
 /** "Cài đặt bài học" (Figma 318:19455), without the attachments, which come later. */
 export function LessonSettings({
@@ -24,6 +25,9 @@ export function LessonSettings({
 }) {
   const uid = useId()
   const { errors } = form.formState
+  const isVideo = lesson.type === 'VIDEO'
+  const typedMinutes = useWatch({ control: form.control, name: 'estimatedMinutes' })
+  const minutes = videoMinutes(lesson.video)
   const numbers = lessonNumbers(outline)
   const lessons = outline.modules.flatMap((m) => m.lessons)
   const at = lessons.findIndex((l) => l.id === lesson.id)
@@ -52,6 +56,20 @@ export function LessonSettings({
           {...form.register('estimatedMinutes')}
         />
       </FormField>
+      {minutes && typedMinutes.trim() !== String(minutes) ? (
+        <button
+          type="button"
+          className="-mt-3 self-start rounded text-[13px] leading-5 text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          onClick={() =>
+            form.setValue('estimatedMinutes', String(minutes), {
+              shouldDirty: true,
+              shouldValidate: true,
+            })
+          }
+        >
+          Lấy theo video ({minutes} phút)
+        </button>
+      ) : null}
       <FormField
         id={`${uid}-needed`}
         label="Bài điều kiện"
@@ -79,32 +97,72 @@ export function LessonSettings({
           ))}
         </Select>
       </FormField>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <label htmlFor={`${uid}-required`} className="text-sm leading-[21px] font-semibold">
-            Bài bắt buộc
-          </label>
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            Tính vào điều kiện hoàn thành khóa.
-          </p>
-        </div>
-        <Controller
-          control={form.control}
-          name="isRequired"
-          render={({ field }) => (
-            <Switch
-              id={`${uid}-required`}
-              ref={field.ref}
-              checked={field.value}
-              onBlur={field.onBlur}
-              onCheckedChange={field.onChange}
-              className="mt-0.5"
-            />
-          )}
-        />
-      </div>
+      <SettingSwitch
+        form={form}
+        name="isRequired"
+        title="Bài bắt buộc"
+        description="Tính vào điều kiện hoàn thành khóa."
+      />
+      {isVideo ? (
+        <>
+          <SettingSwitch
+            form={form}
+            name="allowSeekForward"
+            title="Cho phép tua tới"
+            description="Tắt thì người học không tua quá phần đã xem."
+          />
+          <div className="rounded-xl bg-subtle px-3.5 py-3">
+            <p className="text-sm leading-[21px] font-semibold">Hoàn thành bài</p>
+            <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+              Khi người học xem ≥ 90% video; phần tua qua không tính. Câu hỏi giữa video không là
+              điều kiện hoàn thành.
+            </p>
+          </div>
+        </>
+      ) : null}
       <Version lesson={lesson} courseStatus={outline.courseStatus} />
     </aside>
+  )
+}
+
+function SettingSwitch({
+  form,
+  name,
+  title,
+  description,
+}: {
+  form: UseFormReturn<LessonValues>
+  name: 'isRequired' | 'allowSeekForward'
+  title: string
+  description: string
+}) {
+  const id = useId()
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <label htmlFor={id} className="text-sm leading-[21px] font-semibold">
+          {title}
+        </label>
+        <p id={`${id}-about`} className="text-[13px] leading-5 text-muted-foreground">
+          {description}
+        </p>
+      </div>
+      <Controller
+        control={form.control}
+        name={name}
+        render={({ field }) => (
+          <Switch
+            id={id}
+            ref={field.ref}
+            aria-describedby={`${id}-about`}
+            checked={field.value}
+            onBlur={field.onBlur}
+            onCheckedChange={field.onChange}
+            className="mt-0.5"
+          />
+        )}
+      />
+    </div>
   )
 }
 
@@ -142,7 +200,11 @@ function Version({
       {live ? (
         <p className={isText ? 'mt-1.5 text-muted-foreground' : 'text-muted-foreground'}>
           Tên và cài đặt có hiệu lực với người học ngay khi lưu
-          {isText ? '; nội dung chờ lần xuất bản tới.' : '.'}
+          {isText
+            ? '; nội dung chờ lần xuất bản tới.'
+            : lesson.type === 'VIDEO'
+              ? '; video và “Cho phép tua tới” chờ lần xuất bản tới.'
+              : '.'}
         </p>
       ) : null}
     </div>

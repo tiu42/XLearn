@@ -663,9 +663,119 @@ export interface paths {
         head?: never;
         /**
          * Sửa cài đặt và nội dung bài
-         * @description Chỉ đổi các trường được gửi. Tên và cài đặt có hiệu lực ngay; body (chỉ bài TEXT) được lưu thành phiên bản nháp mới, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này.
+         * @description Chỉ đổi các trường được gửi. Tên và cài đặt chung có hiệu lực ngay; body (chỉ bài TEXT) và allowSeekForward (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này.
          */
         patch: operations["updateLesson"];
+        trace?: never;
+    };
+    "/lessons/{lessonId}/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt video vừa tải lên làm bản nháp của bài (UC-16 2a)
+         * @description Video do chính người gọi tải lên và đã gửi đủ (đang xử lý cũng được). Người học vẫn xem video cũ cho tới lần xuất bản sau. Không đổi ETag của bài.
+         */
+        put: operations["setLessonVideo"];
+        post?: never;
+        /** Bỏ video nháp, giữ video của bản xuất bản */
+        delete: operations["dropLessonVideoDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bắt đầu tải một video lên theo từng phần
+         * @description MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.
+         */
+        post: operations["createUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Trạng thái xử lý video
+         * @description Cho người đã tải lên và người phụ trách khóa có dùng video; người khác nhận 404.
+         */
+        get: operations["getMedia"];
+        put?: never;
+        post?: never;
+        /**
+         * Hủy lần tải lên đang dở
+         * @description Tải xong rồi thì không làm gì.
+         */
+        delete: operations["cancelUpload"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/parts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** URL có chữ ký (1 giờ) để gửi từng phần */
+        post: operations["signUploadParts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Báo đã gửi đủ các phần; Content Worker chuyển mã ở nền
+         * @description Gọi lại không đổi kết quả.
+         */
+        post: operations["completeUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/lessons/{lessonId}/slides": {
@@ -1677,6 +1787,25 @@ export interface components {
         RemoveLearnerInput: {
             reason: string;
         };
+        MediaAsset: {
+            id: components["schemas"]["Uuid"];
+            /** @enum {string} */
+            kind: "VIDEO" | "IMAGE" | "DOCUMENT";
+            /** @enum {string} */
+            status: "UPLOADING" | "PROCESSING" | "READY" | "FAILED";
+            originalFilename: string | null;
+            sizeBytes: number;
+            durationMs: number | null;
+            processingPct: number;
+            /** @description UNREADABLE, NO_VIDEO, PROCESSING_FAILED, UPLOAD_CANCELED, UPLOAD_EXPIRED */
+            failureCode: string | null;
+            /**
+             * Format: uri
+             * @description URL có chữ ký để phát, hết hạn sau 6 giờ; null khi chưa READY
+             */
+            url: string | null;
+            createdAt: components["schemas"]["Timestamp"];
+        };
         AuthoringLesson: {
             id: components["schemas"]["Uuid"];
             courseId: components["schemas"]["Uuid"];
@@ -1694,6 +1823,12 @@ export interface components {
             savedAt: components["schemas"]["Timestamp"] | null;
             publishedRevisionNo: number | null;
             publishedAt: components["schemas"]["Timestamp"] | null;
+            /** @description Bài VIDEO: bản nháp, không có thì bản đã xuất bản */
+            allowSeekForward: boolean;
+            /** @description Bài VIDEO: video nháp, không có thì video của bản xuất bản; có thể đang xử lý hoặc lỗi */
+            video: components["schemas"]["MediaAsset"] | null;
+            /** @description Bài VIDEO: video của bản xuất bản */
+            publishedVideo: components["schemas"]["MediaAsset"] | null;
             updatedAt: components["schemas"]["Timestamp"];
         };
         /** @description Mốc hiển thị trên thanh tiến trình cho Learner — không kèm đề (8.5) */
@@ -1712,7 +1847,7 @@ export interface components {
              */
             url: string;
             /**
-             * @description MP4: tệp gốc, phát bằng thẻ video. HLS có khi UC-16 chuyển mã video tải lên
+             * @description Hiện luôn là MP4, phát bằng thẻ video; HLS để dành
              * @enum {string}
              */
             format: "MP4" | "HLS";
@@ -1794,6 +1929,30 @@ export interface components {
             prerequisiteLessonId?: components["schemas"]["Uuid"] | null;
             /** @description Chỉ bài TEXT; khối và nhãn lạ bị từ chối, thuộc tính lạ bị bỏ, mỗi khối ngoài cùng có attrs.id */
             body?: Record<string, never>;
+            /** @description Chỉ bài VIDEO; lưu nháp, chờ lần xuất bản sau */
+            allowSeekForward?: boolean;
+        };
+        LessonVideoInput: {
+            mediaId: components["schemas"]["Uuid"];
+        };
+        MediaUploadInput: {
+            filename: string;
+            sizeBytes: number;
+        };
+        MediaUpload: {
+            mediaId: components["schemas"]["Uuid"];
+            partSizeBytes: number;
+            partCount: number;
+        };
+        MediaPartsInput: {
+            partNumbers: number[];
+        };
+        MediaParts: {
+            parts: {
+                partNumber: number;
+                /** Format: uri */
+                url: string;
+            }[];
         };
         SlideDeckLearnerView: {
             lessonId: components["schemas"]["Uuid"];
@@ -2377,6 +2536,7 @@ export interface components {
         IfMatch: string;
         EnrollmentId: components["schemas"]["Uuid"];
         LessonId: components["schemas"]["Uuid"];
+        MediaId: components["schemas"]["Uuid"];
         CertificateId: components["schemas"]["Uuid"];
         AttemptId: components["schemas"]["Uuid"];
         /** @description Thứ tự câu trong lượt, từ 1 */
@@ -3454,6 +3614,233 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    setLessonVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonVideoInput"];
+            };
+        };
+        responses: {
+            /** @description Bài học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    dropLessonVideoDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bài học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaUploadInput"];
+            };
+        };
+        responses: {
+            /** @description Đã mở */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUpload"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Video quá 4 GB (FILE_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Định dạng không hỗ trợ (UNSUPPORTED_MEDIA_TYPE) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trạng thái */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaAsset"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    cancelUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã hủy */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    signUploadParts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaPartsInput"];
+            };
+        };
+        responses: {
+            /** @description URL từng phần */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaParts"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Đã tải xong hoặc đã hủy (UPLOAD_CLOSED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    completeUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã nhận, status = PROCESSING */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaAsset"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Chưa gửi đủ các phần (UPLOAD_INCOMPLETE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getLessonSlides: {

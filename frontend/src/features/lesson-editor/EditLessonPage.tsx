@@ -32,6 +32,9 @@ import { lessonSchema, toPatch, toValues, type LessonValues } from './form'
 import { LessonSettings } from './LessonSettings'
 import { LessonTree } from './LessonTree'
 import { TextEditor } from './TextEditor'
+import { useVideoUpload } from './video/useVideoUpload'
+import { videoMinutes } from './video/minutes'
+import { VideoPanel } from './video/VideoPanel'
 
 /** Someone else saved the lesson first. */
 const isConflict = (error: Error | null) =>
@@ -71,6 +74,8 @@ export function EditLessonPage({ lessonId }: { lessonId: string }) {
   )
 }
 
+type VideoField = 'video' | 'publishedVideo'
+
 function Editor({
   initial,
   outline,
@@ -105,6 +110,11 @@ function Editor({
   })
   const textChanged = isText && text !== savedText
   const isDirty = form.formState.isDirty || textChanged
+  /** The video is saved by itself; what is typed in the form stays, and so does its ETag. */
+  function showVideo({ video, publishedVideo }: Pick<LoadedLesson['lesson'], VideoField>) {
+    setLoaded((now) => ({ ...now, lesson: { ...now.lesson, video, publishedVideo } }))
+  }
+  const upload = useVideoUpload(lesson, showVideo)
   const preview = usePreview()
   const { failure, clear, showInvalid, showError } = useSaveFailure()
   const [notice, setNotice] = useState<string | null>(null)
@@ -115,7 +125,10 @@ function Editor({
     clear()
     const body = textChanged ? bodyOf(editor) : undefined
     const sent = form.getValues()
-    const patch = { ...toPatch(lesson, values), ...(body && { body: body as LessonPatch['body'] }) }
+    const patch: LessonPatch = {
+      ...toPatch(lesson, values),
+      ...(body && { body: body as LessonPatch['body'] }),
+    }
     if (Object.keys(patch).length === 0) {
       form.reset(toValues(lesson)) // only spaces, say
       return
@@ -175,7 +188,15 @@ function Editor({
   return (
     <form noValidate onSubmit={(e) => void submit(e)}>
       <SaveFailedToast failure={failure} title="Chưa lưu được bài học" onClose={clear} />
-      <LeaveGuard isDirty={() => isDirty} of="bài học" />
+      <LeaveGuard
+        isDirty={() => isDirty || upload.running !== null}
+        of="bài học"
+        loses={
+          upload.running
+            ? `Video đang tải lên sẽ bị hủy${isDirty ? ', các thay đổi chưa lưu sẽ mất' : ''}.`
+            : undefined
+        }
+      />
       {preview.isOpen ? (
         <LessonPreviewOverlay
           courseId={lesson.courseId}
@@ -266,7 +287,23 @@ function Editor({
               {...form.register('title')}
             />
           </FormField>
-          {isText ? <TextEditor editor={editor} /> : <SavedContent lessonId={lesson.id} />}
+          {isText ? (
+            <TextEditor editor={editor} />
+          ) : lesson.type === 'VIDEO' ? (
+            <VideoPanel
+              lesson={lesson}
+              upload={upload}
+              onVideo={(next, isReady) => {
+                showVideo(next)
+                const minutes = videoMinutes(next.video)
+                if (isReady && minutes && !form.getValues('estimatedMinutes')) {
+                  form.setValue('estimatedMinutes', String(minutes), { shouldDirty: true })
+                }
+              }}
+            />
+          ) : (
+            <SavedContent lessonId={lesson.id} />
+          )}
         </section>
         <LessonSettings form={form} lesson={lesson} outline={outline} />
       </div>
@@ -274,7 +311,7 @@ function Editor({
   )
 }
 
-/** Video, slides and quizzes: what is there, to look at only for now. */
+/** Slides and quizzes: what is there, to look at only for now. */
 function SavedContent({ lessonId }: { lessonId: string }) {
   const query = useQuery(lessonPreviewQuery(lessonId))
   if (query.isError) return <LoadFailed onRetry={() => void query.refetch()} />
