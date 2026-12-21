@@ -157,6 +157,14 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
             .group_by(VideoCheckpoint.lesson_id)
         )
     }
+    checkpoints |= {
+        lesson_id: count
+        for lesson_id, count in await db.execute(
+            select(Lesson.id, func.jsonb_array_length(Lesson.draft_checkpoints)).where(
+                Lesson.id.in_(ids), Lesson.draft_checkpoints.is_not(None)
+            )
+        )
+    }
     slides = {
         lesson_id: count
         for lesson_id, count in await db.execute(

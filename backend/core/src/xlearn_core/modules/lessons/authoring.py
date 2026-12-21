@@ -1,9 +1,9 @@
 """Editing one lesson (UC-16 steps 2, 4 and 5). Adding, moving and deleting lessons is in the
 Courses module (outline.py).
 
-The text of a lesson, its video and whether learners may skip ahead have a draft: learners keep
-the published ones until the next publishing. Its title and settings have none and reach them at
-once (21/12/2026).
+The text of a lesson, its video, the questions in it and whether learners may skip ahead have a
+draft: learners keep the published ones until the next publishing. Its title and settings have
+none and reach them at once (21/12/2026).
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from xlearn_core.common.lesson_completion import recount_course
 from xlearn_core.common.lesson_video import draft_video, published_video
 from xlearn_core.common.managed_courses import content_changed, lock_content, managed_lesson
 from xlearn_core.common.media import media_view
-from xlearn_core.modules.lessons import repository, rich_text
+from xlearn_core.modules.lessons import checkpoint_authoring, repository, rich_text
 from xlearn_core.modules.lessons.authoring_schemas import AuthoringLesson, LessonPatch
 from xlearn_shared.ids import uuid7
 from xlearn_shared.problem import FieldError, ProblemError
@@ -83,6 +83,9 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
         ),
         video=media_view(video) if video else None,
         published_video=media_view(live) if live else None,
+        checkpoints=(
+            await checkpoint_authoring.view(db, lesson) if lesson.type == LessonType.VIDEO else []
+        ),
         updated_at=lesson.updated_at,
     )
 
@@ -119,6 +122,9 @@ async def update_lesson(
         _require_video(lesson, "allowSeekForward")
         changed = patch.allow_seek_forward != lesson.allow_seek_forward
         lesson.draft_allow_seek_forward = patch.allow_seek_forward if changed else None
+    if patch.checkpoints is not None:
+        _require_video(lesson, "checkpoints")
+        await checkpoint_authoring.save(db, lesson, patch.checkpoints)
 
     now = await content_changed(db, course)
     lesson.updated_at = now

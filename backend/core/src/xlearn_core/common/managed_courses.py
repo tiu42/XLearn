@@ -90,6 +90,7 @@ def has_unpublished_changes() -> ColumnElement[bool]:
         ),
         Lesson.draft_video_id.is_not(None),
         Lesson.draft_allow_seek_forward.is_not(None),
+        Lesson.draft_checkpoints.is_not(None),
     )
 
 

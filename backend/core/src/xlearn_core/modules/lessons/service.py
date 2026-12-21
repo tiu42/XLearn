@@ -15,8 +15,8 @@ from xlearn_core.common.lesson_access import open_lesson
 from xlearn_core.common.lesson_video import draft_video, is_playable, main_video, playback_url
 from xlearn_core.common.managed_courses import managed_lesson
 from xlearn_core.common.storage import signed_url
-from xlearn_core.common.video_checkpoints import CheckpointState, markers
-from xlearn_core.modules.lessons import repository
+from xlearn_core.common.video_checkpoints import markers
+from xlearn_core.modules.lessons import checkpoint_authoring, repository
 from xlearn_core.modules.lessons.schemas import (
     LessonLearnerView,
     LessonPreview,
@@ -127,11 +127,9 @@ async def preview_lesson(
                 duration_ms=video.duration_ms or 0,
                 max_position_ms=0,
                 allow_seek_forward=True,
-                # What the instructor may have answered as a learner is not theirs to see here.
-                checkpoints=[
-                    marker.model_copy(update={"state": CheckpointState.PENDING})
-                    for marker in await markers(db, user.user_id, lesson.id)
-                ],
+                checkpoints=await checkpoint_authoring.preview_markers(
+                    db, lesson, video.duration_ms or 0
+                ),
             )
             if video
             else None,

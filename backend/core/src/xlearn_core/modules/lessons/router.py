@@ -5,14 +5,15 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.auth.deps import AuthenticatedUser, CurrentUser, require_roles
 from xlearn_core.common.db.session import get_session
-from xlearn_core.modules.lessons import authoring, service
+from xlearn_core.modules.lessons import authoring, checkpoint_authoring, service
 from xlearn_core.modules.lessons.authoring_schemas import (
     AuthoringLesson,
+    CheckpointQuestionChoices,
     LessonPatch,
     LessonVideoInput,
 )
@@ -115,3 +116,18 @@ async def drop_lesson_video_draft(
     lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
 ) -> AuthoringLesson:
     return _tagged(response, await authoring.set_video(db, user, lesson_id, None))
+
+
+@router.get(
+    "/courses/{courseId}/checkpoint-questions",
+    operation_id="listCheckpointQuestions",
+    response_model=CheckpointQuestionChoices,
+)
+async def list_checkpoint_questions(
+    user: Instructor,
+    db: Db,
+    course_id: Annotated[uuid.UUID, Path(alias="courseId")],
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    topic_id: Annotated[uuid.UUID | None, Query(alias="topicId")] = None,
+) -> CheckpointQuestionChoices:
+    return await checkpoint_authoring.list_questions(db, user, course_id, q, topic_id)
