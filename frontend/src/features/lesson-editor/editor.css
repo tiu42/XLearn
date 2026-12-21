@@ -1,0 +1,101 @@
+/* The text while it is edited looks as learners see it: keep in step with
+   features/lesson/RichText.tsx. */
+@reference "../../styles/globals.css";
+
+.lesson-editor {
+  @apply min-h-[420px] wrap-anywhere outline-none;
+
+  > * + * {
+    @apply mt-4;
+  }
+  p {
+    @apply text-base leading-[27px] text-text-secondary;
+  }
+  h2 {
+    @apply text-xl leading-7 font-semibold;
+  }
+  h3 {
+    @apply text-[17px] leading-6 font-semibold;
+  }
+  ul {
+    @apply list-disc space-y-2.5 pl-5 marker:text-primary;
+  }
+  ol {
+    @apply list-decimal space-y-2.5 pl-6 marker:font-semibold;
+  }
+  li {
+    @apply space-y-2.5 pl-1;
+  }
+  blockquote {
+    @apply space-y-2.5 border-l-[3px] pl-4;
+  }
+  hr.ProseMirror-selectednode {
+    @apply outline-2 outline-ring;
+  }
+  pre {
+    @apply overflow-x-auto rounded-xl bg-subtle px-[18px] py-4 font-mono text-sm leading-6;
+  }
+  strong {
+    @apply font-semibold text-foreground;
+  }
+  :not(pre) > code {
+    @apply rounded-md bg-subtle px-1.5 py-0.5 font-mono text-[0.9em] text-foreground;
+  }
+  a {
+    @apply font-medium text-primary underline underline-offset-2;
+  }
+
+  [data-callout] {
+    @apply space-y-2.5 rounded-xl bg-warning-subtle px-[18px] py-4;
+
+    &::before {
+      @apply mb-2.5 block text-[11px] leading-[14px] font-semibold text-warning uppercase;
+      content: 'Lưu ý';
+    }
+    p {
+      @apply text-sm leading-[21px];
+    }
+  }
+  [data-callout='example'] {
+    @apply border bg-panel;
+
+    &::before {
+      @apply text-muted-foreground;
+      content: 'Ví dụ';
+    }
+  }
+
+  .tableWrapper {
+    @apply overflow-x-auto rounded-xl border;
+  }
+  table {
+    @apply w-full border-collapse text-left;
+  }
+  tr + tr {
+    @apply border-t;
+  }
+  th,
+  td {
+    @apply relative min-w-32 px-4 py-2.5 align-top font-normal not-first:border-l;
+
+    p {
+      @apply text-sm leading-[21px];
+    }
+  }
+  th {
+    @apply bg-panel;
+
+    p {
+      @apply font-semibold text-foreground;
+    }
+  }
+  .selectedCell::after {
+    @apply pointer-events-none absolute inset-0 bg-primary/10;
+    content: '';
+  }
+
+  .lesson-editor-empty > & > p:first-child::before {
+    @apply pointer-events-none float-left h-0 text-muted-foreground;
+    content: 'Viết nội dung bài học…';
+  }
+}

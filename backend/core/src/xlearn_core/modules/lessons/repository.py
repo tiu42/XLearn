@@ -9,21 +9,15 @@ from decimal import Decimal
 from sqlalchemy import Row, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import (
-    ContentStatus,
-    Course,
-    Lesson,
     LessonRevision,
     MediaAsset,
-    Module,
     Quiz,
     QuizSlot,
     Slide,
     SlideDeck,
     SlideDeckStatus,
 )
-from xlearn_core.common.managed_courses import managed_by
 
 
 async def find_revision(db: AsyncSession, revision_id: uuid.UUID) -> LessonRevision | None:
@@ -59,24 +53,6 @@ async def _list_slides(db: AsyncSession, deck_id: uuid.UUID | None) -> Sequence[
         .order_by(Slide.position)
     )
     return rows.all()
-
-
-async def find_managed_lesson(
-    db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID
-) -> Lesson | None:
-    """A lesson of a course the user manages, published or not; archived ones are gone."""
-    lesson: Lesson | None = await db.scalar(
-        select(Lesson)
-        .join(Module, Module.id == Lesson.module_id)
-        .join(Course, Course.id == Lesson.course_id)
-        .where(
-            Lesson.id == lesson_id,
-            Lesson.status != ContentStatus.ARCHIVED,
-            Module.status != ContentStatus.ARCHIVED,
-            managed_by(user),
-        )
-    )
-    return lesson
 
 
 async def find_quiz(db: AsyncSession, lesson_id: uuid.UUID) -> tuple[Quiz, int, Decimal] | None:

@@ -20,6 +20,11 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Uuid' }
+    ModuleId:
+      name: moduleId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
     LessonId:
       name: lessonId
       in: path

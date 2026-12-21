@@ -239,6 +239,9 @@ class Module(Base):
         pg_enum(ContentStatus, "content_status", "content"),
         server_default=ContentStatus.DRAFT.value,
     )
+    # Soft delete (UC-16 6a); what is deleted is ARCHIVED too.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -273,6 +276,9 @@ class Lesson(Base):
     )
     # Video lessons: learners may skip ahead of what they have watched (UC-05 3a).
     allow_seek_forward: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    # Soft delete (UC-16 6a); what is deleted is ARCHIVED too.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

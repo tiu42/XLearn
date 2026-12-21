@@ -10,7 +10,14 @@ import {
 import { Button } from '@/components/ui/button'
 
 /** Asks before leaving the page while `isDirty()`; closing the tab gets the browser's own. */
-export function LeaveGuard({ isDirty }: { isDirty: () => boolean }) {
+export function LeaveGuard({
+  isDirty,
+  of = 'khóa học',
+}: {
+  isDirty: () => boolean
+  /** What is being edited. */
+  of?: string
+}) {
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname && isDirty(),
     enableBeforeUnload: isDirty,
@@ -24,7 +31,7 @@ export function LeaveGuard({ isDirty }: { isDirty: () => boolean }) {
       <AlertDialogContent>
         <AlertDialogTitle>Rời trang khi chưa lưu?</AlertDialogTitle>
         <AlertDialogDescription>
-          Các thay đổi chưa lưu của khóa học sẽ mất.
+          Các thay đổi chưa lưu của {of} sẽ mất.
         </AlertDialogDescription>
         <AlertDialogFooter>
           <Button

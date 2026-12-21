@@ -21,6 +21,39 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      patch:
+        tags: [Lessons]
+        operationId: updateLesson
+        summary: 'Sửa cài đặt và nội dung bài'
+        description: 'Chỉ đổi các trường được gửi. Tên và cài đặt có hiệu lực ngay; body (chỉ bài TEXT) được lưu thành phiên bản nháp mới, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.lessons, content.lesson_revisions, learning.enrollments
+        parameters: [ { $ref: '../common.yaml#/components/parameters/IfMatch' } ]
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LessonPatch' } } } }
+        responses:
+          '200': { description: Đã sửa, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringLesson' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '412': { $ref: '../common.yaml#/components/responses/PreconditionFailed' }
+      delete:
+        tags: [Courses]
+        operationId: deleteLesson
+        summary: 'Xóa bài; bài đã có người học thì lưu trữ (UC-16 6a)'
+        description: 'Bài khác đang cần bài này sẽ không còn bài điều kiện. Tiến độ của người học được tính lại.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.modules, content.lessons, learning.lesson_progress, learning.enrollments
+        responses:
+          '200': { description: Cây sau khi xóa, content: { application/json: { schema: { $ref: './courses.yaml#/components/schemas/AuthoringOutline' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
     lessonSlidesLearner:
       parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
       get:
@@ -54,7 +87,69 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    lessonRestore:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      post:
+        tags: [Courses]
+        operationId: restoreLesson
+        summary: 'Đưa bài lưu trữ trở lại cuối chương của nó'
+        description: 'Chương đã lưu trữ được đưa trở lại cùng bài, ở cuối khóa.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.modules, content.lessons, learning.enrollments
+        responses:
+          '200': { description: Cây sau khi khôi phục, content: { application/json: { schema: { $ref: './courses.yaml#/components/schemas/AuthoringOutline' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    authoringLessonById:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      get:
+        tags: [Lessons]
+        operationId: getAuthoringLesson
+        summary: 'Một bài để soạn: cài đặt và bản nháp mới nhất'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.lessons, content.lesson_revisions
+        responses:
+          '200': { description: Bài học, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringLesson' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
   schemas:
+    AuthoringLesson:
+      type: object
+      x-db-table: content.lessons, content.lesson_revisions
+      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, updatedAt]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        moduleId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        type: { $ref: './courses.yaml#/components/schemas/LessonType' }
+        status: { $ref: './courses.yaml#/components/schemas/ContentStatus' }
+        isRequired: { type: boolean }
+        estimatedMinutes: { type: [integer, 'null'] }
+        prerequisiteLessonId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        body: { type: [object, 'null'], description: 'Rich text JSON (ProseMirror): bản nháp, không có thì bản đã xuất bản' }
+        revisionNo: { type: [integer, 'null'], description: Phiên bản của body }
+        savedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        publishedRevisionNo: { type: [integer, 'null'] }
+        publishedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    LessonPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 250 }
+        isRequired: { type: boolean }
+        estimatedMinutes: { type: [integer, 'null'], minimum: 1, maximum: 10000 }
+        prerequisiteLessonId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        body: { type: object, description: 'Chỉ bài TEXT; khối và nhãn lạ bị từ chối, thuộc tính lạ bị bỏ, mỗi khối ngoài cùng có attrs.id' }
     LessonPreview:
       type: object
       required: [lesson, slides, quiz]

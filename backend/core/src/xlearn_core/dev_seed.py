@@ -65,7 +65,7 @@ from xlearn_core.common.db.models.learning import (
     LessonProgress,
     ProgressStatus,
 )
-from xlearn_core.dev_lesson_texts import DEFAULT_TEXT, TEXTS, Node, document, plain_text
+from xlearn_core.dev_lesson_texts import DEFAULT_TEXT, TEXTS, Node, document
 from xlearn_core.dev_quizzes import QUIZZES, SeedQuestion
 from xlearn_core.dev_quizzes import SAMPLE as SAMPLE_QUIZ
 from xlearn_core.dev_slides import DECKS, IMAGES, SAMPLE, SeedDeck
@@ -78,6 +78,7 @@ from xlearn_core.dev_videos import (
     VIDEO_DURATION_MS,
     VIDEO_FILE,
 )
+from xlearn_core.modules.lessons.rich_text import plain_text
 from xlearn_shared.ids import uuid7
 
 LEARNER = "learner@x.internal"

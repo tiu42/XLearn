@@ -1,0 +1,164 @@
+"""Editing one lesson (UC-16 steps 2, 4 and 5). Adding, moving and deleting lessons is in the
+Courses module (outline.py).
+
+The text of a lesson has a draft: learners keep the published revision until the next
+publishing. Its title and settings have none and reach them at once (21/12/2026).
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from xlearn_core.common.auth.deps import CurrentUser
+from xlearn_core.common.db.models.content import (
+    ContentStatus,
+    Lesson,
+    LessonRevision,
+    LessonType,
+    Module,
+)
+from xlearn_core.common.lesson_completion import recount_course
+from xlearn_core.common.managed_courses import content_changed, lock_content, managed_lesson
+from xlearn_core.modules.lessons import repository, rich_text
+from xlearn_core.modules.lessons.authoring_schemas import AuthoringLesson, LessonPatch
+from xlearn_shared.ids import uuid7
+from xlearn_shared.problem import FieldError, ProblemError
+
+
+def etag(updated_at: datetime) -> str:
+    return f'"{updated_at.astimezone(UTC).isoformat()}"'
+
+
+def _invalid(field: str, code: str) -> ProblemError:
+    return ProblemError(
+        400,
+        "VALIDATION_FAILED",
+        "Dữ liệu không hợp lệ",
+        errors=[FieldError(field=field, code=code)],
+    )
+
+
+async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
+    published = (
+        await repository.find_revision(db, lesson.published_revision_id)
+        if lesson.published_revision_id
+        else None
+    )
+    draft = (
+        await repository.find_revision(db, lesson.draft_revision_id)
+        if lesson.draft_revision_id
+        else published
+    )
+    return AuthoringLesson(
+        id=lesson.id,
+        course_id=lesson.course_id,
+        module_id=lesson.module_id,
+        title=lesson.title,
+        type=lesson.type,
+        status=lesson.status,
+        is_required=lesson.is_required,
+        estimated_minutes=lesson.estimated_minutes,
+        prerequisite_lesson_id=lesson.prerequisite_lesson_id,
+        body=draft.body if draft else None,
+        revision_no=draft.revision_no if draft else None,
+        saved_at=draft.created_at if draft else None,
+        published_revision_no=published.revision_no if published else None,
+        published_at=published.published_at if published else None,
+        updated_at=lesson.updated_at,
+    )
+
+
+async def get_lesson(db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID) -> AuthoringLesson:
+    return await view_of(db, await managed_lesson(db, user, lesson_id))
+
+
+async def update_lesson(
+    db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID, patch: LessonPatch, if_match: str
+) -> AuthoringLesson:
+    course_id = (await managed_lesson(db, user, lesson_id)).course_id
+    course = await lock_content(db, user, course_id)
+    lesson = await managed_lesson(db, user, lesson_id)
+    await db.refresh(lesson)  # as it is now that nobody else can change it
+    if if_match.removeprefix("W/") != etag(lesson.updated_at):
+        raise ProblemError(412, "PRECONDITION_FAILED", "Bài học vừa được sửa ở nơi khác")
+
+    sent = patch.model_fields_set
+    counted = lesson.is_required
+    if patch.title is not None:
+        lesson.title = patch.title
+    if patch.is_required is not None:
+        lesson.is_required = patch.is_required
+    if "estimated_minutes" in sent:
+        lesson.estimated_minutes = patch.estimated_minutes
+    if "prerequisite_lesson_id" in sent:
+        if patch.prerequisite_lesson_id != lesson.prerequisite_lesson_id:
+            await _check_prerequisite(db, lesson, patch.prerequisite_lesson_id)
+        lesson.prerequisite_lesson_id = patch.prerequisite_lesson_id
+    if patch.body is not None:
+        await _save_body(db, user, lesson, patch.body)
+
+    now = await content_changed(db, course)
+    lesson.updated_at = now
+    if counted != lesson.is_required and lesson.status == ContentStatus.PUBLISHED:
+        await recount_course(db, course, now)
+    await db.flush()
+    view = await view_of(db, lesson)
+    await db.commit()
+    return view
+
+
+async def _check_prerequisite(
+    db: AsyncSession, lesson: Lesson, needed_id: uuid.UUID | None
+) -> None:
+    """A lesson that comes earlier in the same course, which also rules out circles."""
+    if needed_id is None:
+        return
+    rows = await db.scalars(
+        select(Lesson.id)
+        .join(Module, Module.id == Lesson.module_id)
+        .where(
+            Lesson.course_id == lesson.course_id,
+            Lesson.status != ContentStatus.ARCHIVED,
+            Module.status != ContentStatus.ARCHIVED,
+        )
+        .order_by(Module.position, Lesson.position)
+    )
+    order = list(rows)
+    if needed_id not in order[: order.index(lesson.id)]:
+        raise _invalid("prerequisiteLessonId", "NOT_BEFORE")
+
+
+async def _save_body(
+    db: AsyncSession, user: CurrentUser, lesson: Lesson, sent: rich_text.Node
+) -> None:
+    """A new revision, unless the text is the one already there."""
+    if lesson.type != LessonType.TEXT:
+        raise _invalid("body", "NOT_A_TEXT_LESSON")
+    try:
+        body = rich_text.clean(sent)
+    except ValueError as exc:
+        raise _invalid("body", "INVALID_BODY") from exc
+    for revision_id in (lesson.published_revision_id, lesson.draft_revision_id):
+        current = await repository.find_revision(db, revision_id) if revision_id else None
+        if current is not None and current.body == body:
+            lesson.draft_revision_id = current.id
+            return
+    last = await db.scalar(
+        select(func.max(LessonRevision.revision_no)).where(LessonRevision.lesson_id == lesson.id)
+    )
+    revision = LessonRevision(
+        id=uuid7(),
+        lesson_id=lesson.id,
+        revision_no=(last or 0) + 1,
+        body=body,
+        body_text=rich_text.plain_text(body),
+        created_by=user.user_id,
+    )
+    db.add(revision)
+    await db.flush()
+    await db.refresh(revision)
+    lesson.draft_revision_id = revision.id

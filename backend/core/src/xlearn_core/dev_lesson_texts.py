@@ -1,4 +1,4 @@
-"""Bodies of the sample text lessons: ProseMirror JSON, as the editor of UC-16 will save."""
+"""Bodies of the sample text lessons: ProseMirror JSON, as the editor of UC-16 saves."""
 
 from __future__ import annotations
 
@@ -80,13 +80,6 @@ def document(blocks: tuple[Node, ...]) -> Node:
         for i, block in enumerate(blocks, 1)
     ]
     return {"type": "doc", "content": content}
-
-
-def plain_text(node: Node) -> str:
-    if node["type"] == "text":
-        return str(node["text"])
-    inline = node["type"] in ("paragraph", "heading", "codeBlock")
-    return ("" if inline else "\n").join(plain_text(child) for child in node.get("content", []))
 
 
 # By lesson title. Other text lessons get DEFAULT_TEXT.

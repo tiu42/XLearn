@@ -13,6 +13,7 @@ from xlearn_core.common.db.models.content import LessonType, Slide
 from xlearn_core.common.db.models.learning import ProgressStatus
 from xlearn_core.common.lesson_access import open_lesson
 from xlearn_core.common.lesson_video import main_video
+from xlearn_core.common.managed_courses import managed_lesson
 from xlearn_core.common.storage import signed_url
 from xlearn_core.common.video_checkpoints import CheckpointState, markers
 from xlearn_core.modules.lessons import repository
@@ -95,9 +96,7 @@ async def preview_lesson(
 ) -> LessonPreview:
     """UC-15 step 5: any lesson of a course the user manages, its draft when it has one.
     Nothing is written, no order of lessons is kept and the video can be moved freely."""
-    lesson = await repository.find_managed_lesson(db, user, lesson_id)
-    if lesson is None:
-        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy bài học")
+    lesson = await managed_lesson(db, user, lesson_id)
     revision_id = lesson.draft_revision_id or lesson.published_revision_id
     revision = await repository.find_revision(db, revision_id) if revision_id else None
     video = await main_video(db, lesson.id) if lesson.type == LessonType.VIDEO else None
