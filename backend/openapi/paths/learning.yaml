@@ -22,6 +22,124 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    courseLearners:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      get:
+        tags: [Enrollment & Progress]
+        operationId: listCourseLearners
+        summary: 'Người học của khóa'
+        description: 'Quá hạn trước, sắp tới hạn, rồi mới tham gia gần nhất. Không truyền state thì gồm mọi người chưa bị gỡ.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: learning.enrollments, core.users
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: 'Tên, email hoặc mã nhân viên' }
+          - { name: state, in: query, schema: { $ref: '#/components/schemas/LearnerState' } }
+          - { name: departmentId, in: query, schema: { $ref: '../common.yaml#/components/schemas/Uuid' }, description: Gồm cả phòng ban con }
+          - { name: type, in: query, schema: { $ref: './courses.yaml#/components/schemas/EnrollmentType' } }
+        responses:
+          '200': { description: Một trang người học, content: { application/json: { schema: { $ref: '#/components/schemas/CourseLearnersPage' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    assignableUsers:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      get:
+        tags: [Enrollment & Progress]
+        operationId: listAssignableUsers
+        summary: 'Tìm người để chỉ định, kèm tình trạng trong khóa'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: core.users, learning.enrollments
+        parameters:
+          - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: 'Tên, email hoặc mã nhân viên' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+        responses:
+          '200': { description: Tài khoản đang hoạt động khớp q, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AssignableUser' } } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    courseAssignments:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      post:
+        tags: [Enrollment & Progress]
+        operationId: assignLearners
+        summary: 'Chỉ định người học theo người, danh sách email hoặc phòng ban (UC-15 bước 7)'
+        description: 'Người tự tham gia chuyển sang ASSIGNED và giữ tiến độ (7b); người đã bị gỡ học tiếp (7f); người đã được chỉ định bị bỏ qua, giữ hạn cũ (7c). Khóa chưa xuất bản trả 422 ASSIGN_NOT_PUBLISHED. dueDate trước hôm nay (giờ Việt Nam) trả 400 IN_THE_PAST.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: learning.course_assignments, learning.enrollments, ops.audit_logs
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AssignLearnersInput' } } } }
+        responses:
+          '201': { description: Kết quả chỉ định, content: { application/json: { schema: { $ref: '#/components/schemas/AssignLearnersResult' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    courseAssignmentsPreview:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      post:
+        tags: [Enrollment & Progress]
+        operationId: previewAssignment
+        summary: 'Tính trước kết quả chỉ định, không ghi gì'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: learning.enrollments, core.users
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AssignLearnersInput' } } } }
+        responses:
+          '200': { description: Kết quả nếu chỉ định ngay lúc này, content: { application/json: { schema: { $ref: '#/components/schemas/AssignLearnersResult' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    enrollmentById:
+      parameters: [ { $ref: '#/components/parameters/EnrollmentId' } ]
+      patch:
+        tags: [Enrollment & Progress]
+        operationId: updateEnrollment
+        summary: 'Đổi hạn hoàn thành của một người học (UC-15 7e)'
+        description: 'Chỉ cho người được chỉ định đang học, còn lại trả 409 DUE_DATE_NOT_ALLOWED.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: learning.enrollments, ops.audit_logs
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DueDateInput' } } } }
+        responses:
+          '200': { description: Đã đổi, content: { application/json: { schema: { $ref: '#/components/schemas/CourseLearner' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    enrollmentRemove:
+      parameters: [ { $ref: '#/components/parameters/EnrollmentId' } ]
+      post:
+        tags: [Enrollment & Progress]
+        operationId: removeLearner
+        summary: 'Gỡ người học khỏi khóa, giữ lịch sử học (UC-15 7f)'
+        description: 'Đã gỡ từ trước trả 409 LEARNER_ALREADY_REMOVED.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: learning.enrollments, ops.audit_logs
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RemoveLearnerInput' } } } }
+        responses:
+          '200': { description: Đã gỡ, content: { application/json: { schema: { $ref: '#/components/schemas/CourseLearner' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
     learningEventsBatch:
       post:
         tags: [Enrollment & Progress]
@@ -148,12 +266,109 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
   parameters:
+    EnrollmentId:
+      name: enrollmentId
+      in: path
+      required: true
+      schema: { $ref: '../common.yaml#/components/schemas/Uuid' }
     CertificateId:
       name: certificateId
       in: path
       required: true
       schema: { $ref: '../common.yaml#/components/schemas/Uuid' }
   schemas:
+    LearnerState: { type: string, enum: [ACTIVE, COMPLETED, OVERDUE, REMOVED], description: 'OVERDUE cũng là ACTIVE' }
+    CourseLearner:
+      type: object
+      x-db-table: learning.enrollments
+      required: [enrollmentId, userId, fullName, email, departmentName, type, status, progressPct, dueDate, dueState, enrolledAt, completedAt, removedAt, removedReason]
+      properties:
+        enrollmentId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        userId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        fullName: { type: string }
+        email: { type: string }
+        departmentName: { type: [string, 'null'] }
+        type: { $ref: './courses.yaml#/components/schemas/EnrollmentType' }
+        status: { $ref: './courses.yaml#/components/schemas/EnrollmentStatus' }
+        progressPct: { type: number, minimum: 0, maximum: 100 }
+        dueDate: { type: [string, 'null'], format: date }
+        dueState: { $ref: './courses.yaml#/components/schemas/DueState' }
+        enrolledAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        completedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        removedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        removedReason: { type: [string, 'null'] }
+    LearnerStateCounts:
+      type: object
+      required: [all, active, activeAssigned, completed, overdue, removed]
+      properties:
+        all: { type: integer, description: Không tính người đã bị gỡ }
+        active: { type: integer }
+        activeAssigned: { type: integer, description: Người đang học thuộc loại ASSIGNED }
+        completed: { type: integer }
+        overdue: { type: integer }
+        removed: { type: integer }
+    CourseLearnersPage:
+      type: object
+      required: [items, page, totalCount, counts, stats]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CourseLearner' } }
+        page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+        totalCount: { type: integer }
+        counts: { allOf: [ { $ref: '#/components/schemas/LearnerStateCounts' } ], description: 'Theo q, phòng ban và loại, không tính state' }
+        stats: { allOf: [ { $ref: '#/components/schemas/LearnerStateCounts' } ], description: Cả khóa }
+    AssignableUser:
+      type: object
+      x-db-table: core.users
+      required: [id, fullName, email, departmentName, enrollmentType, enrollmentStatus]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        fullName: { type: string }
+        email: { type: string }
+        departmentName: { type: [string, 'null'] }
+        enrollmentType: { description: null khi chưa tham gia, oneOf: [ { $ref: './courses.yaml#/components/schemas/EnrollmentType' }, { type: 'null' } ] }
+        enrollmentStatus: { oneOf: [ { $ref: './courses.yaml#/components/schemas/EnrollmentStatus' }, { type: 'null' } ] }
+    AssignLearnersInput:
+      type: object
+      additionalProperties: false
+      description: Cần ít nhất một người hoặc một phòng ban
+      properties:
+        userIds: { type: array, maxItems: 2000, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+        identifiers: { type: array, maxItems: 2000, items: { type: string, maxLength: 200 }, description: Email hoặc mã nhân viên đọc từ file Excel }
+        departmentIds: { type: array, maxItems: 50, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+        includeSubDepartments: { type: boolean, default: true }
+        dueDate: { type: [string, 'null'], format: date }
+    AssignLearnersResult:
+      type: object
+      required: [assigned, created, converted, restored, skipped, unmatched]
+      properties:
+        assigned: { type: integer, description: created + converted + restored }
+        created: { type: integer }
+        converted: { type: integer, description: Từ tự tham gia sang chỉ định }
+        restored: { type: integer, description: Đã bị gỡ nay học tiếp }
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [userId, fullName, email, identifier, reason]
+            properties:
+              userId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              fullName: { type: string }
+              email: { type: string }
+              identifier: { type: [string, 'null'], description: Như ghi trong file }
+              reason: { type: string, enum: [ALREADY_ASSIGNED, USER_DISABLED] }
+        unmatched: { type: array, items: { type: string }, description: identifiers không khớp tài khoản nào }
+    DueDateInput:
+      type: object
+      additionalProperties: false
+      required: [dueDate]
+      properties:
+        dueDate: { type: [string, 'null'], format: date }
+    RemoveLearnerInput:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 3, maxLength: 500 }
     CertificateState:
       type: string
       enum: [ACTIVE, EXPIRING, EXPIRED]
