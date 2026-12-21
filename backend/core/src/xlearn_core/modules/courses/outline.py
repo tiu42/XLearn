@@ -1,18 +1,21 @@
 """The chapters and lessons of a course (UC-16 steps 1, 2, 5 and 6a). What a lesson holds is
 edited in the Lessons module (authoring.py).
 
-Changes here have no draft: on a published course they reach learners at once, except new
-lessons, which stay DRAFT until the next publishing (21/12/2026).
+The whole outline is saved at once, and a save has no draft: on a published course it reaches
+learners at once, except new lessons, which stay DRAFT until the next publishing (21/12/2026).
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
-from sqlalchemy import exists, func, select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import audit
@@ -44,7 +47,6 @@ from xlearn_core.common.managed_courses import (
     has_unpublished_changes,
     lock_content,
     managed_course,
-    managed_lesson,
 )
 from xlearn_core.modules.courses.outline_schemas import (
     ArchivedLesson,
@@ -52,12 +54,9 @@ from xlearn_core.modules.courses.outline_schemas import (
     AuthoringOutline,
     AuthoringOutlineLesson,
     LessonContentState,
-    LessonInput,
-    ModuleInput,
-    OutlineOrder,
+    OutlineInput,
 )
-from xlearn_shared.ids import uuid7
-from xlearn_shared.problem import ProblemError
+from xlearn_shared.problem import FieldError, ProblemError
 
 # ---------- Reading
 
@@ -106,7 +105,21 @@ async def _tree(db: AsyncSession, course_id: uuid.UUID) -> _Tree:
 
 async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
     tree = await _tree(db, course.id)
-    ids = [lesson.id for lesson in tree.lessons]
+    archived = (
+        await db.execute(
+            select(Lesson, Module.title)
+            .join(Module, Module.id == Lesson.module_id)
+            .where(
+                Lesson.course_id == course.id,
+                Lesson.status == ContentStatus.ARCHIVED,
+                Lesson.deleted_at.is_(None),
+            )
+            .order_by(Lesson.updated_at.desc(), Lesson.id)
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    live = {lesson.id for lesson in tree.lessons}
+    ids = [*live, *(lesson.id for lesson, _ in archived)]
     with_text = set(
         await db.scalars(
             select(LessonRevision.lesson_id)
@@ -194,7 +207,7 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
             is_required=lesson.is_required,
             estimated_minutes=lesson.estimated_minutes,
             prerequisite_lesson_id=(
-                lesson.prerequisite_lesson_id if lesson.prerequisite_lesson_id in ids else None
+                lesson.prerequisite_lesson_id if lesson.prerequisite_lesson_id in live else None
             ),
             content_state=state(lesson),
             has_unpublished_changes=lesson.id in changed,
@@ -205,16 +218,6 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
             has_learners=lesson.id in studied,
         )
 
-    archived = await db.execute(
-        select(Lesson, Module.title)
-        .join(Module, Module.id == Lesson.module_id)
-        .where(
-            Lesson.course_id == course.id,
-            Lesson.status == ContentStatus.ARCHIVED,
-            Lesson.deleted_at.is_(None),
-        )
-        .order_by(Lesson.updated_at.desc(), Lesson.id)
-    )
     return AuthoringOutline(
         course_id=course.id,
         course_title=course.title,
@@ -229,7 +232,7 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
             for module in tree.modules
         ],
         archived_lessons=[
-            ArchivedLesson(id=lesson.id, title=lesson.title, type=lesson.type, module_title=title)
+            ArchivedLesson(**dict(view(lesson)), module_id=lesson.module_id, module_title=title)
             for lesson, title in archived
         ],
     )
@@ -249,18 +252,22 @@ async def _studied(db: AsyncSession, lesson_ids: Iterable[uuid.UUID]) -> set[uui
 # ---------- Order
 
 
-async def _write_order(
-    db: AsyncSession, course_id: uuid.UUID, order: dict[uuid.UUID, list[uuid.UUID]]
-) -> None:
-    """Numbers chapters and lessons from 1; archived ones keep out of the way after them.
-    Leaves updated_at alone: a lesson open in the editor has not changed."""
-    await db.flush()
+async def _defer_positions(db: AsyncSession) -> None:
+    """Two lessons may share a position until the end of the transaction."""
     await db.execute(
         text(
             "SET CONSTRAINTS content.uq_modules_course_id_position,"
             " content.uq_lessons_module_id_position DEFERRED"
         )
     )
+
+
+async def _write_order(
+    db: AsyncSession, course_id: uuid.UUID, order: dict[uuid.UUID, list[uuid.UUID]]
+) -> None:
+    """Numbers chapters and lessons from 1; archived ones keep out of the way after them.
+    Leaves updated_at alone: a lesson open in the editor has not changed."""
+    await db.flush()
     modules = (
         await db.execute(
             select(Module.id, Module.position)
@@ -303,35 +310,164 @@ async def _write_order(
                 )
 
 
-def _order_of(tree: _Tree) -> dict[uuid.UUID, list[uuid.UUID]]:
-    return {module.id: [lesson.id for lesson in tree.of(module.id)] for module in tree.modules}
+# ---------- Saving
 
 
-def _broken(order: list[uuid.UUID], needs: dict[uuid.UUID, uuid.UUID]) -> set[uuid.UUID]:
-    """Lessons placed before the one that must be finished first."""
-    at = {id_: i for i, id_ in enumerate(order)}
-    return {id_ for id_, needed in needs.items() if needed in at and at[needed] > at[id_]}
+def etag(outline: AuthoringOutline) -> str:
+    """Of what one save replaces: the chapters, their names and where each lesson is. Editing a
+    lesson does not change it."""
+    shape = [
+        [[str(m.id), m.title, [str(le.id) for le in m.lessons]] for m in outline.modules],
+        sorted(str(le.id) for le in outline.archived_lessons),
+    ]
+    return f'"{hashlib.sha256(json.dumps(shape).encode()).hexdigest()[:32]}"'
 
 
-async def reorder(
-    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: OutlineOrder
+async def save_outline(
+    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: OutlineInput, if_match: str
 ) -> AuthoringOutline:
+    """The chapters and lessons as the instructor wants them, all of it or nothing (21/12/2026).
+    What is not named goes (6a), what is not known is new, an archived lesson named comes back."""
     course = await lock_content(db, user, course_id)
-    tree = await _tree(db, course.id)
-    lessons = {lesson.id: lesson for lesson in tree.lessons}
-    order = {module.id: module.lesson_ids for module in data.modules}
-    wanted = [id_ for module in data.modules for id_ in module.lesson_ids]
-    if (
-        len(order) != len(data.modules)
-        or set(order) != {module.id for module in tree.modules}
-        or len(wanted) != len(lessons)
-        or set(wanted) != set(lessons)
-    ):
-        raise ProblemError(409, "OUTLINE_CHANGED", "Nội dung khóa vừa được sửa ở nơi khác")
+    before = await _view(db, course)
+    if if_match.removeprefix("W/") != etag(before):
+        raise ProblemError(412, "PRECONDITION_FAILED", "Nội dung khóa vừa được sửa ở nơi khác")
 
-    needs = {id_: n for id_, le in lessons.items() if (n := le.prerequisite_lesson_id)}
+    tree = await _tree(db, course.id)
+    order = {module.id: [lesson.id for lesson in module.lessons] for module in data.modules}
+    wanted = [lesson.id for module in data.modules for lesson in module.lessons]
+    if len(order) != len(data.modules) or len(set(wanted)) != len(wanted):
+        raise _invalid("DUPLICATE_ID")
+
+    await _defer_positions(db)
+    removed = [lesson for lesson in tree.lessons if lesson.id not in set(wanted)]
+    recount = any(lesson.status == ContentStatus.PUBLISHED for lesson in removed)
+    if removed:
+        await _remove(db, user, course, tree, removed)
+    modules = await _put_modules(db, course, data)
+    lessons = await _put_lessons(db, user, course, data)
+    recount |= await _restore(db, user, course, modules, lessons)
+    _check_prerequisites([lesson.id for lesson in tree.lessons], wanted, lessons)
+    # A published lesson moved to a new chapter must not vanish from learners' sight.
+    for id_, lesson_ids in order.items():
+        if any(lessons[le].status == ContentStatus.PUBLISHED for le in lesson_ids):
+            modules[id_].status = ContentStatus.PUBLISHED
+    await _write_order(db, course.id, order)
+
+    now = await content_changed(db, course)
+    await _remove_modules(db, user, [m for m in tree.modules if m.id not in order], now)
+    if recount:
+        await recount_course(db, course, now)
+    await db.flush()
+    view = await _view(db, course)
+    await db.commit()
+    return view
+
+
+def _invalid(code: str) -> ProblemError:
+    return ProblemError(
+        400,
+        "VALIDATION_FAILED",
+        "Dữ liệu không hợp lệ",
+        errors=[FieldError(field="modules", code=code)],
+    )
+
+
+async def _put_modules(
+    db: AsyncSession, course: Course, data: OutlineInput
+) -> dict[uuid.UUID, Module]:
+    """The chapters named, renamed or added; an archived one comes back with its lesson."""
+    found = await db.scalars(select(Module).where(Module.id.in_([m.id for m in data.modules])))
+    modules = {module.id: module for module in found}
+    for wanted in data.modules:
+        module = modules.get(wanted.id)
+        if module is None:
+            module = Module(
+                id=wanted.id,
+                course_id=course.id,
+                title=wanted.title,
+                position=1,  # until _write_order
+                status=ContentStatus.DRAFT,
+            )
+            db.add(module)
+            modules[module.id] = module
+            continue
+        if module.course_id != course.id or module.deleted_at is not None:
+            raise _invalid("UNKNOWN_ID")
+        if module.status == ContentStatus.ARCHIVED:
+            module.status = ContentStatus.DRAFT
+        if module.title != wanted.title:
+            module.title = wanted.title
+            module.is_default = False  # Q-19: a chapter the instructor named is one learners see
+    await db.flush()
+    return modules
+
+
+async def _put_lessons(
+    db: AsyncSession, user: CurrentUser, course: Course, data: OutlineInput
+) -> dict[uuid.UUID, Lesson]:
+    """The lessons named; new ones are drafts, required until told otherwise."""
+    ids = [lesson.id for module in data.modules for lesson in module.lessons]
+    lessons = {le.id: le for le in await db.scalars(select(Lesson).where(Lesson.id.in_(ids)))}
+    for module in data.modules:
+        for wanted in module.lessons:
+            lesson = lessons.get(wanted.id)
+            if lesson is not None:
+                if lesson.course_id != course.id or lesson.deleted_at is not None:
+                    raise _invalid("UNKNOWN_ID")
+                continue
+            if wanted.title is None or wanted.type is None:
+                raise _invalid("UNKNOWN_ID")
+            lesson = Lesson(
+                id=wanted.id,
+                module_id=module.id,
+                course_id=course.id,
+                title=wanted.title,
+                type=wanted.type,
+                position=1,  # until _write_order
+                is_required=True,
+                status=ContentStatus.DRAFT,
+            )
+            db.add(lesson)
+            lessons[lesson.id] = lesson
+            await db.flush()
+            if wanted.type == LessonType.QUIZ:
+                db.add(Quiz(lesson_id=lesson.id, updated_by=user.user_id))  # settings by default
+    await db.flush()
+    return lessons
+
+
+async def _restore(
+    db: AsyncSession,
+    user: CurrentUser,
+    course: Course,
+    modules: dict[uuid.UUID, Module],
+    lessons: dict[uuid.UUID, Lesson],
+) -> bool:
+    """Archived lessons named again. True when learners see one of them at once, as before."""
+    archived = [le for le in lessons.values() if le.status == ContentStatus.ARCHIVED]
+    if not archived:
+        return False
+    studied = await _studied(db, [lesson.id for lesson in archived])
+    now = await content_changed(db, course)
+    for lesson in archived:
+        seen = course.status != CourseStatus.DRAFT and (
+            lesson.published_revision_id is not None or lesson.id in studied
+        )
+        lesson.status = ContentStatus.PUBLISHED if seen else ContentStatus.DRAFT
+        lesson.updated_at = now
+        audit.record(
+            db, user.user_id, "lesson.restore", "lesson", lesson.id, after={"title": lesson.title}
+        )
+    return any(lesson.status == ContentStatus.PUBLISHED for lesson in archived)
+
+
+def _check_prerequisites(
+    before: list[uuid.UUID], wanted: list[uuid.UUID], lessons: dict[uuid.UUID, Lesson]
+) -> None:
+    needs = {id_: n for id_ in wanted if (n := lessons[id_].prerequisite_lesson_id)}
     # One that was already out of order (older data) does not block other moves.
-    for id_ in _broken(wanted, needs) - _broken(list(lessons), needs):
+    for id_ in _broken(wanted, needs) - _broken(before, needs):
         raise ProblemError(
             409,
             "PREREQUISITE_ORDER",
@@ -342,130 +478,35 @@ async def reorder(
             },
         )
 
-    # A published lesson moved to a new chapter must not vanish from learners' sight.
-    for module in tree.modules:
-        if module.status == ContentStatus.DRAFT and any(
-            lessons[id_].status == ContentStatus.PUBLISHED and lessons[id_].module_id != module.id
-            for id_ in order[module.id]
-        ):
-            module.status = ContentStatus.PUBLISHED
-    await _write_order(db, course.id, order)
-    return await _finish(db, course)
+
+def _broken(order: list[uuid.UUID], needs: dict[uuid.UUID, uuid.UUID]) -> set[uuid.UUID]:
+    """Lessons placed before the one that must be finished first."""
+    at = {id_: i for i, id_ in enumerate(order)}
+    return {
+        id_ for id_, needed in needs.items() if id_ in at and needed in at and at[needed] > at[id_]
+    }
 
 
-async def _finish(db: AsyncSession, course: Course) -> AuthoringOutline:
-    await content_changed(db, course)
-    view = await _view(db, course)
-    await db.commit()
-    return view
-
-
-# ---------- Chapters
-
-
-async def _managed_module(
-    db: AsyncSession, user: CurrentUser, module_id: uuid.UUID
-) -> tuple[Course, Module]:
-    not_found = ProblemError(404, "NOT_FOUND", "Không tìm thấy chương")
-    course_id = await db.scalar(select(Module.course_id).where(Module.id == module_id))
-    if course_id is None:
-        raise not_found
-    course = await lock_content(db, user, course_id)
-    module = await db.get_one(Module, module_id)
-    if module.status == ContentStatus.ARCHIVED:
-        raise not_found
-    return course, module
-
-
-async def create_module(
-    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: ModuleInput
-) -> AuthoringOutline:
-    """At the end of the course."""
-    course = await lock_content(db, user, course_id)
-    order = _order_of(await _tree(db, course.id))
-    module = Module(
-        id=uuid7(),
-        course_id=course.id,
-        title=data.title,
-        position=await _next_position(db, course.id),
-        status=ContentStatus.DRAFT,
-    )
-    db.add(module)
-    await _write_order(db, course.id, order | {module.id: []})
-    return await _finish(db, course)
-
-
-async def _next_position(db: AsyncSession, course_id: uuid.UUID) -> int:
-    last = await db.scalar(select(func.max(Module.position)).where(Module.course_id == course_id))
-    return (last or 0) + 1
-
-
-async def rename_module(
-    db: AsyncSession, user: CurrentUser, module_id: uuid.UUID, data: ModuleInput
-) -> AuthoringOutline:
-    course, module = await _managed_module(db, user, module_id)
-    module.title = data.title
-    module.is_default = False  # Q-19: a chapter the instructor named is one learners see
-    return await _finish(db, course)
-
-
-async def delete_module(
-    db: AsyncSession, user: CurrentUser, module_id: uuid.UUID
-) -> AuthoringOutline:
-    """With its lessons, each deleted or archived. The chapter of an archived lesson is kept,
-    archived too, for the lesson to come back to."""
-    course, module = await _managed_module(db, user, module_id)
-    tree = await _tree(db, course.id)
-    await _remove(db, user, course, tree, tree.of(module.id))
-    module.status = ContentStatus.ARCHIVED
-    kept = await db.scalar(
-        select(
-            exists().where(
-                Lesson.module_id == module.id,
+async def _remove_modules(
+    db: AsyncSession, user: CurrentUser, modules: Sequence[Module], now: datetime
+) -> None:
+    """The chapter of an archived lesson is kept, archived too, for the lesson to come back to."""
+    kept = set(
+        await db.scalars(
+            select(Lesson.module_id).where(
+                Lesson.module_id.in_([module.id for module in modules]),
                 Lesson.status == ContentStatus.ARCHIVED,
                 Lesson.deleted_at.is_(None),
             )
         )
     )
-    now = await content_changed(db, course)
-    if not kept:
-        module.deleted_at, module.deleted_by = now, user.user_id
-    audit.record(
-        db, user.user_id, "module.delete", "module", module.id, before={"title": module.title}
-    )
-    await _write_order(db, course.id, _order_of(await _tree(db, course.id)))
-    await recount_course(db, course, now)
-    return await _finish(db, course)
-
-
-# ---------- Lessons
-
-
-async def create_lesson(
-    db: AsyncSession, user: CurrentUser, module_id: uuid.UUID, data: LessonInput
-) -> uuid.UUID:
-    """A draft at the end of the chapter, required until told otherwise. Returns its id."""
-    course, module = await _managed_module(db, user, module_id)
-    last = await db.scalar(select(func.max(Lesson.position)).where(Lesson.module_id == module.id))
-    order = _order_of(await _tree(db, course.id))
-    lesson = Lesson(
-        id=uuid7(),
-        module_id=module.id,
-        course_id=course.id,
-        title=data.title,
-        type=data.type,
-        position=(last or 0) + 1,
-        status=ContentStatus.DRAFT,
-    )
-    db.add(lesson)
-    await db.flush()
-    if data.type == LessonType.QUIZ:
-        db.add(Quiz(lesson_id=lesson.id, updated_by=user.user_id))  # settings by default
-    order[module.id].append(lesson.id)
-    await _write_order(db, course.id, order)
-    await content_changed(db, course)
-    await db.commit()
-    return lesson.id
+    for module in modules:
+        module.status = ContentStatus.ARCHIVED
+        if module.id not in kept:
+            module.deleted_at, module.deleted_by = now, user.user_id
+        audit.record(
+            db, user.user_id, "module.delete", "module", module.id, before={"title": module.title}
+        )
 
 
 async def _remove(
@@ -495,60 +536,3 @@ async def _remove(
             other.prerequisite_lesson_id = None
             other.updated_at = now
     await db.flush()
-
-
-async def delete_lesson(
-    db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID
-) -> AuthoringOutline:
-    course_id = (await managed_lesson(db, user, lesson_id)).course_id
-    course = await lock_content(db, user, course_id)
-    tree = await _tree(db, course.id)
-    lesson = next((le for le in tree.lessons if le.id == lesson_id), None)
-    if lesson is None:
-        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy bài học")
-    was_published = lesson.status == ContentStatus.PUBLISHED
-    await _remove(db, user, course, tree, [lesson])
-    await _write_order(db, course.id, _order_of(await _tree(db, course.id)))
-    if was_published:
-        await recount_course(db, course, lesson.updated_at)
-    return await _finish(db, course)
-
-
-async def restore_lesson(
-    db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID
-) -> AuthoringOutline:
-    """An archived lesson goes back to the end of its chapter; an archived chapter comes back
-    with it, at the end of the course. Learners see it again at once if they did before."""
-    not_found = ProblemError(404, "NOT_FOUND", "Không tìm thấy bài học")
-    course_id = await db.scalar(select(Lesson.course_id).where(Lesson.id == lesson_id))
-    if course_id is None:
-        raise not_found
-    course = await lock_content(db, user, course_id)
-    lesson = await db.scalar(
-        select(Lesson).where(
-            Lesson.id == lesson_id,
-            Lesson.deleted_at.is_(None),
-            Lesson.status == ContentStatus.ARCHIVED,
-        )
-    )
-    if lesson is None:
-        raise not_found
-    order = _order_of(await _tree(db, course.id))
-    seen = course.status != CourseStatus.DRAFT and (
-        lesson.published_revision_id is not None or bool(await _studied(db, [lesson.id]))
-    )
-    status = ContentStatus.PUBLISHED if seen else ContentStatus.DRAFT
-    lesson.status = status
-    module = await db.get_one(Module, lesson.module_id)
-    if seen or module.status == ContentStatus.ARCHIVED:
-        module.status = status
-    order.setdefault(module.id, []).append(lesson.id)
-    now = await content_changed(db, course)
-    lesson.updated_at = now
-    audit.record(
-        db, user.user_id, "lesson.restore", "lesson", lesson.id, after={"title": lesson.title}
-    )
-    await _write_order(db, course.id, order)
-    if seen:
-        await recount_course(db, course, now)
-    return await _finish(db, course)

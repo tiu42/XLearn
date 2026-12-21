@@ -293,7 +293,7 @@ components:
         x-scope: course
         x-db-table: content.modules, content.lessons, content.lesson_revisions, content.resources, content.slide_decks, content.quizzes, content.quiz_slots
         responses:
-          '200': { description: Cây chương và bài, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringOutline' } } } }
+          '200': { description: Cây chương và bài, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringOutline' } } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
@@ -302,88 +302,23 @@ components:
       parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
       put:
         tags: [Courses]
-        operationId: reorderOutline
-        summary: 'Sắp xếp cả cây chương và bài (kéo thả)'
-        description: 'Gửi đủ mọi chương và bài chưa lưu trữ, mỗi mục một lần; bài có thể sang chương khác. Thiếu hoặc thừa mục (người khác vừa sửa) trả 409 OUTLINE_CHANGED. Bài bị đặt trước bài điều kiện của nó trả 409 PREREQUISITE_ORDER kèm lessonTitle và prerequisiteTitle.'
+        operationId: saveOutline
+        summary: 'Lưu cả cây chương và bài trong một lần'
+        description: 'Thêm, đổi tên, xóa, sắp xếp và khôi phục cùng lúc: được hết hoặc không gì cả. Mục không có trong cây gửi lên bị xóa; bài đã có người học thì được lưu trữ (UC-16 6a), chương của nó cũng vậy. Mục mới mang id do client tạo; bài mới là bản nháp, bài QUIZ kèm thiết lập mặc định. Bài lưu trữ có trong cây được khôi phục. Tiến độ của người học được tính lại khi bài họ thấy bị xóa hoặc trở lại. If-Match là ETag của getAuthoringOutline; cấu trúc vừa bị sửa ở nơi khác trả 412. Bài đứng trước bài điều kiện của nó trả 409 PREREQUISITE_ORDER kèm lessonTitle và prerequisiteTitle.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-16]
         x-scope: course
-        x-db-table: content.modules, content.lessons
-        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OutlineOrder' } } } }
+        x-db-table: content.modules, content.lessons, content.quizzes, learning.lesson_progress, learning.enrollments
+        parameters: [ { $ref: '../common.yaml#/components/parameters/IfMatch' } ]
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OutlineInput' } } } }
         responses:
-          '200': { description: Cây sau khi sắp xếp, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringOutline' } } } }
+          '200': { description: Cây sau khi lưu, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringOutline' } } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
           '409': { $ref: '../common.yaml#/components/responses/Conflict' }
-    courseModules:
-      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
-      post:
-        tags: [Courses]
-        operationId: createModule
-        summary: 'Thêm chương vào cuối khóa'
-        x-roles: [INSTRUCTOR]
-        x-uc: [UC-16]
-        x-scope: course
-        x-db-table: content.modules, content.lessons
-        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ModuleInput' } } } }
-        responses:
-          '201': { description: Cây sau khi thêm, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringOutline' } } } }
-          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
-          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
-          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
-          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
-    moduleById:
-      parameters: [ { $ref: '../common.yaml#/components/parameters/ModuleId' } ]
-      patch:
-        tags: [Courses]
-        operationId: updateModule
-        summary: 'Đổi tên chương'
-        x-roles: [INSTRUCTOR]
-        x-uc: [UC-16]
-        x-scope: course
-        x-db-table: content.modules, content.lessons
-        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ModuleInput' } } } }
-        responses:
-          '200': { description: Cây sau khi sửa, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringOutline' } } } }
-          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
-          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
-          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
-          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
-      delete:
-        tags: [Courses]
-        operationId: deleteModule
-        summary: 'Xóa chương cùng các bài trong đó'
-        description: 'Mỗi bài theo quy tắc của deleteLesson. Chương còn bài lưu trữ thì được lưu trữ theo.'
-        x-roles: [INSTRUCTOR]
-        x-uc: [UC-16]
-        x-scope: course
-        x-db-table: content.modules, content.lessons, learning.lesson_progress, learning.enrollments
-        responses:
-          '200': { description: Cây sau khi xóa, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringOutline' } } } }
-          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
-          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
-          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
-          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
-    moduleLessons:
-      parameters: [ { $ref: '../common.yaml#/components/parameters/ModuleId' } ]
-      post:
-        tags: [Courses]
-        operationId: createLesson
-        summary: 'Thêm bài nháp vào cuối chương'
-        description: 'Bài QUIZ được tạo kèm thiết lập mặc định. Loại bài không đổi được về sau.'
-        x-roles: [INSTRUCTOR]
-        x-uc: [UC-16]
-        x-scope: course
-        x-db-table: content.lessons, content.quizzes
-        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LessonInput' } } } }
-        responses:
-          '201': { description: Bài mới, content: { application/json: { schema: { $ref: '#/components/schemas/CreatedLesson' } } } }
-          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
-          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
-          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
-          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '412': { $ref: '../common.yaml#/components/responses/PreconditionFailed' }
   schemas:
     ContentStatus: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
     LessonContentState:
@@ -429,33 +364,15 @@ components:
         maxAttempts: { type: [integer, 'null'], description: Chỉ bài QUIZ }
         hasLearners: { type: boolean, description: 'Đã có người mở bài: xóa sẽ thành lưu trữ' }
     ArchivedLesson:
-      type: object
       x-db-table: content.lessons
-      required: [id, title, type, moduleTitle]
-      properties:
-        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
-        title: { type: string }
-        type: { $ref: '#/components/schemas/LessonType' }
-        moduleTitle: { type: string }
-    ModuleInput:
-      type: object
-      additionalProperties: false
-      required: [title]
-      properties:
-        title: { type: string, minLength: 1, maxLength: 250 }
-    LessonInput:
-      type: object
-      additionalProperties: false
-      required: [title, type]
-      properties:
-        title: { type: string, minLength: 1, maxLength: 250 }
-        type: { $ref: '#/components/schemas/LessonType' }
-    CreatedLesson:
-      type: object
-      required: [id]
-      properties:
-        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
-    OutlineOrder:
+      allOf:
+        - { $ref: '#/components/schemas/AuthoringOutlineLesson' }
+        - type: object
+          required: [moduleId, moduleTitle]
+          properties:
+            moduleId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+            moduleTitle: { type: string }
+    OutlineInput:
       type: object
       additionalProperties: false
       required: [modules]
@@ -466,10 +383,21 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, lessonIds]
+            required: [id, title, lessons]
             properties:
               id: { $ref: '../common.yaml#/components/schemas/Uuid' }
-              lessonIds: { type: array, maxItems: 2000, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+              title: { type: string, minLength: 1, maxLength: 250 }
+              lessons:
+                type: array
+                maxItems: 1000
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id]
+                  properties:
+                    id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+                    title: { type: string, minLength: 1, maxLength: 250, description: Chỉ dùng cho bài mới }
+                    type: { $ref: '#/components/schemas/LessonType' }
     CourseDuplicateInput:
       type: object
       additionalProperties: false

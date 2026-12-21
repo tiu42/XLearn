@@ -39,21 +39,6 @@ components:
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
           '412': { $ref: '../common.yaml#/components/responses/PreconditionFailed' }
-      delete:
-        tags: [Courses]
-        operationId: deleteLesson
-        summary: 'Xóa bài; bài đã có người học thì lưu trữ (UC-16 6a)'
-        description: 'Bài khác đang cần bài này sẽ không còn bài điều kiện. Tiến độ của người học được tính lại.'
-        x-roles: [INSTRUCTOR]
-        x-uc: [UC-16]
-        x-scope: course
-        x-db-table: content.modules, content.lessons, learning.lesson_progress, learning.enrollments
-        responses:
-          '200': { description: Cây sau khi xóa, content: { application/json: { schema: { $ref: './courses.yaml#/components/schemas/AuthoringOutline' } } } }
-          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
-          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
-          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
-          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
     lessonSlidesLearner:
       parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
       get:
@@ -83,23 +68,6 @@ components:
         x-db-table: content.lessons, content.lesson_revisions, content.slides, content.quizzes
         responses:
           '200': { description: Nội dung bài, content: { application/json: { schema: { $ref: '#/components/schemas/LessonPreview' } } } }
-          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
-          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
-          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
-          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
-    lessonRestore:
-      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
-      post:
-        tags: [Courses]
-        operationId: restoreLesson
-        summary: 'Đưa bài lưu trữ trở lại cuối chương của nó'
-        description: 'Chương đã lưu trữ được đưa trở lại cùng bài, ở cuối khóa.'
-        x-roles: [INSTRUCTOR]
-        x-uc: [UC-16]
-        x-scope: course
-        x-db-table: content.modules, content.lessons, learning.enrollments
-        responses:
-          '200': { description: Cây sau khi khôi phục, content: { application/json: { schema: { $ref: './courses.yaml#/components/schemas/AuthoringOutline' } } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }

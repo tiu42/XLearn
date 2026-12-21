@@ -43,10 +43,8 @@ class AuthoringModule(ApiModel):
     lessons: list[AuthoringOutlineLesson]
 
 
-class ArchivedLesson(ApiModel):
-    id: uuid.UUID
-    title: str
-    type: LessonType
+class ArchivedLesson(AuthoringOutlineLesson):
+    module_id: uuid.UUID
     module_title: str
 
 
@@ -58,33 +56,27 @@ class AuthoringOutline(ApiModel):
     archived_lessons: list[ArchivedLesson]
 
 
-class ModuleInput(ApiModel):
-    model_config = ConfigDict(extra="forbid")
+class LessonEntry(ApiModel):
+    """A lesson of the course by its id, or a new one with an id made by the client."""
 
-    title: ContentTitle
-
-
-class LessonInput(ApiModel):
-    model_config = ConfigDict(extra="forbid")
-
-    title: ContentTitle
-    type: LessonType
-
-
-class CreatedLesson(ApiModel):
-    id: uuid.UUID
-
-
-class ModuleOrder(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
     id: uuid.UUID
-    lesson_ids: list[uuid.UUID] = Field(max_length=2000)
+    title: ContentTitle | None = None
+    type: LessonType | None = None
 
 
-class OutlineOrder(ApiModel):
-    """Every chapter and every lesson of the course, once, in the order wanted."""
+class ModuleEntry(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    title: ContentTitle
+    lessons: list[LessonEntry] = Field(max_length=1000)
+
+
+class OutlineInput(ApiModel):
+    """The chapters and lessons wanted, in order; what is left out is deleted or archived."""
 
     model_config = ConfigDict(extra="forbid")
 
-    modules: list[ModuleOrder] = Field(max_length=500)
+    modules: list[ModuleEntry] = Field(max_length=500)

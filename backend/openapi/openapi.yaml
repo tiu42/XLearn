@@ -54,9 +54,6 @@ paths:
   /course-slugs/{slug}: { $ref: './paths/courses.yaml#/components/pathItems/courseBySlug' }
   /authoring/courses/{courseId}/outline: { $ref: './paths/courses.yaml#/components/pathItems/authoringOutline' }
   /courses/{courseId}/outline: { $ref: './paths/courses.yaml#/components/pathItems/courseOutline' }
-  /courses/{courseId}/modules: { $ref: './paths/courses.yaml#/components/pathItems/courseModules' }
-  /modules/{moduleId}: { $ref: './paths/courses.yaml#/components/pathItems/moduleById' }
-  /modules/{moduleId}/lessons: { $ref: './paths/courses.yaml#/components/pathItems/moduleLessons' }
   /courses/{courseId}/duplicate: { $ref: './paths/courses.yaml#/components/pathItems/courseDuplicate' }
   /courses/{courseId}/instructors: { $ref: './paths/courses.yaml#/components/pathItems/courseInstructors' }
   /courses/{courseId}/learners: { $ref: './paths/learning.yaml#/components/pathItems/courseLearners' }
@@ -69,7 +66,6 @@ paths:
   /authoring/lessons/{lessonId}/preview: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonPreview' }
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
-  /lessons/{lessonId}/restore: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonRestore' }
   /lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonSlidesLearner' }
   /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }

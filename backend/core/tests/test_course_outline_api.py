@@ -42,16 +42,50 @@ def shape(tree: Any) -> list[tuple[str, list[str]]]:
     return [(m["title"], [le["title"] for le in m["lessons"]]) for m in tree["modules"]]
 
 
+def entries(tree: Any) -> list[dict[str, Any]]:
+    """The tree as it is, to change and send back."""
+    return [
+        {"id": m["id"], "title": m["title"], "lessons": [{"id": le["id"]} for le in m["lessons"]]}
+        for m in tree["modules"]
+    ]
+
+
+def save(world: World, course: uuid.UUID, modules: Any, tag: str | None = None) -> Any:
+    tag = tag or world.client.get(f"/authoring/courses/{course}/outline").headers["ETag"]
+    return world.client.put(
+        f"/courses/{course}/outline", json={"modules": modules}, headers={"If-Match": tag}
+    )
+
+
+def new(title: str, type_: str | None = None) -> dict[str, Any]:
+    entry: dict[str, Any] = {"id": str(uuid.uuid4()), "title": title}
+    return {**entry, "type": type_} if type_ else {**entry, "lessons": []}
+
+
 def add_module(world: World, course: uuid.UUID, title: str) -> str:
-    tree = ok(world.client.post(f"/courses/{course}/modules", json={"title": title}), 201)
-    id_: str = tree["modules"][-1]["id"]
+    entry = new(title)
+    ok(save(world, course, [*entries(outline(world, course)), entry]))
+    id_: str = entry["id"]
     return id_
 
 
 def add_lesson(world: World, module: str, title: str, type_: str = "TEXT") -> str:
-    body = {"title": title, "type": type_}
-    id_: str = ok(world.client.post(f"/modules/{module}/lessons", json=body), 201)["id"]
+    course = scalar(world, "SELECT course_id FROM content.modules WHERE id = :m", m=module)
+    entry = new(title, type_)
+    modules = entries(outline(world, course))
+    next(m for m in modules if m["id"] == module)["lessons"].append(entry)
+    ok(save(world, course, modules))
+    id_: str = entry["id"]
     return id_
+
+
+def drop(world: World, course: uuid.UUID, *ids: Any) -> Any:
+    """Saves without these chapters and lessons."""
+    gone = {str(i) for i in ids}
+    modules = [m for m in entries(outline(world, course)) if m["id"] not in gone]
+    for module in modules:
+        module["lessons"] = [le for le in module["lessons"] if le["id"] not in gone]
+    return save(world, course, modules)
 
 
 def patch(world: World, lesson: Any, **body: Any) -> Any:
@@ -60,8 +94,12 @@ def patch(world: World, lesson: Any, **body: Any) -> Any:
 
 
 def order(world: World, course: uuid.UUID, *modules: tuple[str, list[str]]) -> Any:
-    body = {"modules": [{"id": m, "lessonIds": ls} for m, ls in modules]}
-    return world.client.put(f"/courses/{course}/outline", json=body)
+    titles = {m["id"]: m["title"] for m in outline(world, course)["modules"]}
+    return save(
+        world,
+        course,
+        [{"id": m, "title": titles[m], "lessons": [{"id": le} for le in ls]} for m, ls in modules],
+    )
 
 
 def words(text_: str) -> dict[str, Any]:
@@ -115,21 +153,83 @@ def test_build_a_draft_course(teach: World) -> None:
     assert shape(tree) == [("Email", ["Trình chiếu", "Đọc", "Xem"]), ("Nhập môn", ["Hỏi"])]
     assert teach.get(f"/authoring/lessons/{reading}")["moduleId"] == two
 
-    ok(teach.client.patch(f"/modules/{two}", json={"title": "Thư"}))
-    tree = ok(teach.client.delete(f"/modules/{one}"))
+    modules = entries(tree)[:1]
+    modules[0]["title"] = " Thư "
+    tree = ok(save(teach, course, modules))
     assert shape(tree) == [("Thư", ["Trình chiếu", "Đọc", "Xem"])]
     assert tree["archivedLessons"] == []
     assert teach.client.get(f"/authoring/lessons/{quiz}").status_code == 404
-    refused(teach.client.patch(f"/modules/{one}", json={"title": "A"}), 404, "NOT_FOUND")
+    refused(save(teach, course, [{**modules[0], "id": one}]), 400, "VALIDATION_FAILED")
+
+
+def test_one_save_does_everything(teach: World) -> None:
+    course = teaches(teach, teach.course("Khóa"))
+    a, b, c = teach.lessons(course, "PUBLISHED", "PUBLISHED", "PUBLISHED")
+    study(teach, b, teach.enroll(course), "IN_PROGRESS")
+    first = entries(outline(teach, course))[0]
+    added = {**new("Mới"), "lessons": [new("Hỏi", "QUIZ"), {"id": str(a)}]}
+    res = save(teach, course, [added, {**first, "title": "Cũ", "lessons": [{"id": str(c)}]}])
+    tree = ok(res)
+    assert shape(tree) == [("Mới", ["Hỏi", "Bài 0"]), ("Cũ", ["Bài 2"])]
+    assert [le["id"] for le in tree["archivedLessons"]] == [str(b)]
+    assert outline(teach, course) == tree
+    assert scalar(teach, "SELECT count(*) FROM content.quizzes") == 1
+    assert (
+        res.headers["ETag"]
+        == (teach.client.get(f"/authoring/courses/{course}/outline").headers["ETag"])
+    )
+    sign_in(teach, EMAIL)
+    assert shape(teach.get("/course-slugs/khoa-1")) == [("Mới", ["Bài 0"]), ("Cũ", ["Bài 2"])]
+
+
+def test_a_refused_save_changes_nothing(teach: World) -> None:
+    course = teaches(teach, teach.course("Khóa", status="DRAFT"))
+    module = add_module(teach, course, "M")
+    a, b, c = (add_lesson(teach, module, t) for t in "ABC")
+    ok(patch(teach, b, prerequisiteLessonId=a))
+    before = outline(teach, course)
+    entry = {"id": module, "title": "Khác", "lessons": [{"id": b}, {"id": a}]}
+    refused(save(teach, course, [new("Thêm"), entry]), 409, "PREREQUISITE_ORDER")
+    assert outline(teach, course) == before
+    assert c in {le["id"] for le in before["modules"][0]["lessons"]}
+
+
+def test_stale_outline_is_refused(teach: World) -> None:
+    course = teaches(teach, teach.course("Khóa", status="DRAFT"))
+    module = add_module(teach, course, "M")
+    lesson = add_lesson(teach, module, "A")
+    res = teach.client.get(f"/authoring/courses/{course}/outline")
+    tag, mine = res.headers["ETag"], entries(res.json())
+    # Editing a lesson is no conflict; a chapter added elsewhere is.
+    ok(patch(teach, lesson, title="Tên khác", body=doc("chữ")))
+    ok(save(teach, course, mine, tag))
+    add_module(teach, course, "Của người khác")
+    refused(save(teach, course, mine, tag), 412, "PRECONDITION_FAILED")
+    assert len(outline(teach, course)["modules"]) == 2
+
+
+def test_ids_of_another_course_are_refused(teach: World) -> None:
+    other = teach.course("Của người khác")
+    lesson = str(teach.lessons(other, "PUBLISHED")[0])
+    theirs = str(scalar(teach, "SELECT module_id FROM content.lessons"))
+    course = teaches(teach, teach.course("Khóa", status="DRAFT"))
+    named = {"id": lesson, "title": "A", "type": "TEXT"}
+    for modules in (
+        [{"id": theirs, "title": "A", "lessons": []}],
+        [{**new("A"), "lessons": [named]}],
+        [{**new("A"), "lessons": [{"id": str(uuid.uuid4())}]}],  # new, without a name
+    ):
+        refused(save(teach, course, modules), 400, "VALIDATION_FAILED")
+    assert outline(teach, course)["modules"] == []
 
 
 def test_bad_titles(teach: World) -> None:
     course = teaches(teach, teach.course("Khóa", status="DRAFT"))
     for title in ("  ", "x" * 251, "a\x00b", "\ud800"):
-        res = teach.client.post(
-            f"/courses/{course}/modules",
-            content=json.dumps({"title": title}),
-            headers={"Content-Type": "application/json"},
+        res = teach.client.put(
+            f"/courses/{course}/outline",
+            content=json.dumps({"modules": [{**new("A"), "title": title}]}),
+            headers={"Content-Type": "application/json", "If-Match": '"x"'},
         )
         refused(res, 400, "VALIDATION_FAILED")
 
@@ -137,32 +237,24 @@ def test_bad_titles(teach: World) -> None:
 def test_only_who_manages_the_course(teach: World) -> None:
     course = teach.course("Của người khác")
     lesson = teach.lessons(course, "PUBLISHED")[0]
-    module = scalar(teach, "SELECT module_id FROM content.lessons")
     client = teach.client
     for res in (
         client.get(f"/authoring/courses/{course}/outline"),
-        client.post(f"/courses/{course}/modules", json={"title": "A"}),
-        client.put(f"/courses/{course}/outline", json={"modules": []}),
-        client.patch(f"/modules/{module}", json={"title": "A"}),
-        client.delete(f"/modules/{module}"),
-        client.post(f"/modules/{module}/lessons", json={"title": "A", "type": "TEXT"}),
+        save(teach, course, [], tag='"x"'),
         client.get(f"/authoring/lessons/{lesson}"),
         client.patch(f"/lessons/{lesson}", json={"title": "A"}, headers={"If-Match": '"x"'}),
-        client.delete(f"/lessons/{lesson}"),
-        client.post(f"/lessons/{lesson}/restore"),
     ):
         refused(res, 404, "NOT_FOUND")
     sign_in(teach, EMAIL)
     assert client.get(f"/authoring/courses/{course}/outline").status_code == 403
 
 
-def test_order_must_name_everything_once(teach: World) -> None:
+def test_nothing_is_named_twice(teach: World) -> None:
     course = teaches(teach, teach.course("Khóa", status="DRAFT"))
     module = add_module(teach, course, "M")
     a, b = add_lesson(teach, module, "A"), add_lesson(teach, module, "B")
-    for modules in ([(module, [a])], [(module, [a, a])], [(module, [a, b, a])], []):
-        refused(order(teach, course, *modules), 409, "OUTLINE_CHANGED")
-    refused(order(teach, course, (module, [a]), (module, [b])), 409, "OUTLINE_CHANGED")
+    for modules in ([(module, [a, b, a])], [(module, [a]), (module, [b])]):
+        refused(order(teach, course, *modules), 400, "VALIDATION_FAILED")
 
 
 # ---------- Prerequisites
@@ -181,7 +273,7 @@ def test_prerequisite_comes_before(teach: World) -> None:
     assert (problem["lessonTitle"], problem["prerequisiteTitle"]) == ("B", "A")
     ok(order(teach, course, (module, [a, c, b])))
 
-    tree = ok(teach.client.delete(f"/lessons/{a}"))
+    tree = ok(drop(teach, course, a))
     assert [le["prerequisiteLessonId"] for le in tree["modules"][0]["lessons"]] == [None, None]
     ok(patch(teach, b, prerequisiteLessonId=c))
     assert ok(patch(teach, b, prerequisiteLessonId=None))["prerequisiteLessonId"] is None
@@ -295,18 +387,19 @@ def test_archive_counts_progress_again(teach: World) -> None:
     study(teach, a, enrollment, "COMPLETED")
     study(teach, b, enrollment, "IN_PROGRESS")
 
-    tree = ok(teach.client.delete(f"/lessons/{b}"))
+    tree = ok(drop(teach, course, b))
     assert [le["title"] for le in tree["archivedLessons"]] == ["Bài 1"]
     assert scalar(teach, "SELECT status::text FROM learning.enrollments") == "COMPLETED"
     assert scalar(teach, "SELECT progress_pct FROM learning.enrollments") == 100
     assert scalar(teach, "SELECT count(*) FROM learning.certificates") == 1
 
-    tree = ok(teach.client.post(f"/lessons/{b}/restore"))
+    archived = tree["archivedLessons"][0]
+    assert (archived["moduleTitle"], archived["hasLearners"]) == ("M", True)
+    tree = ok(order(teach, course, (archived["moduleId"], [str(a), str(b)])))
     assert shape(tree) == [("M", ["Bài 0", "Bài 1"])]
     assert tree["archivedLessons"] == []
     assert tree["modules"][0]["lessons"][1]["status"] == "PUBLISHED"
     assert scalar(teach, "SELECT status::text FROM learning.enrollments") == "COMPLETED"
-    refused(teach.client.post(f"/lessons/{b}/restore"), 404, "NOT_FOUND")
 
 
 def test_optional_lesson_counts_no_more(teach: World) -> None:
@@ -320,8 +413,10 @@ def test_optional_lesson_counts_no_more(teach: World) -> None:
     assert float(scalar(teach, "SELECT progress_pct FROM learning.enrollments")) == 33.33
     assert scalar(teach, "SELECT status::text FROM learning.enrollments") == "ACTIVE"
     # Nobody opened it: gone for good.
-    assert ok(teach.client.delete(f"/lessons/{b}"))["archivedLessons"] == []
-    refused(teach.client.post(f"/lessons/{b}/restore"), 404, "NOT_FOUND")
+    tree = ok(drop(teach, course, b))
+    assert tree["archivedLessons"] == []
+    res = order(teach, course, (tree["modules"][0]["id"], [str(a), str(b), str(c)]))
+    refused(res, 400, "VALIDATION_FAILED")
 
 
 def test_chapter_with_studied_lesson_can_come_back(teach: World) -> None:
@@ -331,10 +426,11 @@ def test_chapter_with_studied_lesson_can_come_back(teach: World) -> None:
     study(teach, a, teach.enroll(course), "IN_PROGRESS")
     other = add_module(teach, course, "Khác")
 
-    tree = ok(teach.client.delete(f"/modules/{module}"))
+    tree = ok(drop(teach, course, module))
     assert shape(tree) == [("Khác", [])]
     assert [le["title"] for le in tree["archivedLessons"]] == ["Bài 0"]
-    tree = ok(teach.client.post(f"/lessons/{a}/restore"))
+    back = {"id": module, "title": "M", "lessons": [{"id": str(a)}]}
+    tree = ok(save(teach, course, [*entries(tree), back]))
     assert shape(tree) == [("Khác", []), ("M", ["Bài 0"])]
     assert other == tree["modules"][0]["id"]
     sign_in(teach, EMAIL)
@@ -346,8 +442,8 @@ def test_published_lesson_stays_visible_in_a_new_chapter(teach: World) -> None:
     course = teaches(teach, teach.course("Khóa"))
     a, b = teach.lessons(course, "PUBLISHED", "PUBLISHED")
     old = outline(teach, course)["modules"][0]["id"]
-    new = add_module(teach, course, "Mới")
-    draft = add_lesson(teach, new, "Nháp")
-    ok(order(teach, course, (old, [str(a)]), (new, [str(b), draft])))
+    other = add_module(teach, course, "Mới")
+    draft = add_lesson(teach, other, "Nháp")
+    ok(order(teach, course, (old, [str(a)]), (other, [str(b), draft])))
     sign_in(teach, EMAIL)
     assert shape(teach.get("/course-slugs/khoa-1")) == [("M", ["Bài 0"]), ("Mới", ["Bài 1"])]
