@@ -6,6 +6,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 
+import { categoriesQuery } from '@/features/catalog/api'
 import { api } from '@/lib/api'
 import type { components, paths } from '@/lib/api-client/client'
 import { ApiError, toApiError } from '@/lib/problem'
@@ -46,7 +47,7 @@ export const authoringCoursesQuery = (params: AuthoringCoursesParams) =>
     placeholderData: keepPreviousData,
   })
 
-/** Read again each time the form opens, and never behind the back of someone typing in it. */
+/** Read by the route before the form opens, and never behind the back of someone typing in it. */
 export const authoringCourseQuery = (courseId: string) =>
   queryOptions({
     queryKey: ['authoring', 'course', courseId],
@@ -58,12 +59,27 @@ export const authoringCourseQuery = (courseId: string) =>
       if (!data) throw toApiError(response, error)
       return loaded(data, response)
     },
-    gcTime: 0,
+    gcTime: 60_000,
+    refetchOnMount: false,
+    retryOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: (failures, error) =>
       failures < 1 && !(error instanceof ApiError && error.status < 500),
   })
+
+/**
+ * Before the form opens: the course as it is now (a hover just before counts), so that a save does
+ * not meet a conflict. Leaves an open form alone: new data would start it again. Never throws.
+ */
+export async function loadCourseForm(queryClient: QueryClient, courseId: string) {
+  const options = authoringCourseQuery(courseId)
+  if (queryClient.getQueryCache().find({ queryKey: options.queryKey })?.isActive()) return
+  await Promise.all([
+    queryClient.prefetchQuery({ ...options, staleTime: 5_000 }),
+    queryClient.prefetchQuery(categoriesQuery),
+  ])
+}
 
 /** Closed ones too: a course may still name one. */
 export const departmentsQuery = queryOptions({
@@ -78,7 +94,7 @@ export const departmentsQuery = queryOptions({
   staleTime: 5 * 60_000,
 })
 
-/** The lists, and what learners see of the course. Not the form's own query. */
+/** The lists, and what learners see of the course. An open form keeps what it has. */
 export function refreshLists(queryClient: QueryClient) {
   for (const queryKey of [
     ['authoring', 'courses'],
@@ -89,6 +105,7 @@ export function refreshLists(queryClient: QueryClient) {
   ]) {
     void queryClient.invalidateQueries({ queryKey })
   }
+  void queryClient.invalidateQueries({ queryKey: ['authoring', 'course'], refetchType: 'none' })
 }
 
 export async function uploadCover(courseId: string, file: File): Promise<LoadedCourse> {
