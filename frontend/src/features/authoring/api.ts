@@ -16,6 +16,9 @@ export type AuthoringCoursesPage = components['schemas']['AuthoringCoursesPage']
 export type CourseInput = components['schemas']['CourseInput']
 export type CoursePatch = components['schemas']['CoursePatch']
 export type CourseStatus = components['schemas']['CourseStatus']
+export type AuthoringInstructor = components['schemas']['AuthoringInstructor']
+export type DuplicateInput = components['schemas']['CourseDuplicateInput']
+export type InstructorsInput = components['schemas']['InstructorsInput']
 export type LessonPreview = components['schemas']['LessonPreview']
 export type Department = components['schemas']['Department']
 export type AuthoringCoursesParams = NonNullable<
@@ -217,6 +220,54 @@ export const lessonPreviewQuery = (lessonId: string) =>
     retry: (failures, error) =>
       failures < 1 && !(error instanceof ApiError && error.status < 500),
   })
+
+/** UC-15 1b. Resolves to the new draft. */
+export function useDuplicateCourse(courseId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: DuplicateInput): Promise<AuthoringCourse> => {
+      const { data, error, response } = await api.POST('/courses/{courseId}/duplicate', {
+        params: { path: { courseId } },
+        body: input,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    onSuccess: () => refreshLists(queryClient),
+  })
+}
+
+/** People who may teach a course. */
+export const instructorsQuery = (q: string) =>
+  queryOptions({
+    queryKey: ['instructors', q],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/instructors', {
+        params: { query: { q: q || undefined, limit: 20 } },
+        signal,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+  })
+
+export function useSetInstructors(courseId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      instructors,
+      etag,
+    }: InstructorsInput & { etag: string }): Promise<LoadedCourse> => {
+      const { data, error, response } = await api.PUT('/courses/{courseId}/instructors', {
+        params: { path: { courseId }, header: { 'If-Match': etag } },
+        body: { instructors },
+      })
+      if (!data) throw toApiError(response, error)
+      return loaded(data, response)
+    },
+    onSuccess: () => refreshLists(queryClient),
+  })
+}
 
 export type CourseAction = 'archive' | 'unarchive' | 'delete'
 

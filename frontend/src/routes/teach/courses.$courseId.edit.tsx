@@ -16,6 +16,7 @@ export const Route = createFileRoute('/teach/courses/$courseId/edit')({
 
 function EditCourseRoute() {
   const { courseId } = Route.useParams()
+  const { me } = Route.useRouteContext()
   const created = useLocation({ select: (location) => location.state.courseCreated })
-  return <EditCoursePage key={courseId} courseId={courseId} created={created} />
+  return <EditCoursePage key={courseId} courseId={courseId} me={me} created={created} />
 }

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Controller, useWatch, type UseFormReturn } from 'react-hook-form'
 
 import { formatDuration, LEVEL_LABEL } from '@/components/app/course/format'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
@@ -76,11 +77,14 @@ export function CourseForm({
   form,
   course,
   cover,
+  onChangeInstructors,
 }: {
   form: UseFormReturn<CourseValues>
   /** The course being edited; none while creating one. */
   course?: AuthoringCourse
   cover: ReactNode
+  /** Left out when the user may not (only the owner and admins). */
+  onChangeInstructors?: () => void
 }) {
   const uid = useId()
   const { control, register } = form
@@ -212,11 +216,29 @@ export function CourseForm({
             />
           </FormField>
           {course && course.instructors.length > 0 ? (
-            <div className="text-sm leading-[21px]">
-              <p className="font-semibold">Giảng viên phụ trách</p>
-              <p className="mt-1 text-text-secondary">
-                {course.instructors.map((i) => i.fullName).join(', ')}
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3 text-sm leading-[21px]">
+              <div className="min-w-0">
+                <p className="font-semibold">Giảng viên phụ trách</p>
+                <ul className="mt-1 text-text-secondary">
+                  {course.instructors.map((i) => (
+                    <li key={i.id}>
+                      {i.fullName}
+                      {i.isOwner ? ' (phụ trách chính)' : ''}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {onChangeInstructors ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="s"
+                  className="border-input bg-surface"
+                  onClick={onChangeInstructors}
+                >
+                  Thay đổi
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </FormCard>

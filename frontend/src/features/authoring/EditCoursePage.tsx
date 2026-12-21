@@ -5,21 +5,21 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { CircleAlert, CircleCheck, Eye } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
-import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { EmptyState } from '@/components/app/EmptyState'
-import { PageHeader } from '@/components/app/PageHeader'
-import { Pill } from '@/components/app/course/Pill'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import type { Me } from '@/features/auth/api'
 import { ApiError, errorMessage } from '@/lib/problem'
 
-import { authoringCourseQuery, useSaveCourse, type CourseStatus, type LoadedCourse } from './api'
+import { authoringCourseQuery, useSaveCourse, type LoadedCourse } from './api'
 import { CourseActionsMenu } from './CourseActionsMenu'
 import { CourseForm } from './CourseForm'
 import { CoursePreview } from './CoursePreview'
+import { CourseHeader } from './CourseHeader'
 import { CoverField } from './CoverField'
 import { courseSchema, showServerErrors, toPatch, toValues, type CourseValues } from './form'
-import { STATUS_LABEL, STATUS_TONE, updatedLabel } from './format'
+import { PREVIEW_NOTICE } from './format'
+import { InstructorsDialog } from './InstructorsDialog'
 import { LeaveGuard } from './LeaveGuard'
 import { SaveFailedToast } from './SaveFailedToast'
 import { useCoverDraft } from './use-cover-draft'
@@ -27,12 +27,11 @@ import { usePreview } from './use-preview'
 import { useSaveFailure } from './use-save-failure'
 
 /** Just created: 'cover-failed' when the draft was saved but not its image. */
-export type CourseCreated = 'ok' | 'cover-failed'
+export type CourseCreated = 'ok' | 'cover-failed' | 'duplicated'
 
-const PREVIEW_NOTICE: Record<CourseStatus, string> = {
-  DRAFT: 'Khóa là bản nháp, người học chưa thấy trang này.',
-  PUBLISHED: 'Đây là trang người học thấy trước khi tham gia.',
-  ARCHIVED: 'Khóa đang lưu trữ, không còn hiện trong danh mục.',
+const CREATED_NOTICE: Partial<Record<CourseCreated, string>> = {
+  ok: 'Đã tạo khóa học.',
+  duplicated: 'Đã nhân bản khóa học.',
 }
 
 /** Someone else saved the course first. */
@@ -44,9 +43,11 @@ const BackToCourses = () => <Link to="/teach/courses">Khóa học của tôi</Li
 /** SCR-I03 Chỉnh sửa khóa học (UC-15 steps 1 and 4). Figma 346:18949, "Thông tin" only. */
 export function EditCoursePage({
   courseId,
+  me,
   created,
 }: {
   courseId: string
+  me: Me
   created?: CourseCreated
 }) {
   const query = useQuery(authoringCourseQuery(courseId))
@@ -56,13 +57,14 @@ export function EditCoursePage({
         // A new reading (after a conflict) starts the form again.
         key={query.dataUpdatedAt}
         initial={query.data}
+        me={me}
         created={created}
         reload={() => void query.refetch()}
         reloading={query.isFetching}
       />
     )
   }
-  if (!query.isError) return <Skeleton />
+  if (!query.isError) return <EditCourseSkeleton />
   const missing = query.error instanceof ApiError && [400, 404].includes(query.error.status)
   return missing ? (
     <EmptyState
@@ -89,11 +91,13 @@ export function EditCoursePage({
 
 function Editor({
   initial,
+  me,
   created,
   reload,
   reloading,
 }: {
   initial: LoadedCourse
+  me: Me
   created?: CourseCreated
   reload: () => void
   reloading: boolean
@@ -107,10 +111,12 @@ function Editor({
     defaultValues: toValues(course),
   })
   const isDirty = form.formState.isDirty || cover.isDirty
-  const deleted = useRef(false)
+  /** Deleted, or no longer the user's: nothing left to save. */
+  const gone = useRef(false)
+  const [changingInstructors, setChangingInstructors] = useState(false)
   const preview = usePreview()
   const { failure, clear, showInvalid, showError } = useSaveFailure()
-  const [notice, setNotice] = useState(created === 'ok' ? 'Đã tạo khóa học.' : null)
+  const [notice, setNotice] = useState((created && CREATED_NOTICE[created]) ?? null)
 
   const submit = form.handleSubmit((values) => {
     setNotice(null)
@@ -152,8 +158,6 @@ function Editor({
   }
 
   const conflict = isConflict(save.error)
-  const learners =
-    course.learnerCount > 0 ? `${course.learnerCount} người học` : 'Chưa có người học'
 
   return (
     <form noValidate onSubmit={(e) => void submit(e)}>
@@ -180,58 +184,66 @@ function Editor({
           }
         />
       ) : null}
-      <LeaveGuard isDirty={() => isDirty && !deleted.current} />
-      <Breadcrumb parent={<BackToCourses />} current={course.title} />
-      <div className="flex flex-wrap items-start justify-between gap-x-4">
-        <PageHeader
-          title="Chỉnh sửa khóa học"
-          description={
-            <span className="mt-2 flex flex-wrap items-center gap-2.5 text-[13px]">
-              <Pill tone={STATUS_TONE[course.status]}>{STATUS_LABEL[course.status]}</Pill>
-              {course.code} · {learners} · Cập nhật {updatedLabel(course.updatedAt)}
-            </span>
-          }
-        />
-        <div className="mb-6 flex items-center gap-3">
-          <p role="status" className="flex items-center gap-1.5 text-[13px] text-success">
-            {notice && !isDirty ? (
-              <>
-                <CircleCheck aria-hidden className="size-4" />
-                {notice}
-              </>
-            ) : null}
-          </p>
-          <CourseActionsMenu
-            course={course}
-            canDelete={course.canDelete}
-            onDone={(next) => {
-              if (next) {
-                setLoaded(next)
-                setNotice(
-                  next.course.status === 'ARCHIVED' ? 'Đã lưu trữ.' : 'Đã khôi phục khóa học.',
-                )
-                return
-              }
-              deleted.current = true
+      {changingInstructors ? (
+        <InstructorsDialog
+          course={course}
+          etag={etag}
+          me={me}
+          onClose={() => setChangingInstructors(false)}
+          onChanged={(next, left) => {
+            if (left) {
+              gone.current = true
               void navigate({ to: '/teach/courses', replace: true })
-            }}
-          />
-          <Button
-            id={preview.buttonId}
-            type="button"
-            variant="outline"
-            size="m"
-            className="border-input bg-surface"
-            onClick={preview.open}
-          >
-            <Eye aria-hidden />
-            Xem trước
-          </Button>
-          <Button type="submit" size="m" disabled={save.isPending || !isDirty}>
-            {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
-          </Button>
-        </div>
-      </div>
+              return
+            }
+            // What is typed in the form stays: it does not hold the instructors.
+            setLoaded(next)
+            setChangingInstructors(false)
+            setNotice('Đã đổi giảng viên phụ trách.')
+          }}
+        />
+      ) : null}
+      <LeaveGuard isDirty={() => isDirty && !gone.current} />
+      <CourseHeader course={course}>
+        <p role="status" className="flex items-center gap-1.5 text-[13px] text-success">
+          {notice && !isDirty ? (
+            <>
+              <CircleCheck aria-hidden className="size-4" />
+              {notice}
+            </>
+          ) : null}
+        </p>
+        <CourseActionsMenu
+          course={course}
+          canDelete={course.canDelete}
+          hasUnsavedChanges={isDirty}
+          onDone={(next) => {
+            if (next) {
+              setLoaded(next)
+              setNotice(
+                next.course.status === 'ARCHIVED' ? 'Đã lưu trữ.' : 'Đã khôi phục khóa học.',
+              )
+              return
+            }
+            gone.current = true
+            void navigate({ to: '/teach/courses', replace: true })
+          }}
+        />
+        <Button
+          id={preview.buttonId}
+          type="button"
+          variant="outline"
+          size="m"
+          className="border-input bg-surface"
+          onClick={preview.open}
+        >
+          <Eye aria-hidden />
+          Xem trước
+        </Button>
+        <Button type="submit" size="m" disabled={save.isPending || !isDirty}>
+          {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
+        </Button>
+      </CourseHeader>
 
       {created === 'cover-failed' && !course.coverUrl && !cover.isDirty ? (
         <Alert variant="warning" className="mb-5">
@@ -262,6 +274,9 @@ function Editor({
       <CourseForm
         form={form}
         course={course}
+        onChangeInstructors={
+          course.canManageInstructors ? () => setChangingInstructors(true) : undefined
+        }
         cover={
           <CoverField
             url={cover.url}
@@ -276,7 +291,8 @@ function Editor({
 }
 
 /** 5.10: nothing at all during the first 300 ms. */
-function Skeleton() {
+/** 5.10: nothing at all during the first 300 ms. */
+export function EditCourseSkeleton() {
   return (
     <div
       role="status"

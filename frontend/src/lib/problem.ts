@@ -71,6 +71,7 @@ const MESSAGES: Record<string, string> = {
   COURSE_CODE_TAKEN: 'Mã khóa này đã được dùng cho khóa khác.',
   COURSE_IN_USE: 'Khóa đã có người học hoặc kỳ thi nên không xóa được. Hãy lưu trữ khóa.',
   COURSE_NOT_PUBLISHED: 'Khóa chưa xuất bản nên không lưu trữ hay khôi phục được.',
+  NOT_COURSE_OWNER: 'Chỉ người phụ trách chính hoặc quản trị viên đổi được giảng viên của khóa.',
   COVER_TOO_LARGE: 'Ảnh bìa tối đa 5 MB.',
   COVER_TOO_SMALL: 'Ảnh bìa cần tối thiểu 1280×720.',
   COVER_UNREADABLE: 'Không đọc được ảnh này. Chọn ảnh JPEG, PNG hoặc WebP khác.',
