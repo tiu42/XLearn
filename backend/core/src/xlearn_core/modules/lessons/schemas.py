@@ -15,7 +15,7 @@ from xlearn_core.common.video_checkpoints import CheckpointMarker
 
 class VideoFormat(StrEnum):
     MP4 = "MP4"
-    HLS = "HLS"  # with the transcoding of UC-16
+    HLS = "HLS"  # not made: uploads become one MP4 (21/12/2026)
 
 
 class VideoLearnerView(ApiModel):

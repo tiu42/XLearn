@@ -11,7 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from xlearn_core.common.auth.deps import AuthenticatedUser, CurrentUser, require_roles
 from xlearn_core.common.db.session import get_session
 from xlearn_core.modules.lessons import authoring, service
-from xlearn_core.modules.lessons.authoring_schemas import AuthoringLesson, LessonPatch
+from xlearn_core.modules.lessons.authoring_schemas import (
+    AuthoringLesson,
+    LessonPatch,
+    LessonVideoInput,
+)
 from xlearn_core.modules.lessons.schemas import (
     LessonLearnerView,
     LessonPreview,
@@ -84,3 +88,30 @@ async def update_lesson(
     if_match: Annotated[str, Header()],
 ) -> AuthoringLesson:
     return _tagged(response, await authoring.update_lesson(db, user, lesson_id, patch, if_match))
+
+
+@router.put(
+    "/lessons/{lessonId}/video", operation_id="setLessonVideo", response_model=AuthoringLesson
+)
+async def set_lesson_video(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+    data: LessonVideoInput,
+) -> AuthoringLesson:
+    return _tagged(response, await authoring.set_video(db, user, lesson_id, data.media_id))
+
+
+@router.delete(
+    "/lessons/{lessonId}/video",
+    operation_id="dropLessonVideoDraft",
+    response_model=AuthoringLesson,
+)
+async def drop_lesson_video_draft(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+) -> AuthoringLesson:
+    return _tagged(response, await authoring.set_video(db, user, lesson_id, None))

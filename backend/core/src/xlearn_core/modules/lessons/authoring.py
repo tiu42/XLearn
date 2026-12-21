@@ -1,8 +1,9 @@
 """Editing one lesson (UC-16 steps 2, 4 and 5). Adding, moving and deleting lessons is in the
 Courses module (outline.py).
 
-The text of a lesson has a draft: learners keep the published revision until the next
-publishing. Its title and settings have none and reach them at once (21/12/2026).
+The text of a lesson, its video and whether learners may skip ahead have a draft: learners keep
+the published ones until the next publishing. Its title and settings have none and reach them at
+once (21/12/2026).
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.auth.deps import CurrentUser
@@ -19,10 +20,15 @@ from xlearn_core.common.db.models.content import (
     Lesson,
     LessonRevision,
     LessonType,
+    MediaAsset,
+    MediaKind,
+    MediaStatus,
     Module,
 )
 from xlearn_core.common.lesson_completion import recount_course
+from xlearn_core.common.lesson_video import draft_video, published_video
 from xlearn_core.common.managed_courses import content_changed, lock_content, managed_lesson
+from xlearn_core.common.media import media_view
 from xlearn_core.modules.lessons import repository, rich_text
 from xlearn_core.modules.lessons.authoring_schemas import AuthoringLesson, LessonPatch
 from xlearn_shared.ids import uuid7
@@ -53,6 +59,8 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
         if lesson.draft_revision_id
         else published
     )
+    live = await published_video(db, lesson.id) if lesson.type == LessonType.VIDEO else None
+    video = await draft_video(db, lesson) or live
     return AuthoringLesson(
         id=lesson.id,
         course_id=lesson.course_id,
@@ -68,6 +76,13 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
         saved_at=draft.created_at if draft else None,
         published_revision_no=published.revision_no if published else None,
         published_at=published.published_at if published else None,
+        allow_seek_forward=(
+            lesson.allow_seek_forward
+            if lesson.draft_allow_seek_forward is None
+            else lesson.draft_allow_seek_forward
+        ),
+        video=media_view(video) if video else None,
+        published_video=media_view(live) if live else None,
         updated_at=lesson.updated_at,
     )
 
@@ -100,12 +115,57 @@ async def update_lesson(
         lesson.prerequisite_lesson_id = patch.prerequisite_lesson_id
     if patch.body is not None:
         await _save_body(db, user, lesson, patch.body)
+    if patch.allow_seek_forward is not None:
+        _require_video(lesson, "allowSeekForward")
+        changed = patch.allow_seek_forward != lesson.allow_seek_forward
+        lesson.draft_allow_seek_forward = patch.allow_seek_forward if changed else None
 
     now = await content_changed(db, course)
     lesson.updated_at = now
     if counted != lesson.is_required and lesson.status == ContentStatus.PUBLISHED:
         await recount_course(db, course, now)
     await db.flush()
+    view = await view_of(db, lesson)
+    await db.commit()
+    return view
+
+
+def _require_video(lesson: Lesson, field: str) -> None:
+    if lesson.type != LessonType.VIDEO:
+        raise _invalid(field, "NOT_A_VIDEO_LESSON")
+
+
+async def set_video(
+    db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID, media_id: uuid.UUID | None
+) -> AuthoringLesson:
+    """Gives the lesson the video just uploaded, still being processed or not, as a draft; None
+    drops the draft. Needs no If-Match and leaves updated_at alone: whoever has the lesson open
+    can still save the rest of it."""
+    course_id = (await managed_lesson(db, user, lesson_id)).course_id
+    course = await lock_content(db, user, course_id)
+    lesson = await managed_lesson(db, user, lesson_id)
+    await db.refresh(lesson)
+    _require_video(lesson, "mediaId")
+    if media_id is not None:
+        asset = await db.get(MediaAsset, media_id)
+        if (
+            asset is None
+            or asset.uploaded_by != user.user_id
+            or asset.kind != MediaKind.VIDEO
+            or asset.status == MediaStatus.UPLOADING
+        ):
+            raise ProblemError(404, "NOT_FOUND", "Không tìm thấy video")
+        live = await published_video(db, lesson.id)
+        if live is not None and live.id == media_id:
+            media_id = None
+    await db.execute(
+        update(Lesson)
+        .where(Lesson.id == lesson.id)
+        .values(draft_video_id=media_id, updated_at=Lesson.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    await content_changed(db, course)
+    await db.refresh(lesson)
     view = await view_of(db, lesson)
     await db.commit()
     return view

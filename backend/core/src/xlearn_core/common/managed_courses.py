@@ -81,13 +81,15 @@ async def managed_lesson(db: AsyncSession, user: CurrentUser, lesson_id: uuid.UU
 
 
 def has_unpublished_changes() -> ColumnElement[bool]:
-    """Of a lesson: not published yet, or with a newer text than learners see."""
+    """Of a lesson: not published yet, or with newer content than learners see."""
     return or_(
         Lesson.status == ContentStatus.DRAFT,
         and_(
             Lesson.draft_revision_id.is_not(None),
             Lesson.draft_revision_id.is_distinct_from(Lesson.published_revision_id),
         ),
+        Lesson.draft_video_id.is_not(None),
+        Lesson.draft_allow_seek_forward.is_not(None),
     )
 
 

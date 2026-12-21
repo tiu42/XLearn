@@ -9,6 +9,7 @@ from typing import Any, Self
 from pydantic import ConfigDict, Field, model_validator
 
 from xlearn_core.common.db.models.content import ContentStatus, LessonType
+from xlearn_core.common.media import MediaAssetView
 from xlearn_core.common.schemas import ApiModel, ContentTitle
 
 
@@ -27,7 +28,16 @@ class AuthoringLesson(ApiModel):
     saved_at: datetime | None
     published_revision_no: int | None
     published_at: datetime | None
+    allow_seek_forward: bool
+    video: MediaAssetView | None
+    published_video: MediaAssetView | None
     updated_at: datetime
+
+
+class LessonVideoInput(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_id: uuid.UUID
 
 
 class LessonPatch(ApiModel):
@@ -40,6 +50,7 @@ class LessonPatch(ApiModel):
     estimated_minutes: int | None = Field(default=None, ge=1, le=10_000)
     prerequisite_lesson_id: uuid.UUID | None = None
     body: dict[str, Any] | None = None
+    allow_seek_forward: bool | None = None
 
     @model_validator(mode="after")
     def _null_only_where_allowed(self) -> Self:

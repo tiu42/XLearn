@@ -39,6 +39,7 @@ from xlearn_core.common.db.models.content import (
     QuizSlot,
     QuizSlotKind,
     Resource,
+    ResourceKind,
     Slide,
     SlideDeck,
     SlideDeckStatus,
@@ -229,6 +230,20 @@ async def _copy_lessons(
         )
         for lesson in originals
     }
+    with_video = set(
+        await _all(
+            db,
+            select(Resource.lesson_id).where(
+                Resource.lesson_id.in_(ids), Resource.kind == ResourceKind.MAIN_VIDEO
+            ),
+        )
+    )
+    for lesson in originals:
+        # Like the text: what learners have, or the draft when they have nothing yet.
+        if lesson.status == ContentStatus.PUBLISHED:
+            copies[lesson.id].draft_allow_seek_forward = None
+            if lesson.id in with_video:
+                copies[lesson.id].draft_video_id = None
     db.add_all(copies.values())
     await db.flush()
 

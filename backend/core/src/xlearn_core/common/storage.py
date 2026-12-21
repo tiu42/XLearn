@@ -7,6 +7,7 @@ from typing import Any
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from xlearn_core.settings import get_settings
 
@@ -52,3 +53,76 @@ def upload(key: str, data: bytes, mime_type: str) -> None:
         ContentType=mime_type,
         CacheControl="private, max-age=31536000, immutable",
     )
+
+
+# ---------- Large uploads: the browser sends the parts itself (UC-16 2a)
+
+PART_URL_TTL_SECONDS = 3600
+
+
+def start_upload(key: str, mime_type: str) -> str:
+    """Blocking. Opens a multipart upload; returns its id."""
+    s = get_settings()
+    answer = _client(s.s3_endpoint_url).create_multipart_upload(
+        Bucket=s.s3_bucket, Key=key, ContentType=mime_type
+    )
+    upload_id: str = answer["UploadId"]
+    return upload_id
+
+
+def part_url(key: str, upload_id: str, part_number: int) -> str:
+    """Where a browser can PUT one part for an hour. Computed here, without a request."""
+    s = get_settings()
+    url: str = _client(s.s3_public_url or s.s3_endpoint_url).generate_presigned_url(
+        "upload_part",
+        Params={
+            "Bucket": s.s3_bucket,
+            "Key": key,
+            "UploadId": upload_id,
+            "PartNumber": part_number,
+        },
+        ExpiresIn=PART_URL_TTL_SECONDS,
+    )
+    return url
+
+
+def finish_upload(key: str, upload_id: str, size_bytes: int) -> bool:
+    """Blocking. Puts the parts together; False when they do not add up to ``size_bytes``.
+    Repeating it after it has worked is fine."""
+    s = get_settings()
+    client = _client(s.s3_endpoint_url)
+    where = {"Bucket": s.s3_bucket, "Key": key}
+    try:
+        pages = client.get_paginator("list_parts").paginate(**where, UploadId=upload_id)
+        parts = [part for page in pages for part in page.get("Parts", [])]
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "NoSuchUpload":
+            raise
+        parts = []
+    if not parts:  # put together already, by a call whose answer got lost?
+        try:
+            return bool(client.head_object(**where)["ContentLength"] == size_bytes)
+        except ClientError:
+            return False
+    if sum(part["Size"] for part in parts) != size_bytes:
+        return False
+    client.complete_multipart_upload(
+        **where,
+        UploadId=upload_id,
+        MultipartUpload={
+            "Parts": [{"PartNumber": p["PartNumber"], "ETag": p["ETag"]} for p in parts]
+        },
+    )
+    return True
+
+
+def abort_upload(key: str, upload_id: str) -> None:
+    """Blocking. Throws away the parts sent so far."""
+    s = get_settings()
+    try:
+        _client(s.s3_endpoint_url).abort_multipart_upload(
+            Bucket=s.s3_bucket, Key=key, UploadId=upload_id
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "NoSuchUpload":
+            raise
