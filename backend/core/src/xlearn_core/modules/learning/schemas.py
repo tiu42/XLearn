@@ -94,6 +94,56 @@ class MyCertificatesPage(ApiModel):
     counts: CertificateStateCounts
 
 
+class CertificateCourse(ApiModel):
+    """The course a certificate was given for, as it is now."""
+
+    id: uuid.UUID
+    slug: str
+    title: str
+    # The holder's enrollment; None if it is gone.
+    progress_pct: float | None = Field(ge=0, le=100)
+
+
+class CertificateExam(ApiModel):
+    """The exam a certificate was given for and the attempt that passed it."""
+
+    id: uuid.UUID
+    title: str
+    attempt_id: uuid.UUID
+    submitted_at: datetime | None
+    # None unless the results are published.
+    score: float | None
+    max_score: float | None
+
+
+class CertificateDetail(ApiModel):
+    id: uuid.UUID
+    source: CertificateSource
+    title: str
+    holder_name: str
+    verification_code: str
+    issued_at: datetime
+    expires_at: datetime | None
+    state: CertificateState
+    course: CertificateCourse | None
+    exam: CertificateExam | None
+
+
+class VerificationResult(StrEnum):
+    VALID = "VALID"
+    EXPIRED = "EXPIRED"
+    REVOKED = "REVOKED"
+
+
+class CertificateVerification(ApiModel):
+    result: VerificationResult
+    holder_name: str
+    source: CertificateSource
+    title: str
+    issued_at: datetime
+    expires_at: datetime | None
+
+
 class LearningEventType(StrEnum):
     LESSON_OPEN = "LESSON_OPEN"
     TEXT_PROGRESS = "TEXT_PROGRESS"

@@ -5,8 +5,9 @@ months (UC-15 step 4, UC-20); the system issues it by itself, never by hand:
 - a course with ``issues_certificate``, when the enrollment becomes COMPLETED;
 - an exam with ``issues_certificate``, when an attempt is passed and the results are
   published (at submit time if they already are; UC-20's publishing will issue the rest).
-Changing those settings later never touches a certificate already issued. Shared by the
-Learning, Quizzes and Exams modules, which may not import each other.
+Changing those settings later never touches a certificate already issued, nor does renaming
+the course, the exam or the learner: title and holder_name are copied at issue time.
+Shared by the Learning, Quizzes and Exams modules, which may not import each other.
 """
 
 from __future__ import annotations
@@ -18,11 +19,12 @@ import string
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, and_, case
+from sqlalchemy import ColumnElement, and_, case, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.db.models.content import Course
+from xlearn_core.common.db.models.core import User
 from xlearn_core.common.db.models.exam import Exam, ExamAttempt
 from xlearn_core.common.db.models.learning import Certificate, CertificateStatus
 from xlearn_shared.ids import uuid7
@@ -49,6 +51,17 @@ def state_sql(now: datetime) -> ColumnElement[str]:
         (expires <= now + EXPIRING_SOON, CertificateState.EXPIRING.value),
         else_=CertificateState.ACTIVE.value,
     )
+
+
+def state_of(expires_at: datetime | None, now: datetime) -> CertificateState:
+    """``state_sql`` for one certificate already read."""
+    if expires_at is None:
+        return CertificateState.ACTIVE
+    if expires_at <= now:
+        return CertificateState.EXPIRED
+    if expires_at <= now + EXPIRING_SOON:
+        return CertificateState.EXPIRING
+    return CertificateState.ACTIVE
 
 
 def add_months(at: datetime, months: int) -> datetime:
@@ -112,6 +125,9 @@ async def _insert(
         .values(
             id=uuid7(),
             title=title,
+            holder_name=select(User.full_name)
+            .where(User.id == source["user_id"])
+            .scalar_subquery(),
             verification_code=new_verification_code(),
             status=CertificateStatus.VALID,
             issued_at=at,

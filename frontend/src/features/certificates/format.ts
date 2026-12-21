@@ -28,3 +28,35 @@ export function validityLabel(cert: Pick<MyCertificateRow, 'state' | 'expiresAt'
   const days = daysUntil(day)
   return days > 0 ? `Hết hạn sau ${days} ngày · ${date}` : `Hết hạn hôm nay · ${date}`
 }
+
+/** "Hiệu lực đến" of the info card: "12/10/2027 · còn 317 ngày", "Không thời hạn". */
+export function expiryValue(cert: Pick<MyCertificateRow, 'state' | 'expiresAt'>): string {
+  if (!cert.expiresAt) return 'Không thời hạn'
+  const day = vnDay(cert.expiresAt)
+  const date = formatDay(day, true)
+  if (cert.state === 'EXPIRED') return `${date} · đã hết hạn`
+  const days = daysUntil(day)
+  return days > 0 ? `${date} · còn ${days} ngày` : `${date} · hết hạn hôm nay`
+}
+
+/** dd/mm/yyyy in Vietnam. */
+export function formatDate(timestamp: string): string {
+  return formatDay(vnDay(timestamp), true)
+}
+
+/** ABCDEFGHJKLMNPQR → ABCD-EFGH-JKLM-NPQR, as printed on the certificate. */
+export function groupCode(code: string): string {
+  return code.match(/.{1,4}/g)?.join('-') ?? code
+}
+
+export const CODE_LENGTH = 16
+
+/** What was typed or pasted, as the API wants it: dashes and spaces dropped, upper case. */
+export function normalizeCode(input: string): string {
+  return input.toUpperCase().replace(/[^A-Z0-9]/g, '')
+}
+
+/** The verification page of ``code``, as a full link to share (UC-14 3a). */
+export function verifyLink(code: string): string {
+  return `${window.location.origin}/certificates/verify?code=${groupCode(code)}`
+}

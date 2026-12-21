@@ -200,8 +200,8 @@ class QuestionAttempt(Base):
 
 
 class Certificate(Base):
-    """Issued by the system for a completed course or a passed exam (UC-13). ``title`` keeps
-    the course's or exam's title at issue time."""
+    """Issued by the system for a completed course or a passed exam (UC-13). ``title`` and
+    ``holder_name`` keep the course's or exam's title and the learner's name at issue time."""
 
     __tablename__ = "certificates"
     __table_args__ = {"schema": "learning"}
@@ -213,6 +213,7 @@ class Certificate(Base):
     exam_id: Mapped[uuid.UUID | None]
     exam_attempt_id: Mapped[uuid.UUID | None]
     title: Mapped[str] = mapped_column(String(250))
+    holder_name: Mapped[str] = mapped_column(String(200))  # full name at issue time (UC-14)
     verification_code: Mapped[str] = mapped_column(String(16))
     status: Mapped[CertificateStatus] = mapped_column(
         pg_enum(CertificateStatus, "certificate_status", "learning"),

@@ -22,6 +22,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as TeachIndexRouteImport } from './routes/teach/index'
 import { Route as LearnerCertificatesIndexRouteImport } from './routes/_learner/certificates.index'
 import { Route as LearnerCertificatesCertificateIdRouteImport } from './routes/_learner/certificates.$certificateId'
+import { Route as LearnerCertificatesVerifyRouteImport } from './routes/_learner/certificates.verify'
 import { Route as LearnerCoursesIndexRouteImport } from './routes/_learner/courses.index'
 import { Route as LearnerCoursesSlugRouteImport } from './routes/_learner/courses.$slug'
 import { Route as LearnerExamsIndexRouteImport } from './routes/_learner/exams.index'
@@ -96,6 +97,12 @@ const LearnerCertificatesCertificateIdRoute =
     path: '/certificates/$certificateId',
     getParentRoute: () => LearnerRouteRoute,
   } as any)
+const LearnerCertificatesVerifyRoute =
+  LearnerCertificatesVerifyRouteImport.update({
+    id: '/certificates/verify',
+    path: '/certificates/verify',
+    getParentRoute: () => LearnerRouteRoute,
+  } as any)
 const LearnerCoursesIndexRoute = LearnerCoursesIndexRouteImport.update({
   id: '/courses/',
   path: '/courses/',
@@ -157,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/teach/': typeof TeachIndexRoute
   '/certificates/$certificateId': typeof LearnerCertificatesCertificateIdRoute
+  '/certificates/verify': typeof LearnerCertificatesVerifyRoute
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/certificates/': typeof LearnerCertificatesIndexRoute
   '/courses/': typeof LearnerCoursesIndexRoute
@@ -176,6 +184,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/teach': typeof TeachIndexRoute
   '/certificates/$certificateId': typeof LearnerCertificatesCertificateIdRoute
+  '/certificates/verify': typeof LearnerCertificatesVerifyRoute
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/certificates': typeof LearnerCertificatesIndexRoute
   '/courses': typeof LearnerCoursesIndexRoute
@@ -201,6 +210,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/teach/': typeof TeachIndexRoute
   '/_learner/certificates/$certificateId': typeof LearnerCertificatesCertificateIdRoute
+  '/_learner/certificates/verify': typeof LearnerCertificatesVerifyRoute
   '/_learner/courses/$slug': typeof LearnerCoursesSlugRoute
   '/_learner/certificates/': typeof LearnerCertificatesIndexRoute
   '/_learner/courses/': typeof LearnerCoursesIndexRoute
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/teach/'
     | '/certificates/$certificateId'
+    | '/certificates/verify'
     | '/courses/$slug'
     | '/certificates/'
     | '/courses/'
@@ -243,6 +254,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/teach'
     | '/certificates/$certificateId'
+    | '/certificates/verify'
     | '/courses/$slug'
     | '/certificates'
     | '/courses'
@@ -267,6 +279,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/teach/'
     | '/_learner/certificates/$certificateId'
+    | '/_learner/certificates/verify'
     | '/_learner/courses/$slug'
     | '/_learner/certificates/'
     | '/_learner/courses/'
@@ -382,6 +395,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LearnerCertificatesCertificateIdRouteImport
       parentRoute: typeof LearnerRouteRoute
     }
+    '/_learner/certificates/verify': {
+      id: '/_learner/certificates/verify'
+      path: '/certificates/verify'
+      fullPath: '/certificates/verify'
+      preLoaderRoute: typeof LearnerCertificatesVerifyRouteImport
+      parentRoute: typeof LearnerRouteRoute
+    }
     '/_learner/courses/': {
       id: '/_learner/courses/'
       path: '/courses'
@@ -464,6 +484,7 @@ interface LearnerRouteRouteChildren {
   LearnerMyCoursesRoute: typeof LearnerMyCoursesRoute
   LearnerIndexRoute: typeof LearnerIndexRoute
   LearnerCertificatesCertificateIdRoute: typeof LearnerCertificatesCertificateIdRoute
+  LearnerCertificatesVerifyRoute: typeof LearnerCertificatesVerifyRoute
   LearnerCoursesSlugRoute: typeof LearnerCoursesSlugRoute
   LearnerCertificatesIndexRoute: typeof LearnerCertificatesIndexRoute
   LearnerCoursesIndexRoute: typeof LearnerCoursesIndexRoute
@@ -476,6 +497,7 @@ const LearnerRouteRouteChildren: LearnerRouteRouteChildren = {
   LearnerMyCoursesRoute: LearnerMyCoursesRoute,
   LearnerIndexRoute: LearnerIndexRoute,
   LearnerCertificatesCertificateIdRoute: LearnerCertificatesCertificateIdRoute,
+  LearnerCertificatesVerifyRoute: LearnerCertificatesVerifyRoute,
   LearnerCoursesSlugRoute: LearnerCoursesSlugRoute,
   LearnerCertificatesIndexRoute: LearnerCertificatesIndexRoute,
   LearnerCoursesIndexRoute: LearnerCoursesIndexRoute,

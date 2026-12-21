@@ -1,5 +1,6 @@
-"""UC-13 against PostgreSQL: issuing certificates for a completed course or a passed exam,
-and the list of the signed-in learner (GET /me/certificates)."""
+"""UC-13 and UC-14 against PostgreSQL: issuing certificates for a completed course or a
+passed exam, the list of the signed-in learner (GET /me/certificates), one certificate, its
+PDF and checking a verification code."""
 
 from __future__ import annotations
 
@@ -37,7 +38,8 @@ def certificate(
         "learning.certificates",
         user_id=user or world.learner,
         title=title,
-        verification_code=uuid.uuid4().hex[:16].upper(),
+        holder_name="Nguyễn Minh Anh",
+        verification_code=values.pop("verification_code", uuid.uuid4().hex[:16].upper()),
         issued_at=NOW - timedelta(days=issued_days_ago),
         expires_at=None if expires_in_days is None else NOW + timedelta(days=expires_in_days),
         **values,
@@ -53,8 +55,9 @@ def issued(world: World) -> list[Any]:
         return list(
             conn.execute(
                 text(
-                    "SELECT user_id, course_id, exam_id, exam_attempt_id, title, issued_at,"
-                    " expires_at, verification_code FROM learning.certificates ORDER BY issued_at"
+                    "SELECT user_id, course_id, exam_id, exam_attempt_id, title, holder_name,"
+                    " issued_at, expires_at, verification_code"
+                    " FROM learning.certificates ORDER BY issued_at"
                 )
             )
         )
@@ -201,11 +204,16 @@ def test_completing_a_course_issues_its_certificate(world: World) -> None:
     )
     assert cert.expires_at == add_months(cert.issued_at, 12)
     assert len(cert.verification_code) == 16 and cert.verification_code.isalnum()
+    assert cert.holder_name == "Nguyễn Minh Anh"
 
-    # Renaming the course later does not change the certificate; finishing again adds none.
+    # Renaming the course or the learner later does not change the certificate; finishing
+    # again adds none.
     world.execute("UPDATE content.courses SET title = 'Tên mới' WHERE id = :c", c=course)
+    world.execute("UPDATE core.users SET full_name = 'Tên khác' WHERE id = :u", u=world.learner)
     finish(world, second)
-    assert [c["title"] for c in world.get("/me/certificates")["items"]] == ["Làm việc từ xa"]
+    [mine] = world.get("/me/certificates")["items"]
+    assert mine["title"] == "Làm việc từ xa"
+    assert world.get(f"/certificates/{mine['id']}")["holderName"] == "Nguyễn Minh Anh"
 
 
 def test_no_certificate_unless_the_course_grants_one(world: World) -> None:
@@ -277,3 +285,180 @@ def test_add_months_keeps_the_day_or_takes_the_last_one() -> None:
     assert add_months(at, 13) == datetime(2027, 2, 28, 9, 30, tzinfo=UTC)
     assert add_months(datetime(2027, 1, 31, tzinfo=UTC), 13) == datetime(2028, 2, 29, tzinfo=UTC)
     assert add_months(datetime(2026, 12, 21, tzinfo=UTC), 12) == datetime(2027, 12, 21, tzinfo=UTC)
+
+
+# ---------- One certificate (UC-14)
+
+
+def exam_certificate(
+    world: World, *, published: bool = True
+) -> tuple[ExamWorld, uuid.UUID, uuid.UUID]:
+    ew = ExamWorld(world)
+    if published:
+        world.execute(
+            "UPDATE exam.exams SET results_published_at = :t WHERE id = :e",
+            t=NOW - timedelta(days=1),
+            e=ew.id,
+        )
+    attempt = world.insert(
+        "exam.exam_attempts",
+        exam_id=ew.id,
+        user_id=world.learner,
+        attempt_no=1,
+        status="GRADED",
+        deadline_at=NOW,
+        submitted_at=NOW - timedelta(days=2),
+        score=9,
+        max_score=10,
+        passed=True,
+    )
+    cert = certificate(
+        world, "Cuối khóa ATTT", course_id=None, exam_id=ew.id, exam_attempt_id=attempt
+    )
+    return ew, attempt, cert
+
+
+def test_detail_of_a_course_certificate(world: World) -> None:
+    course = world.course("Kỹ năng đàm phán", slug="ky-nang-dam-phan")
+    world.enroll(course, progress_pct=100, status="COMPLETED", completed_at=NOW)
+    cert = certificate(
+        world,
+        "Kỹ năng đàm phán",
+        course_id=course,
+        expires_in_days=20,
+        verification_code="ABCDEFGHJKLMNPQR",
+    )
+    detail = world.get(f"/certificates/{cert}")
+    assert detail == {
+        "id": str(cert),
+        "source": "COURSE",
+        "title": "Kỹ năng đàm phán",
+        "holderName": "Nguyễn Minh Anh",
+        "verificationCode": "ABCDEFGHJKLMNPQR",
+        "issuedAt": detail["issuedAt"],
+        "expiresAt": detail["expiresAt"],
+        "state": "EXPIRING",
+        "course": {
+            "id": str(course),
+            "slug": "ky-nang-dam-phan",
+            "title": "Kỹ năng đàm phán",
+            "progressPct": 100.0,
+        },
+        "exam": None,
+    }
+
+
+def test_course_left_without_enrollment_has_no_progress(world: World) -> None:
+    cert = certificate(world, "Đã gỡ")
+    assert world.get(f"/certificates/{cert}")["course"]["progressPct"] is None
+
+
+def test_detail_of_an_exam_certificate(world: World) -> None:
+    ew, attempt, cert = exam_certificate(world)
+    detail = world.get(f"/certificates/{cert}")
+    assert (detail["source"], detail["course"], detail["state"]) == ("EXAM", None, "ACTIVE")
+    exam = detail["exam"]
+    assert (exam["id"], exam["attemptId"], exam["score"], exam["maxScore"]) == (
+        str(ew.id),
+        str(attempt),
+        9.0,
+        10.0,
+    )
+    assert exam["submittedAt"] is not None
+
+
+def test_exam_score_hidden_unless_published(world: World) -> None:
+    _, _, cert = exam_certificate(world, published=False)
+    exam = world.get(f"/certificates/{cert}")["exam"]
+    assert (exam["score"], exam["maxScore"]) == (None, None)
+
+
+def test_only_the_holder_sees_a_valid_certificate(world: World) -> None:
+    other = certificate(world, "Của người khác", user=world.user("khac@x.internal", "Người Khác"))
+    revoked = certificate(
+        world, "Thu hồi", status="REVOKED", revoked_at=NOW, revoked_by=world.instructor
+    )
+    for cert in (other, revoked, uuid.uuid4()):
+        for path in (f"/certificates/{cert}", f"/certificates/{cert}/pdf"):
+            res = world.client.get(path)
+            assert (res.status_code, res.json()["code"]) == (404, "NOT_FOUND"), path
+    assert world.client.get("/certificates/not-a-uuid").status_code == 400
+
+
+def test_detail_needs_login(db: Engine) -> None:
+    with TestClient(app, base_url="https://testserver") as client:
+        assert client.get(f"/certificates/{uuid.uuid4()}").status_code == 401
+        assert client.get(f"/certificates/{uuid.uuid4()}/pdf").status_code == 401
+        assert client.get("/certificate-verifications/ABCDEFGHJKLMNPQR").status_code == 401
+
+
+# ---------- PDF
+
+
+@pytest.mark.parametrize("expires_in_days", [None, -3])
+def test_pdf_also_once_expired(world: World, expires_in_days: float | None) -> None:
+    cert = certificate(world, "An toàn thông tin cơ bản", expires_in_days=expires_in_days)
+    res = world.client.get(f"/certificates/{cert}/pdf")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "application/pdf"
+    assert res.content.startswith(b"%PDF-")
+    assert res.headers["content-disposition"] == (
+        'attachment; filename="chung-chi-an-toan-thong-tin-co-ban.pdf"; '
+        "filename*=UTF-8''chung-chi-an-toan-thong-tin-co-ban.pdf"
+    )
+
+
+def test_pdf_of_an_exam_certificate(world: World) -> None:
+    _, _, cert = exam_certificate(world)
+    res = world.client.get(f"/certificates/{cert}/pdf")
+    assert res.status_code == 200 and res.content.startswith(b"%PDF-")
+
+
+def test_pdf_file_name() -> None:
+    from xlearn_core.modules.learning.certificate_pdf import file_name, grouped_code
+
+    assert (
+        file_name("Đào tạo: Kỹ năng đàm phán (2026)")
+        == "chung-chi-dao-tao-ky-nang-dam-phan-2026.pdf"
+    )
+    assert file_name("日本語") == "chung-chi.pdf"
+    assert grouped_code("ABCDEFGHJKLMNPQR") == "ABCD-EFGH-JKLM-NPQR"
+
+
+# ---------- Verification (UC-14 3a)
+
+
+def test_any_employee_checks_a_code(world: World) -> None:
+    other = world.user("khac@x.internal", "Người Khác")
+    certificate(world, "Kỹ năng đàm phán", user=other, verification_code="ABCDEFGHJKLMNPQR")
+    found = world.get("/certificate-verifications/ABCDEFGHJKLMNPQR")
+    assert found == {
+        "result": "VALID",
+        "holderName": "Nguyễn Minh Anh",
+        "source": "COURSE",
+        "title": "Kỹ năng đàm phán",
+        "issuedAt": found["issuedAt"],
+        "expiresAt": None,
+    }
+
+
+@pytest.mark.parametrize(
+    ("values", "result"),
+    [
+        ({"expires_in_days": 5}, "VALID"),
+        ({"expires_in_days": -1}, "EXPIRED"),
+        ({"status": "REVOKED", "revoked_at": NOW}, "REVOKED"),
+    ],
+)
+def test_verification_result(world: World, values: dict[str, Any], result: str) -> None:
+    if "revoked_at" in values:
+        values["revoked_by"] = world.instructor
+    certificate(world, "Mã", verification_code="ZZZZ0000ZZZZ0000", **values)
+    assert world.get("/certificate-verifications/ZZZZ0000ZZZZ0000")["result"] == result
+
+
+def test_unknown_or_malformed_code(world: World) -> None:
+    res = world.client.get("/certificate-verifications/ABCDEFGHJKLMNPQR")
+    assert (res.status_code, res.json()["code"]) == (404, "NOT_FOUND")
+    for code in ("abcdefghjklmnpqr", "ABCD-EFGH-JKLM-NPQR", "SHORT"):
+        assert world.client.get(f"/certificate-verifications/{code}").status_code == 400, code

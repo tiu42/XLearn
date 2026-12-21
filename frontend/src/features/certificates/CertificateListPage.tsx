@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Shield } from 'lucide-react'
+import { Shield, ShieldCheck } from 'lucide-react'
 
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -35,7 +35,8 @@ type CertificateListPageProps = {
 
 /**
  * SCR-L13 Chứng chỉ (UC-13). Figma 318:18797, 318:18845 and 365:23114 (empty). No "Bộ lọc"
- * button, as on the exam list, and no "Tải PDF" until UC-14.
+ * button, as on the exam list. "Xác minh chứng chỉ" (UC-14 3a) is reached from here, since
+ * the sidebar has no item for it.
  */
 export function CertificateListPage({ search, onSearchChange, holder }: CertificateListPageProps) {
   const pager = useCursorPager(JSON.stringify(search))
@@ -48,10 +49,18 @@ export function CertificateListPage({ search, onSearchChange, holder }: Certific
     }),
   )
   const header = (
-    <PageHeader
-      title="Chứng chỉ"
-      description="Chứng chỉ bạn đã nhận từ khóa học và kỳ thi, kèm thời hạn hiệu lực."
-    />
+    <div className="flex flex-wrap items-start justify-between gap-x-4">
+      <PageHeader
+        title="Chứng chỉ"
+        description="Chứng chỉ bạn đã nhận từ khóa học và kỳ thi, kèm thời hạn hiệu lực."
+      />
+      <Button asChild variant="outline" size="m" className="mb-6 bg-surface">
+        <Link to="/certificates/verify">
+          <ShieldCheck aria-hidden />
+          Xác minh chứng chỉ
+        </Link>
+      </Button>
+    </div>
   )
 
   // No certificate at all (UC-13 2a): Figma shows neither tabs nor search.

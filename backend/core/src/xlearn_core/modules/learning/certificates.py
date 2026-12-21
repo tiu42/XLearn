@@ -1,4 +1,5 @@
-"""My certificates (UC-13). Issuing them lives in common/certificates.py."""
+"""My certificates (UC-13), one of them (UC-14) and checking a verification code (UC-14 3a).
+Issuing them lives in common/certificates.py, the PDF in certificate_pdf.py."""
 
 from __future__ import annotations
 
@@ -9,16 +10,24 @@ from datetime import UTC, datetime
 from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.certificates import CertificateState, state_sql
+from xlearn_core.common.certificates import CertificateState, state_of, state_sql
 from xlearn_core.common.course_queries import plain_search
-from xlearn_core.common.db.models.learning import Certificate, CertificateStatus
+from xlearn_core.common.db.models.content import Course
+from xlearn_core.common.db.models.exam import Exam, ExamAttempt
+from xlearn_core.common.db.models.learning import Certificate, CertificateStatus, Enrollment
 from xlearn_core.common.pagination import Cursor, PageInfo, after
 from xlearn_core.modules.learning.schemas import (
+    CertificateCourse,
+    CertificateDetail,
+    CertificateExam,
     CertificateSource,
     CertificateStateCounts,
+    CertificateVerification,
     MyCertificateRow,
     MyCertificatesPage,
+    VerificationResult,
 )
+from xlearn_shared.problem import ProblemError
 
 
 @dataclass(frozen=True)
@@ -79,7 +88,7 @@ async def list_my_certificates(
         items=[
             MyCertificateRow(
                 id=c.id,
-                source=CertificateSource.EXAM if c.exam_id else CertificateSource.COURSE,
+                source=_source(c),
                 title=c.title,
                 course_id=c.course_id,
                 exam_id=c.exam_id,
@@ -100,4 +109,110 @@ async def list_my_certificates(
             expiring=counts.get(CertificateState.EXPIRING, 0),
             expired=counts.get(CertificateState.EXPIRED, 0),
         ),
+    )
+
+
+def _source(cert: Certificate) -> CertificateSource:
+    return CertificateSource.EXAM if cert.exam_id else CertificateSource.COURSE
+
+
+async def own_certificate(
+    db: AsyncSession, user_id: uuid.UUID, certificate_id: uuid.UUID
+) -> Certificate:
+    """A valid certificate of ``user_id``. Anyone else's, a revoked one or none at all answers
+    404 alike: the holder never sees a revoked one in the list either."""
+    cert = await db.scalar(
+        select(Certificate).where(
+            Certificate.id == certificate_id,
+            Certificate.user_id == user_id,
+            Certificate.status == CertificateStatus.VALID,
+        )
+    )
+    if cert is None:
+        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy chứng chỉ")
+    return cert
+
+
+async def get_certificate(
+    db: AsyncSession, user_id: uuid.UUID, certificate_id: uuid.UUID
+) -> CertificateDetail:
+    """UC-14 for the holder, with what it was given for as it is now (SCR-L21)."""
+    cert = await own_certificate(db, user_id, certificate_id)
+    now = datetime.now(UTC)
+    course = exam = None
+    if cert.course_id:
+        row = (
+            await db.execute(
+                select(Course.id, Course.slug, Course.title, Enrollment.progress_pct)
+                .outerjoin(
+                    Enrollment,
+                    (Enrollment.course_id == Course.id) & (Enrollment.user_id == user_id),
+                )
+                .where(Course.id == cert.course_id)
+            )
+        ).one()
+        course = CertificateCourse(
+            id=row.id,
+            slug=row.slug,
+            title=row.title,
+            progress_pct=None if row.progress_pct is None else float(row.progress_pct),
+        )
+    if cert.exam_id and cert.exam_attempt_id:
+        taken = (
+            await db.execute(
+                select(
+                    Exam.title,
+                    Exam.results_published_at,
+                    ExamAttempt.submitted_at,
+                    ExamAttempt.score,
+                    ExamAttempt.max_score,
+                )
+                .join(ExamAttempt, ExamAttempt.exam_id == Exam.id)
+                .where(Exam.id == cert.exam_id, ExamAttempt.id == cert.exam_attempt_id)
+            )
+        ).one()
+        published = taken.results_published_at is not None and taken.results_published_at <= now
+        exam = CertificateExam(
+            id=cert.exam_id,
+            title=taken.title,
+            attempt_id=cert.exam_attempt_id,
+            submitted_at=taken.submitted_at,
+            score=float(taken.score) if published and taken.score is not None else None,
+            max_score=(
+                float(taken.max_score) if published and taken.max_score is not None else None
+            ),
+        )
+    return CertificateDetail(
+        id=cert.id,
+        source=_source(cert),
+        title=cert.title,
+        holder_name=cert.holder_name,
+        verification_code=cert.verification_code,
+        issued_at=cert.issued_at,
+        expires_at=cert.expires_at,
+        state=state_of(cert.expires_at, now),
+        course=course,
+        exam=exam,
+    )
+
+
+async def verify_certificate(db: AsyncSession, code: str) -> CertificateVerification:
+    """UC-14 3a: any signed-in employee checks a code. A revoked certificate is still told
+    apart from an unknown code, so whoever checks it knows it was withdrawn."""
+    cert = await db.scalar(select(Certificate).where(Certificate.verification_code == code))
+    if cert is None:
+        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy chứng chỉ")
+    if cert.status == CertificateStatus.REVOKED:
+        result = VerificationResult.REVOKED
+    elif state_of(cert.expires_at, datetime.now(UTC)) == CertificateState.EXPIRED:
+        result = VerificationResult.EXPIRED
+    else:
+        result = VerificationResult.VALID
+    return CertificateVerification(
+        result=result,
+        holder_name=cert.holder_name,
+        source=_source(cert),
+        title=cert.title,
+        issued_at=cert.issued_at,
+        expires_at=cert.expires_at,
     )
