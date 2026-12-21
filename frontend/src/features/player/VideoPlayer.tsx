@@ -48,6 +48,8 @@ export type PlayerHandle = {
   seek: (ms: number) => void
   /** Gives the keys back to the player, after what covered it is gone. */
   focus: () => void
+  /** Where it is now, in milliseconds. */
+  position: () => number
 }
 
 type Props = {
@@ -158,6 +160,7 @@ export function VideoPlayer({
         video.currentTime = Math.min(Math.max(ms, 0), canSeekAhead ? durationMs : reach) / 1000
       },
       focus: () => playerRef.current?.focus({ preventScroll: true }),
+      position: () => (videoRef.current?.currentTime ?? 0) * 1000,
     }),
     [canSeekAhead, durationMs, reach],
   )

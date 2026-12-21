@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import draft_checkpoints
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.bank import (
     Question,
@@ -39,6 +40,7 @@ from xlearn_core.common.db.models.content import (
     QuizSlot,
     QuizSlotKind,
     Resource,
+    ResourceKind,
     Slide,
     SlideDeck,
     SlideDeckStatus,
@@ -111,7 +113,7 @@ async def duplicate_course(
     lessons = await _copy_lessons(db, user, source, course)
     await _copy_lesson_media(db, user, lessons)
     await _copy_quizzes(db, user, lessons, topics, questions)
-    await _copy_checkpoints(db, user, lessons, questions)
+    await _copy_checkpoints(db, user, lessons, questions, data.include_question_bank)
     await db.flush()
     await db.refresh(course)  # the defaults the database filled in
     return await save(db, user, course)
@@ -226,9 +228,24 @@ async def _copy_lessons(
             prerequisite_lesson_id=None,
             published_revision_id=None,
             draft_revision_id=None,
+            draft_checkpoints=None,  # _copy_checkpoints
         )
         for lesson in originals
     }
+    with_video = set(
+        await _all(
+            db,
+            select(Resource.lesson_id).where(
+                Resource.lesson_id.in_(ids), Resource.kind == ResourceKind.MAIN_VIDEO
+            ),
+        )
+    )
+    for lesson in originals:
+        # Like the text: what learners have, or the draft when they have nothing yet.
+        if lesson.status == ContentStatus.PUBLISHED:
+            copies[lesson.id].draft_allow_seek_forward = None
+            if lesson.id in with_video:
+                copies[lesson.id].draft_video_id = None
     db.add_all(copies.values())
     await db.flush()
 
@@ -340,12 +357,44 @@ async def _copy_quizzes(
 
 
 async def _copy_checkpoints(
-    db: AsyncSession, user: CurrentUser, lessons: IdMap, questions: IdMap
+    db: AsyncSession,
+    user: CurrentUser,
+    lessons: IdMap,
+    questions: IdMap,
+    questions_too: bool,
 ) -> None:
+    """Of the approved questions copied. What learners have, or the draft of a lesson they do
+    not have yet, like the video."""
+    drafts = {
+        lesson.id: draft_checkpoints.load(lesson) or []
+        for lesson in await _all(
+            db,
+            select(Lesson).where(
+                Lesson.id.in_(lessons),
+                Lesson.status == ContentStatus.DRAFT,
+                Lesson.draft_checkpoints.is_not(None),
+            ),
+        )
+    }
+    for lesson_id, items in drafts.items():
+        copy = await db.get_one(Lesson, lessons[lesson_id])
+        copy.draft_checkpoints = draft_checkpoints.dump(
+            [
+                item.model_copy(
+                    update={
+                        "id": uuid7(),
+                        "question_id": questions[item.question_id] if item.question_id else None,
+                    }
+                )
+                for item in items
+                # A question written in the draft goes with the bank it is meant for.
+                if (item.question_id in questions if item.question_id else questions_too)
+            ]
+        )
     for checkpoint in await _all(
         db,
         select(VideoCheckpoint).where(
-            VideoCheckpoint.lesson_id.in_(lessons),
+            VideoCheckpoint.lesson_id.in_(lessons.keys() - drafts.keys()),
             VideoCheckpoint.question_id.in_(questions),
             VideoCheckpoint.status == CheckpointStatus.ACTIVE,
         ),

@@ -276,6 +276,12 @@ class Lesson(Base):
     )
     # Video lessons: learners may skip ahead of what they have watched (UC-05 3a).
     allow_seek_forward: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    # Newer than what learners have (the MAIN_VIDEO resource and allow_seek_forward), waiting
+    # for the next publishing; null when nothing is (UC-16 2a).
+    draft_video_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.media_assets.id"))
+    draft_allow_seek_forward: Mapped[bool | None] = mapped_column(Boolean)
+    # The whole list of in-video questions as edited (common/draft_checkpoints.py).
+    draft_checkpoints: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     # Soft delete (UC-16 6a); what is deleted is ARCHIVED too.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
@@ -322,6 +328,13 @@ class MediaAsset(Base):
         pg_enum(MediaStatus, "media_status", "content"), server_default=MediaStatus.UPLOADING.value
     )
     hls_manifest_key: Mapped[str | None] = mapped_column(String(500))
+    upload_id: Mapped[str | None] = mapped_column(String(500))  # while UPLOADING
+    # What the Content Worker made to play; without it the original file is played.
+    playback_key: Mapped[str | None] = mapped_column(String(500))
+    processing_pct: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    processing_attempts: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    processing_lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure_code: Mapped[str | None] = mapped_column(String(50))  # why it is FAILED
     checksum_sha256: Mapped[str | None] = mapped_column(CHAR(64))
     uploaded_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -10,6 +10,7 @@ import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/features/auth/FormField'
@@ -25,13 +26,27 @@ import { usePreview } from '@/features/authoring/use-preview'
 import { useSaveFailure } from '@/features/authoring/use-save-failure'
 import { ContentSkeleton, LoadFailed } from '@/features/lesson/LessonStates'
 import { ApiError } from '@/lib/problem'
+import { cn } from '@/lib/utils'
 
 import { authoringLessonQuery, useSaveLesson, type LessonPatch, type LoadedLesson } from './api'
+import { ADD_BUTTON_ID, CheckpointEditor, type Asking } from './checkpoints/CheckpointEditor'
+import {
+  inOrder,
+  isSameList,
+  timeProblems,
+  toInput,
+  videoLength,
+  type Checkpoint,
+} from './checkpoints/draft'
+import { QuestionPanel } from './checkpoints/QuestionPanel'
 import { bodyOf, extensions, fingerprint, toEditorContent } from './extensions'
 import { lessonSchema, toPatch, toValues, type LessonValues } from './form'
 import { LessonSettings } from './LessonSettings'
 import { LessonTree } from './LessonTree'
 import { TextEditor } from './TextEditor'
+import { useVideoUpload } from './video/useVideoUpload'
+import { videoMinutes } from './video/minutes'
+import { VideoPanel } from './video/VideoPanel'
 
 /** Someone else saved the lesson first. */
 const isConflict = (error: Error | null) =>
@@ -71,6 +86,8 @@ export function EditLessonPage({ lessonId }: { lessonId: string }) {
   )
 }
 
+type VideoField = 'video' | 'publishedVideo'
+
 function Editor({
   initial,
   outline,
@@ -104,7 +121,26 @@ function Editor({
     onUpdate: ({ editor: e }) => setText(fingerprint(bodyOf(e))),
   })
   const textChanged = isText && text !== savedText
-  const isDirty = form.formState.isDirty || textChanged
+  // The in-video questions, saved with the lesson.
+  const [tab, setTab] = useState<'video' | 'questions'>('video')
+  const [checkpoints, setCheckpoints] = useState(lesson.checkpoints)
+  const [asking, setAsking] = useState<Asking | null>(null)
+  const [panelDirty, setPanelDirty] = useState(false)
+  const [unfinished, setUnfinished] = useState(false)
+  const checkpointsChanged = !isSameList(checkpoints, lesson.checkpoints)
+  const problems = timeProblems(checkpoints, videoLength(lesson)).size
+  function closePanel() {
+    setAsking(null)
+    setPanelDirty(false)
+    setUnfinished(false)
+    setTimeout(() => document.getElementById(ADD_BUTTON_ID)?.focus({ preventScroll: true }))
+  }
+  const isDirty = form.formState.isDirty || textChanged || checkpointsChanged || panelDirty
+  /** The video is saved by itself; what is typed in the form stays, and so does its ETag. */
+  function showVideo({ video, publishedVideo }: Pick<LoadedLesson['lesson'], VideoField>) {
+    setLoaded((now) => ({ ...now, lesson: { ...now.lesson, video, publishedVideo } }))
+  }
+  const upload = useVideoUpload(lesson, showVideo)
   const preview = usePreview()
   const { failure, clear, showInvalid, showError } = useSaveFailure()
   const [notice, setNotice] = useState<string | null>(null)
@@ -113,9 +149,28 @@ function Editor({
     if (save.isPending) return
     setNotice(null)
     clear()
+    if (panelDirty) {
+      setTab('questions')
+      setUnfinished(true)
+      return
+    }
+    if (checkpointsChanged && problems > 0) {
+      setTab('questions')
+      return showInvalid({
+        checkpoints: {
+          type: 'time',
+          message: `Có ${problems} mốc câu hỏi sai thời điểm. Dời hoặc xóa các mốc đó.`,
+        },
+      })
+    }
+    if (asking) closePanel()
     const body = textChanged ? bodyOf(editor) : undefined
     const sent = form.getValues()
-    const patch = { ...toPatch(lesson, values), ...(body && { body: body as LessonPatch['body'] }) }
+    const patch: LessonPatch = {
+      ...toPatch(lesson, values),
+      ...(body && { body: body as LessonPatch['body'] }),
+      ...(checkpointsChanged && { checkpoints: toInput(checkpoints) }),
+    }
     if (Object.keys(patch).length === 0) {
       form.reset(toValues(lesson)) // only spaces, say
       return
@@ -132,6 +187,7 @@ function Editor({
             if (typed[name] !== sent[name]) form.setValue(name, typed[name], { shouldDirty: true })
           }
           if (body) setSavedText(fingerprint(body))
+          setCheckpoints((now) => (now === checkpoints ? next.lesson.checkpoints : now))
           setNotice(isText ? 'Đã lưu nháp.' : 'Đã lưu thay đổi.')
         },
         onError: (error) => {
@@ -175,12 +231,21 @@ function Editor({
   return (
     <form noValidate onSubmit={(e) => void submit(e)}>
       <SaveFailedToast failure={failure} title="Chưa lưu được bài học" onClose={clear} />
-      <LeaveGuard isDirty={() => isDirty} of="bài học" />
+      <LeaveGuard
+        isDirty={() => isDirty || upload.running !== null}
+        of="bài học"
+        loses={
+          upload.running
+            ? `Video đang tải lên sẽ bị hủy${isDirty ? ', các thay đổi chưa lưu sẽ mất' : ''}.`
+            : undefined
+        }
+      />
       {preview.isOpen ? (
         <LessonPreviewOverlay
           courseId={lesson.courseId}
           lessonId={lesson.id}
           title={form.getValues('title')}
+          checkpoints={lesson.type === 'VIDEO' ? checkpoints : undefined}
           body={isText ? bodyOf(editor) : undefined}
           notice={
             isDirty ? 'Có thay đổi chưa lưu, người học chưa thấy.' : 'Đây là bài như đã lưu.'
@@ -208,7 +273,7 @@ function Editor({
             .filter(Boolean)
             .join(' · ')}
         />
-        <div className="mb-6 flex items-center gap-3">
+        <div className="mb-6 flex flex-wrap items-center gap-3">
           <p role="status" className="flex items-center gap-1.5 text-[13px] text-success">
             {notice && !isDirty ? (
               <>
@@ -252,7 +317,14 @@ function Editor({
           </AlertDescription>
         </Alert>
       ) : null}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[250px_minmax(0,1fr)_290px]">
+      <div
+        className={cn(
+          'grid items-start gap-5',
+          asking && tab === 'questions'
+            ? 'lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[230px_minmax(0,1fr)_360px]'
+            : 'lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[250px_minmax(0,1fr)_290px]',
+        )}
+      >
         <LessonTree outline={outline} />
         <section
           aria-label="Nội dung"
@@ -266,15 +338,108 @@ function Editor({
               {...form.register('title')}
             />
           </FormField>
-          {isText ? <TextEditor editor={editor} /> : <SavedContent lessonId={lesson.id} />}
+          {isText ? (
+            <TextEditor editor={editor} />
+          ) : lesson.type === 'VIDEO' ? (
+            <>
+              <div className="self-start">
+                <SegmentedControl
+                  label="Nội dung bài video"
+                  options={[
+                    { value: 'video' as const, label: 'Video', content: 'Video' },
+                    {
+                      value: 'questions' as const,
+                      label: 'Câu hỏi giữa video',
+                      content: (
+                        <>
+                          Câu hỏi giữa video
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            {checkpoints.length}
+                          </span>
+                        </>
+                      ),
+                    },
+                  ]}
+                  value={tab}
+                  onChange={setTab}
+                  itemClassName="px-3.5 text-sm font-medium"
+                />
+              </div>
+              {tab === 'video' ? (
+                <>
+                  {problems > 0 ? (
+                    <Alert variant="warning">
+                      <CircleAlert />
+                      <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5">
+                        Có {problems} mốc câu hỏi không hợp với video này.
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="s"
+                          className="bg-surface"
+                          onClick={() => setTab('questions')}
+                        >
+                          Xem các mốc
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  ) : null}
+                  <VideoPanel
+                    lesson={lesson}
+                    upload={upload}
+                    onVideo={(next, isReady) => {
+                      showVideo(next)
+                      const minutes = videoMinutes(next.video)
+                      if (isReady && minutes && !form.getValues('estimatedMinutes')) {
+                        form.setValue('estimatedMinutes', String(minutes), { shouldDirty: true })
+                      }
+                    }}
+                  />
+                </>
+              ) : (
+                <CheckpointEditor
+                  lesson={lesson}
+                  items={checkpoints}
+                  onChange={setCheckpoints}
+                  asking={asking}
+                  onAsk={setAsking}
+                />
+              )}
+            </>
+          ) : (
+            <SavedContent lessonId={lesson.id} />
+          )}
         </section>
-        <LessonSettings form={form} lesson={lesson} outline={outline} />
+        <LessonSettings
+          form={form}
+          lesson={lesson}
+          outline={outline}
+          hidden={asking !== null && tab === 'questions'}
+        />
+        {asking ? (
+          <QuestionPanel
+            key={asking.checkpoint?.id ?? asking.atMs}
+            courseId={lesson.courseId}
+            asking={asking}
+            items={checkpoints}
+            unfinished={unfinished}
+            hidden={tab !== 'questions'}
+            onDirty={setPanelDirty}
+            onCancel={closePanel}
+            onAttach={(attached) => {
+              setCheckpoints((now) =>
+                inOrder([...now.filter((c) => c.id !== attached.id), attached]),
+              )
+              closePanel()
+            }}
+          />
+        ) : null}
       </div>
     </form>
   )
 }
 
-/** Video, slides and quizzes: what is there, to look at only for now. */
+/** Slides and quizzes: what is there, to look at only for now. */
 function SavedContent({ lessonId }: { lessonId: string }) {
   const query = useQuery(lessonPreviewQuery(lessonId))
   if (query.isError) return <LoadFailed onRetry={() => void query.refetch()} />
@@ -295,6 +460,7 @@ function LessonPreviewOverlay({
   lessonId,
   title,
   body,
+  checkpoints,
   notice,
   onBack,
 }: {
@@ -302,11 +468,14 @@ function LessonPreviewOverlay({
   lessonId: string
   title: string
   body: JSONContent | undefined
+  /** Of a video lesson. */
+  checkpoints: Checkpoint[] | undefined
   notice: string
   onBack: () => void
 }) {
   const query = useQuery(coursePreviewQuery(courseId))
   const [shownId, setShownId] = useState(lessonId)
+  const asked = (checkpoints ?? []).filter((c) => c.isUsable)
   return (
     <PreviewOverlay notice={notice} onBack={onBack} action={null}>
       {query.data ? (
@@ -318,10 +487,26 @@ function LessonPreviewOverlay({
             shownId === lessonId
               ? {
                   ...preview,
+                  checkpointQuestions: asked.map(({ id, showExplanation, question }) => ({
+                    checkpointId: id,
+                    showExplanation,
+                    question,
+                  })),
                   lesson: {
                     ...preview.lesson,
                     title: title.trim() || preview.lesson.title,
                     body: body ? (body.content?.length ? body : null) : preview.lesson.body,
+                    video: preview.lesson.video && {
+                      ...preview.lesson.video,
+                      checkpoints: asked
+                        .filter((c) => c.atMs < preview.lesson.video!.durationMs)
+                        .map(({ id, atMs, allowSkip }) => ({
+                          id,
+                          atMs,
+                          allowSkip,
+                          state: 'PENDING' as const,
+                        })),
+                    },
                   },
                 }
               : preview

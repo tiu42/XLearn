@@ -182,6 +182,11 @@ export function PreviewOverlay({
           aria-describedby={undefined}
           // The page decides: the preview button, or the first wrong field after a save.
           onCloseAutoFocus={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            // Esc in a question over the video is for that question.
+            const dialog = e.target instanceof Element ? e.target.closest('[role="dialog"]') : null
+            if (dialog?.parentElement?.closest('[role="dialog"]')) e.preventDefault()
+          }}
           className="fixed inset-0 z-50 flex animate-in flex-col bg-background outline-none fade-in-0 motion-reduce:animate-none"
         >
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-warning/30 bg-warning-subtle px-4 py-3 sm:px-6">

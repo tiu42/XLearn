@@ -12,11 +12,11 @@ from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import LessonType, Slide
 from xlearn_core.common.db.models.learning import ProgressStatus
 from xlearn_core.common.lesson_access import open_lesson
-from xlearn_core.common.lesson_video import main_video
+from xlearn_core.common.lesson_video import draft_video, is_playable, main_video, playback_url
 from xlearn_core.common.managed_courses import managed_lesson
 from xlearn_core.common.storage import signed_url
-from xlearn_core.common.video_checkpoints import CheckpointState, markers
-from xlearn_core.modules.lessons import repository
+from xlearn_core.common.video_checkpoints import markers
+from xlearn_core.modules.lessons import checkpoint_authoring, repository
 from xlearn_core.modules.lessons.schemas import (
     LessonLearnerView,
     LessonPreview,
@@ -55,8 +55,7 @@ async def get_lesson(
         resume_slide_no=progress.position_ms if progress and is_slides else None,
         resume_position_ms=progress.position_ms if progress and video else None,
         video=VideoLearnerView(
-            # The original file until UC-16 transcodes uploads to HLS.
-            url=signed_url(video.storage_key),
+            url=playback_url(video),
             format=VideoFormat.MP4,
             duration_ms=video.duration_ms or 0,
             max_position_ms=progress.max_position_ms if progress else 0,
@@ -99,7 +98,16 @@ async def preview_lesson(
     lesson = await managed_lesson(db, user, lesson_id)
     revision_id = lesson.draft_revision_id or lesson.published_revision_id
     revision = await repository.find_revision(db, revision_id) if revision_id else None
-    video = await main_video(db, lesson.id) if lesson.type == LessonType.VIDEO else None
+    video = None
+    if lesson.type == LessonType.VIDEO:
+        video = await draft_video(db, lesson)
+        if video is None or not is_playable(video):  # still being processed, say
+            video = await main_video(db, lesson.id)
+    marks, questions = (
+        await checkpoint_authoring.preview(db, lesson, video.duration_ms or 0)
+        if video
+        else ([], [])
+    )
     slides = (
         await repository.list_preview_slides(db, lesson.id)
         if lesson.type == LessonType.SLIDES
@@ -119,16 +127,12 @@ async def preview_lesson(
             resume_slide_no=None,
             resume_position_ms=None,
             video=VideoLearnerView(
-                url=signed_url(video.storage_key),
+                url=playback_url(video),
                 format=VideoFormat.MP4,
                 duration_ms=video.duration_ms or 0,
                 max_position_ms=0,
                 allow_seek_forward=True,
-                # What the instructor may have answered as a learner is not theirs to see here.
-                checkpoints=[
-                    marker.model_copy(update={"state": CheckpointState.PENDING})
-                    for marker in await markers(db, user.user_id, lesson.id)
-                ],
+                checkpoints=marks,
             )
             if video
             else None,
@@ -146,4 +150,5 @@ async def preview_lesson(
         )
         if quiz
         else None,
+        checkpoint_questions=questions,
     )

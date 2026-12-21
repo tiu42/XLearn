@@ -25,7 +25,7 @@ components:
         tags: [Lessons]
         operationId: updateLesson
         summary: 'Sửa cài đặt và nội dung bài'
-        description: 'Chỉ đổi các trường được gửi. Tên và cài đặt có hiệu lực ngay; body (chỉ bài TEXT) được lưu thành phiên bản nháp mới, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này.'
+        description: 'Chỉ đổi các trường được gửi. Tên và cài đặt chung có hiệu lực ngay; body (chỉ bài TEXT), allowSeekForward và checkpoints (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này. checkpoints là cả danh sách mốc (UC-16 2b): video đã xử lý xong (409 VIDEO_NOT_READY), các mốc cách nhau ≥ 10 giây và nằm trong độ dài video (422 CHECKPOINT_TOO_CLOSE / CHECKPOINT_OUT_OF_RANGE), mỗi câu một mốc (422 QUESTION_ALREADY_USED), câu của khóa, APPROVED, không chỉ dành cho kỳ thi (422 QUESTION_NOT_ELIGIBLE).'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-16]
         x-scope: course
@@ -38,7 +38,9 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
           '412': { $ref: '../common.yaml#/components/responses/PreconditionFailed' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
     lessonSlidesLearner:
       parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
       get:
@@ -88,11 +90,204 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    checkpointQuestions:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      get:
+        tags: [Lessons]
+        operationId: listCheckpointQuestions
+        summary: 'Câu hỏi của khóa có thể gắn vào mốc video (UC-16 2b)'
+        description: 'Câu APPROVED, dùng để luyện tập, loại SINGLE / MULTI / TRUE_FALSE; mới nhất trước, tối đa 50 câu.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: bank.questions, bank.question_versions, bank.question_topics, content.topics
+        parameters:
+          - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: Tìm trong đề bài }
+          - { name: topicId, in: query, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+        responses:
+          '200': { description: Câu hỏi và topic của khóa, content: { application/json: { schema: { $ref: '#/components/schemas/CheckpointQuestionChoices' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    lessonVideo:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      put:
+        tags: [Lessons]
+        operationId: setLessonVideo
+        summary: 'Đặt video vừa tải lên làm bản nháp của bài (UC-16 2a)'
+        description: 'Video do chính người gọi tải lên và đã gửi đủ (đang xử lý cũng được). Người học vẫn xem video cũ cho tới lần xuất bản sau. Không đổi ETag của bài.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.lessons, content.media_assets
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LessonVideoInput' } } } }
+        responses:
+          '200': { description: Bài học, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringLesson' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      delete:
+        tags: [Lessons]
+        operationId: dropLessonVideoDraft
+        summary: 'Bỏ video nháp, giữ video của bản xuất bản'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.lessons
+        responses:
+          '200': { description: Bài học, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringLesson' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    # ---------- Uploads (UC-16 2a)
+    mediaUploads:
+      post:
+        tags: [Media]
+        operationId: createUpload
+        summary: 'Bắt đầu tải một video lên theo từng phần'
+        description: 'MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-db-table: content.media_assets
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MediaUploadInput' } } } }
+        responses:
+          '201': { description: 'Đã mở', content: { application/json: { schema: { $ref: '#/components/schemas/MediaUpload' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '413': { description: 'Video quá 4 GB (FILE_TOO_LARGE)', content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '415': { description: 'Định dạng không hỗ trợ (UNSUPPORTED_MEDIA_TYPE)', content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+    mediaParts:
+      parameters: [ { $ref: '#/components/parameters/MediaId' } ]
+      post:
+        tags: [Media]
+        operationId: signUploadParts
+        summary: 'URL có chữ ký (1 giờ) để gửi từng phần'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-db-table: content.media_assets
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MediaPartsInput' } } } }
+        responses:
+          '200': { description: 'URL từng phần', content: { application/json: { schema: { $ref: '#/components/schemas/MediaParts' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { description: 'Đã tải xong hoặc đã hủy (UPLOAD_CLOSED)', content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+    mediaComplete:
+      parameters: [ { $ref: '#/components/parameters/MediaId' } ]
+      post:
+        tags: [Media]
+        operationId: completeUpload
+        summary: 'Báo đã gửi đủ các phần; Content Worker chuyển mã ở nền'
+        description: 'Gọi lại không đổi kết quả.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-db-table: content.media_assets
+        responses:
+          '202': { description: 'Đã nhận, status = PROCESSING', content: { application/json: { schema: { $ref: '#/components/schemas/MediaAsset' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { description: 'Chưa gửi đủ các phần (UPLOAD_INCOMPLETE)', content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+    mediaById:
+      parameters: [ { $ref: '#/components/parameters/MediaId' } ]
+      get:
+        tags: [Media]
+        operationId: getMedia
+        summary: 'Trạng thái xử lý video'
+        description: 'Cho người đã tải lên và người phụ trách khóa có dùng video; người khác nhận 404.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-db-table: content.media_assets
+        responses:
+          '200': { description: 'Trạng thái', content: { application/json: { schema: { $ref: '#/components/schemas/MediaAsset' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      delete:
+        tags: [Media]
+        operationId: cancelUpload
+        summary: 'Hủy lần tải lên đang dở'
+        description: 'Tải xong rồi thì không làm gì.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-db-table: content.media_assets
+        responses:
+          '204': { description: Đã hủy }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+  parameters:
+    MediaId:
+      name: mediaId
+      in: path
+      required: true
+      schema: { $ref: '../common.yaml#/components/schemas/Uuid' }
   schemas:
+    MediaUploadInput:
+      type: object
+      additionalProperties: false
+      required: [filename, sizeBytes]
+      properties:
+        filename: { type: string, minLength: 1, maxLength: 300 }
+        sizeBytes: { type: integer, minimum: 1 }
+    MediaUpload:
+      type: object
+      required: [mediaId, partSizeBytes, partCount]
+      properties:
+        mediaId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        partSizeBytes: { type: integer }
+        partCount: { type: integer }
+    MediaPartsInput:
+      type: object
+      additionalProperties: false
+      required: [partNumbers]
+      properties:
+        partNumbers: { type: array, minItems: 1, maxItems: 20, items: { type: integer, minimum: 1 } }
+    MediaParts:
+      type: object
+      required: [parts]
+      properties:
+        parts:
+          type: array
+          items:
+            type: object
+            required: [partNumber, url]
+            properties:
+              partNumber: { type: integer }
+              url: { type: string, format: uri }
+    MediaAsset:
+      type: object
+      x-db-table: content.media_assets
+      required: [id, kind, status, originalFilename, sizeBytes, durationMs, processingPct, failureCode, url, createdAt]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        kind: { type: string, enum: [VIDEO, IMAGE, DOCUMENT] }
+        status: { type: string, enum: [UPLOADING, PROCESSING, READY, FAILED] }
+        originalFilename: { type: [string, 'null'] }
+        sizeBytes: { type: integer }
+        durationMs: { type: [integer, 'null'] }
+        processingPct: { type: integer, minimum: 0, maximum: 100 }
+        failureCode: { type: [string, 'null'], description: 'UNREADABLE, NO_VIDEO, PROCESSING_FAILED, UPLOAD_CANCELED, UPLOAD_EXPIRED' }
+        url: { type: [string, 'null'], format: uri, description: 'URL có chữ ký để phát, hết hạn sau 6 giờ; null khi chưa READY' }
+        createdAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    LessonVideoInput:
+      type: object
+      additionalProperties: false
+      required: [mediaId]
+      properties:
+        mediaId: { $ref: '../common.yaml#/components/schemas/Uuid' }
     AuthoringLesson:
       type: object
       x-db-table: content.lessons, content.lesson_revisions
-      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, updatedAt]
+      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, allowSeekForward, video, publishedVideo, checkpoints, updatedAt]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
@@ -108,7 +303,82 @@ components:
         savedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
         publishedRevisionNo: { type: [integer, 'null'] }
         publishedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        allowSeekForward: { type: boolean, description: 'Bài VIDEO: bản nháp, không có thì bản đã xuất bản' }
+        video:
+          description: 'Bài VIDEO: video nháp, không có thì video của bản xuất bản; có thể đang xử lý hoặc lỗi'
+          oneOf: [ { $ref: '#/components/schemas/MediaAsset' }, { type: 'null' } ]
+        publishedVideo:
+          description: 'Bài VIDEO: video của bản xuất bản'
+          oneOf: [ { $ref: '#/components/schemas/MediaAsset' }, { type: 'null' } ]
+        checkpoints: { type: array, items: { $ref: '#/components/schemas/AuthoringCheckpoint' }, description: 'Bài VIDEO: các mốc câu hỏi theo thời gian, bản nháp, không có thì bản đã xuất bản' }
         updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    CheckpointContent:
+      type: object
+      additionalProperties: false
+      required: [type, stem, options, explanation]
+      properties:
+        type: { type: string, enum: [SINGLE, MULTI, TRUE_FALSE] }
+        stem: { type: string, minLength: 1, maxLength: 2000 }
+        options:
+          type: array
+          minItems: 2
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, text, isCorrect]
+            properties:
+              id: { type: string, pattern: '^[A-Za-z0-9_-]{1,40}$', description: 'Giữ nguyên khi sửa câu' }
+              text: { type: string, minLength: 1, maxLength: 500 }
+              isCorrect: { type: boolean }
+        explanation: { type: [string, 'null'], maxLength: 2000 }
+    CheckpointInput:
+      type: object
+      additionalProperties: false
+      required: [id, atMs, showExplanation, allowSkip, questionId, question]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        atMs: { type: integer, minimum: 0 }
+        showExplanation: { type: boolean }
+        allowSkip: { type: boolean }
+        questionId: { description: 'null: câu soạn mới, chưa có trong ngân hàng', oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        question: { description: 'null: hỏi đúng như câu trong ngân hàng', oneOf: [ { $ref: '#/components/schemas/CheckpointContent' }, { type: 'null' } ] }
+    AuthoringCheckpoint:
+      type: object
+      x-db-table: content.lessons, content.video_checkpoints, bank.questions, bank.question_versions
+      required: [id, atMs, showExplanation, allowSkip, questionId, question, isEdited, isUsable, otherUses]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        atMs: { type: integer, minimum: 0 }
+        showExplanation: { type: boolean }
+        allowSkip: { type: boolean }
+        questionId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        question: { $ref: '#/components/schemas/CheckpointContent' }
+        isEdited: { type: boolean, description: 'Nội dung câu khác bản trong ngân hàng, chờ xuất bản' }
+        isUsable: { type: boolean, description: 'false: câu đã ngưng dùng hoặc chỉ dành cho kỳ thi, người học không gặp' }
+        otherUses: { type: integer, description: 'Số bài và kỳ thi khác đang dùng câu này' }
+    CheckpointQuestionChoices:
+      type: object
+      required: [items, totalCount, topics]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [questionId, question, uses]
+            properties:
+              questionId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              question: { $ref: '#/components/schemas/CheckpointContent' }
+              uses: { type: integer, description: 'Số bài và kỳ thi đang dùng câu này' }
+        totalCount: { type: integer }
+        topics:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              name: { type: string }
     LessonPatch:
       type: object
       additionalProperties: false
@@ -118,13 +388,24 @@ components:
         estimatedMinutes: { type: [integer, 'null'], minimum: 1, maximum: 10000 }
         prerequisiteLessonId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
         body: { type: object, description: 'Chỉ bài TEXT; khối và nhãn lạ bị từ chối, thuộc tính lạ bị bỏ, mỗi khối ngoài cùng có attrs.id' }
+        allowSeekForward: { type: boolean, description: 'Chỉ bài VIDEO; lưu nháp, chờ lần xuất bản sau' }
+        checkpoints: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CheckpointInput' }, description: 'Chỉ bài VIDEO; cả danh sách mốc, lưu nháp' }
     LessonPreview:
       type: object
-      required: [lesson, slides, quiz]
+      required: [lesson, slides, quiz, checkpointQuestions]
       properties:
         lesson: { $ref: '#/components/schemas/LessonLearnerView' }
         slides: { type: array, items: { $ref: '#/components/schemas/SlideLearnerView' } }
         quiz: { oneOf: [ { $ref: '#/components/schemas/QuizPreview' }, { type: 'null' } ] }
+        checkpointQuestions: { type: array, items: { $ref: '#/components/schemas/CheckpointQuestionPreview' }, description: 'Câu hỏi của từng mốc trong lesson.video.checkpoints; trình duyệt tự hỏi và chấm, không ghi lại' }
+    CheckpointQuestionPreview:
+      type: object
+      description: Có đáp án đúng, chỉ dành cho người phụ trách khóa
+      required: [checkpointId, showExplanation, question]
+      properties:
+        checkpointId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        showExplanation: { type: boolean }
+        question: { $ref: '#/components/schemas/CheckpointContent' }
     QuizPreview:
       type: object
       x-db-table: content.quizzes, content.quiz_slots
@@ -182,7 +463,7 @@ components:
       required: [url, format, durationMs, maxPositionMs, allowSeekForward, checkpoints]
       properties:
         url: { type: string, format: uri, description: 'URL có chữ ký, hết hạn sau 6 giờ' }
-        format: { type: string, enum: [MP4, HLS], description: 'MP4: tệp gốc, phát bằng thẻ video. HLS có khi UC-16 chuyển mã video tải lên' }
+        format: { type: string, enum: [MP4, HLS], description: 'Hiện luôn là MP4, phát bằng thẻ video; HLS để dành' }
         durationMs: { type: integer, minimum: 1 }
         maxPositionMs: { type: integer, minimum: 0, description: 'Vị trí xa nhất đã xem (UC-05 3a)' }
         allowSeekForward: { type: boolean, description: 'Instructor cho tua tới phần chưa xem. Bài đã hoàn thành luôn tua tự do' }

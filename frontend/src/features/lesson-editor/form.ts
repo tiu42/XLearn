@@ -18,6 +18,7 @@ export const lessonSchema = z.object({
     ),
   prerequisiteLessonId: z.string(),
   isRequired: z.boolean(),
+  allowSeekForward: z.boolean(),
 })
 
 export type LessonValues = z.infer<typeof lessonSchema>
@@ -28,6 +29,7 @@ export function toValues(lesson: AuthoringLesson): LessonValues {
     estimatedMinutes: lesson.estimatedMinutes?.toString() ?? '',
     prerequisiteLessonId: lesson.prerequisiteLessonId ?? '',
     isRequired: lesson.isRequired,
+    allowSeekForward: lesson.allowSeekForward,
   }
 }
 
@@ -40,5 +42,8 @@ export function toPatch(lesson: AuthoringLesson, values: LessonValues): LessonPa
   if (minutes !== lesson.estimatedMinutes) patch.estimatedMinutes = minutes
   if (needed !== lesson.prerequisiteLessonId) patch.prerequisiteLessonId = needed
   if (values.isRequired !== lesson.isRequired) patch.isRequired = values.isRequired
+  if (values.allowSeekForward !== lesson.allowSeekForward) {
+    patch.allowSeekForward = values.allowSeekForward // only shown for videos
+  }
   return patch
 }

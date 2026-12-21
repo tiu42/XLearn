@@ -13,10 +13,13 @@ import { Button } from '@/components/ui/button'
 export function LeaveGuard({
   isDirty,
   of = 'khóa học',
+  loses = `Các thay đổi chưa lưu của ${of} sẽ mất.`,
 }: {
   isDirty: () => boolean
   /** What is being edited. */
   of?: string
+  /** What leaving costs, when it is something else. */
+  loses?: string
 }) {
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname && isDirty(),
@@ -31,7 +34,7 @@ export function LeaveGuard({
       <AlertDialogContent>
         <AlertDialogTitle>Rời trang khi chưa lưu?</AlertDialogTitle>
         <AlertDialogDescription>
-          Các thay đổi chưa lưu của {of} sẽ mất.
+          {loses}
         </AlertDialogDescription>
         <AlertDialogFooter>
           <Button

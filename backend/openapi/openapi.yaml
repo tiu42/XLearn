@@ -27,6 +27,8 @@ tags:
     description: Danh mục khóa học, cây danh mục (UC-02), chi tiết khóa học (UC-03) quản lý khóa học (UC-15), chương và bài (UC-16)
   - name: Lessons
     description: Nội dung bài học cho người học (UC-06) và soạn bài (UC-16)
+  - name: Media
+    description: Tải video lên object storage và theo dõi xử lý (UC-16 2a)
   - name: Enrollment & Progress
     description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04), sự kiện học (UC-06), chứng chỉ của tôi (UC-13)
   - name: Quizzes
@@ -66,6 +68,12 @@ paths:
   /authoring/lessons/{lessonId}/preview: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonPreview' }
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
+  /courses/{courseId}/checkpoint-questions: { $ref: './paths/lessons-media.yaml#/components/pathItems/checkpointQuestions' }
+  /lessons/{lessonId}/video: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonVideo' }
+  /media: { $ref: './paths/lessons-media.yaml#/components/pathItems/mediaUploads' }
+  /media/{mediaId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/mediaById' }
+  /media/{mediaId}/parts: { $ref: './paths/lessons-media.yaml#/components/pathItems/mediaParts' }
+  /media/{mediaId}/complete: { $ref: './paths/lessons-media.yaml#/components/pathItems/mediaComplete' }
   /lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonSlidesLearner' }
   /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }

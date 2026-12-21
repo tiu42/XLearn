@@ -15,7 +15,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import and_, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import audit
@@ -134,9 +134,16 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
     videos = {
         lesson_id: status
         for lesson_id, status in await db.execute(
-            select(Resource.lesson_id, MediaAsset.status)
-            .join(MediaAsset, MediaAsset.id == Resource.media_asset_id)
-            .where(Resource.lesson_id.in_(ids), Resource.kind == ResourceKind.MAIN_VIDEO)
+            select(Lesson.id, MediaAsset.status)
+            .outerjoin(
+                Resource,
+                and_(Resource.lesson_id == Lesson.id, Resource.kind == ResourceKind.MAIN_VIDEO),
+            )
+            .join(
+                MediaAsset,
+                MediaAsset.id == func.coalesce(Lesson.draft_video_id, Resource.media_asset_id),
+            )
+            .where(Lesson.id.in_(ids))
         )
     }
     checkpoints = {
@@ -148,6 +155,14 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
                 VideoCheckpoint.status == CheckpointStatus.ACTIVE,
             )
             .group_by(VideoCheckpoint.lesson_id)
+        )
+    }
+    checkpoints |= {
+        lesson_id: count
+        for lesson_id, count in await db.execute(
+            select(Lesson.id, func.jsonb_array_length(Lesson.draft_checkpoints)).where(
+                Lesson.id.in_(ids), Lesson.draft_checkpoints.is_not(None)
+            )
         )
     }
     slides = {

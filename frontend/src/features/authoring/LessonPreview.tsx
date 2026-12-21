@@ -7,20 +7,19 @@ import { Pill } from '@/components/app/course/Pill'
 import { Button } from '@/components/ui/button'
 import type { CourseDetail } from '@/features/catalog/api'
 import { lessonLabels } from '@/features/catalog/course-detail/outline'
-import { CheckpointTrack } from '@/features/checkpoints/CheckpointTrack'
 import { LessonHeading } from '@/features/lesson/LessonHeading'
 import { ContentSkeleton, LoadFailed } from '@/features/lesson/LessonStates'
 import { RichText } from '@/features/lesson/RichText'
-import { VideoPlayer } from '@/features/player/VideoPlayer'
 import { InfoTable } from '@/features/question/ResultParts'
 import { formatDateTime, formatScore, GRADING_LABEL } from '@/features/quiz/format'
 import { SlideViewer } from '@/features/slides/SlideViewer'
 
 import { lessonPreviewQuery, type LessonPreview as Preview } from './api'
+import { VideoPreview } from './VideoPreview'
 
 /**
  * UC-15 step 5: one lesson as learners see it, drafts too, in any order. Nothing is recorded:
- * a quiz shows its settings only and in-video questions are just marks on the video.
+ * a quiz shows its settings only, and answers to in-video questions stay in the browser.
  */
 export function LessonPreview({
   course,
@@ -101,7 +100,7 @@ export function LessonPreview({
 
 export function LessonContent({
   heading,
-  preview: { lesson, slides, quiz },
+  preview: { lesson, slides, quiz, checkpointQuestions },
   onReload,
 }: {
   heading?: ReactNode
@@ -139,26 +138,10 @@ export function LessonContent({
     return (
       <>
         {video ? (
-          <VideoPlayer
-            src={video.url}
-            durationMs={video.durationMs}
-            startMs={0}
-            reachMs={video.durationMs}
-            canSeekAhead
-            onPlayed={() => {}}
-            onStop={() => {}}
-            onReload={onReload}
-            markers={<CheckpointTrack markers={video.checkpoints} durationMs={video.durationMs} />}
-          />
+          <VideoPreview video={video} questions={checkpointQuestions} onReload={onReload} />
         ) : (
           <Nothing title="Bài này chưa có video" />
         )}
-        {video?.checkpoints.length ? (
-          <p className="-mt-3 text-[13px] leading-5 text-muted-foreground">
-            Video có {video.checkpoints.length} câu hỏi giữa video, đánh dấu trên thanh thời gian.
-            Khi xem trước, video không dừng lại để hỏi.
-          </p>
-        ) : null}
         {heading}
         {body}
       </>
