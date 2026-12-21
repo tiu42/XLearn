@@ -37,6 +37,11 @@ class EnrollmentStatus(enum.StrEnum):
     REMOVED = "REMOVED"
 
 
+class AssignmentTarget(enum.StrEnum):
+    USER = "USER"
+    DEPARTMENT = "DEPARTMENT"  # GROUP comes with user groups (UC-22)
+
+
 class ProgressStatus(enum.StrEnum):
     NOT_STARTED = "NOT_STARTED"
     IN_PROGRESS = "IN_PROGRESS"
@@ -63,6 +68,29 @@ class QuizAttemptStatus(enum.StrEnum):
     SUBMITTED = "SUBMITTED"  # graded at once: quizzes have no manual grading (18/12/2026)
 
 
+class CourseAssignment(Base):
+    """What an instructor decided: a person or a department, and by when. While active, a
+    department's also counts for people who join it later (UC-15 7a, applied by UC-22)."""
+
+    __tablename__ = "course_assignments"
+    __table_args__ = {"schema": "learning"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.courses.id"))
+    target: Mapped[AssignmentTarget] = mapped_column(
+        pg_enum(AssignmentTarget, "assignment_target", "learning")
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+    department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.departments.id"))
+    include_sub_departments: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    due_date: Mapped[date | None] = mapped_column(Date)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    assigned_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deactivated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+
+
 class Enrollment(Base):
     """At most one per user and course (UC-04)."""
 
@@ -75,7 +103,10 @@ class Enrollment(Base):
     type: Mapped[EnrollmentType] = mapped_column(
         pg_enum(EnrollmentType, "enrollment_type", "learning")
     )
-    assignment_id: Mapped[uuid.UUID | None]  # FK comes with learning.course_assignments
+    # The last assignment that made the enrollment ASSIGNED.
+    assignment_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("learning.course_assignments.id")
+    )
     status: Mapped[EnrollmentStatus] = mapped_column(
         pg_enum(EnrollmentStatus, "enrollment_status", "learning"),
         server_default=EnrollmentStatus.ACTIVE.value,
