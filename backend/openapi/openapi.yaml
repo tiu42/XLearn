@@ -109,6 +109,23 @@ paths:
   /exam-attempts/{attemptId}/answers/{position}: { $ref: './paths/exams.yaml#/components/pathItems/examAnswer' }
   /exam-attempts/{attemptId}/submit: { $ref: './paths/exams.yaml#/components/pathItems/examSubmit' }
   /exam-attempts/{attemptId}/review: { $ref: './paths/exams.yaml#/components/pathItems/examReview' }
+  /authoring/exams: { $ref: './paths/exam-authoring.yaml#/components/pathItems/authoringExams' }
+  /exams: { $ref: './paths/exam-authoring.yaml#/components/pathItems/exams' }
+  /authoring/exams/{examId}: { $ref: './paths/exam-authoring.yaml#/components/pathItems/authoringExamById' }
+  /exams/{examId}/question-sources: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsQuestionSources' }
+  /exams/{examId}/questions: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsQuestions' }
+  /exam-candidates/search: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examCandidatesSearch' }
+  /exams/{examId}/assignees: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsAssignees' }
+  /exams/{examId}/publish: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsPublish' }
+  /exams/{examId}/open: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsOpen' }
+  /exams/{examId}/close: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsClose' }
+  /exams/{examId}/archive: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsArchive' }
+  /exams/{examId}/unarchive: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsUnarchive' }
+  /exams/{examId}/seb-config: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsSebConfig' }
+  /authoring/exam-attempts/{attemptId}: { $ref: './paths/exam-authoring.yaml#/components/pathItems/authoringExamAttempts' }
+  /exam-attempts/{attemptId}/answers/{position}/grade: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examAttemptsAnswersGrade' }
+  /exams/{examId}/results/publish: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsResultsPublish' }
+  /exams/{examId}/overrides: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsOverrides' }
 components:
   securitySchemes:
     bearerAuth:

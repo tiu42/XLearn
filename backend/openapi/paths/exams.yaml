@@ -1,6 +1,6 @@
 # openapi/paths/exams.yaml — Tag Exams. Served by Core API (Exam Module). Never calls AI.
-# UC-09, the exam detail as learners see it (UC-10), taking an exam (UC-11) and its results (UC-12) so far; exam
-# management (UC-20) is added with its feature.
+# UC-09, the exam detail as learners see it (UC-10), taking an exam (UC-11) and its results (UC-12);
+# managing exams (UC-20) is in exam-authoring.yaml, but for the operations that share a path with these.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Exams', version: 1.0.0 }
 paths: {}
@@ -43,7 +43,7 @@ components:
         tags: [Exams]
         operationId: getExam
         summary: 'Chi tiết kỳ thi (SCR-L20): quy chế, cách vào thi, các lượt của tôi'
-        description: 'Chỉ thí sinh (cùng quy tắc với listMyExams) mới thấy; kỳ thi khác trả 404 như không tồn tại. Kỳ thi yêu cầu SEB mà request không mang hash đúng (X-SafeExamBrowser-ConfigKeyHash với exams.seb_config_key, hoặc X-SafeExamBrowser-RequestHash với một khóa trong exams.seb_browser_exam_keys, tính trên URL đầy đủ mà trình duyệt gửi) trả 403 SEB_REQUIRED, chỉ kèm tên kỳ thi (UC-10 3b). Bản cho Instructor (Exam) có ở UC-20.'
+        description: 'Chỉ thí sinh (cùng quy tắc với listMyExams) mới thấy; kỳ thi khác trả 404 như không tồn tại. Kỳ thi yêu cầu SEB mà request không mang hash đúng (X-SafeExamBrowser-ConfigKeyHash với exams.seb_config_key, hoặc X-SafeExamBrowser-RequestHash với một khóa trong exams.seb_browser_exam_keys, tính trên URL đầy đủ mà trình duyệt gửi) trả 403 SEB_REQUIRED, chỉ kèm tên kỳ thi (UC-10 3b). Bản cho Instructor: getAuthoringExam.'
         x-roles: [LEARNER]
         x-uc: [UC-10]
         x-no-ai: true
@@ -56,6 +56,79 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '#/components/responses/SebRequired' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      patch:
+        tags:
+        - Exams
+        operationId: updateExam
+        summary: Sửa thiết lập (UC-20 bước 2, 3a)
+        description: Chỉ đổi trường được gửi. Cần If-Match (412 nếu đã cũ). Đã có lượt làm thì chỉ đổi được openAt, closeAt, publishOnSubmit và các thiết lập xem lại; trường khác đổi giá trị → 409 EXAM_HAS_ATTEMPTS. Lượt đã hết giờ được nộp trước khi áp dụng giờ mới; closeAt mới cắt lượt đang làm. Bật publishOnSubmit công bố luôn điểm các lượt đã chấm; tắt khi đã có lượt nộp → 409 RESULTS_PUBLISHED. Đã lưu trữ → 409 EXAM_ARCHIVED.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        - $ref: ../common.yaml#/components/parameters/IfMatch
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                $ref: './exam-authoring.yaml#/components/schemas/ExamPatch'
+        responses:
+          '200':
+            description: Sửa thiết lập
+            content:
+              application/json:
+                schema:
+                  $ref: './exam-authoring.yaml#/components/schemas/AuthoringExam'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+          '412':
+            $ref: ../common.yaml#/components/responses/PreconditionFailed
+      delete:
+        tags:
+        - Exams
+        operationId: deleteExam
+        summary: Xóa kỳ thi nháp
+        description: Chỉ kỳ thi DRAFT chưa có lượt làm và không là kỳ thi cuối khóa; khác → 409 EXAM_IN_USE.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '204':
+            description: Đã xóa
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
     examAttempts:
       parameters:
         - { name: examId, in: path, required: true, description: exams.id, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
@@ -88,6 +161,52 @@ components:
                     - type: object
                       properties:
                         reason: { type: string, enum: [NOT_OPEN, CLOSED] }
+      get:
+        tags:
+        - Exams
+        operationId: listExamAttempts
+        summary: Thí sinh và lượt làm của họ (UC-20 bước 6)
+        description: Mỗi dòng một thí sinh, kể cả người chưa làm và người đã làm nhưng không còn là thí sinh. Người chờ chấm trước, rồi người bắt đầu gần nhất, rồi người chưa làm. Lượt hết giờ được nộp trước. score theo gradingMethod.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        - $ref: ../common.yaml#/components/parameters/Cursor
+        - $ref: ../common.yaml#/components/parameters/Limit
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - name: state
+          in: query
+          required: false
+          schema:
+            $ref: './exam-authoring.yaml#/components/schemas/CandidateState'
+        responses:
+          '200':
+            description: Thí sinh và lượt làm của họ
+            content:
+              application/json:
+                schema:
+                  $ref: './exam-authoring.yaml#/components/schemas/ExamCandidatesPage'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
     examAttemptById:
       parameters:
         - { $ref: '#/components/parameters/AttemptId' }

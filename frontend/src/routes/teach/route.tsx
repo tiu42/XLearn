@@ -7,7 +7,7 @@ const NAV: NavItem[] = [
   { label: 'Trang chủ', icon: 'home', to: '/teach' },
   { label: 'Khóa học của tôi', icon: 'book', to: '/teach/courses' },
   { label: 'Ngân hàng câu hỏi', icon: 'document', to: '/teach/question-bank' },
-  { label: 'Kỳ thi', icon: 'exam' },
+  { label: 'Kỳ thi', icon: 'exam', to: '/teach/exams' },
   { label: 'Báo cáo', icon: 'report' },
   { label: 'Thông báo', icon: 'bell' },
 ]

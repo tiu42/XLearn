@@ -96,6 +96,25 @@ const MESSAGES: Record<string, string> = {
   QUESTION_INCOMPLETE: 'Câu hỏi còn thiếu đáp án nên chưa duyệt được. Sửa nội dung trước.',
   QUIZ_HAS_ATTEMPTS: 'Quiz vừa có người làm nên không đổi câu hỏi được nữa. Tải lại trang rồi sửa thiết lập.',
   MEDIA_IN_USE: 'Tệp này đã dùng cho một bài khác. Hãy tải lên lại.',
+  EXAM_HAS_ATTEMPTS:
+    'Kỳ thi đã có người làm nên chỉ sửa được giờ mở, giờ đóng, cách công bố và xem lại.',
+  EXAM_NOT_READY: 'Kỳ thi chưa đủ điều kiện: kiểm tra câu hỏi, thí sinh và thời gian.',
+  EXAM_ARCHIVED: 'Kỳ thi đang lưu trữ. Khôi phục kỳ thi trước khi sửa.',
+  EXAM_IN_USE: 'Kỳ thi đã xuất bản, có người làm hoặc đang là kỳ thi cuối khóa.',
+  EXAM_NOT_PUBLISHED: 'Kỳ thi chưa xuất bản hoặc đã lưu trữ.',
+  EXAM_NOT_DRAFT: 'Kỳ thi đã được xuất bản trước đó.',
+  EXAM_NOT_ARCHIVED: 'Kỳ thi không ở trạng thái lưu trữ.',
+  EXAM_ALREADY_OPEN: 'Kỳ thi đang mở.',
+  EXAM_NOT_OPEN: 'Kỳ thi chưa mở hoặc đã đóng.',
+  RESULTS_PUBLISHED: 'Điểm đã công bố và có người nộp bài nên không quay lại được.',
+  PENDING_GRADING: 'Còn bài chờ chấm. Chấm hết rồi mới công bố điểm được.',
+  QUESTION_NOT_USABLE: 'Có câu hỏi không còn được duyệt cho kỳ thi. Bỏ hoặc thay câu khác.',
+  SEB_FILE_INVALID: 'Tệp này không phải cấu hình Safe Exam Browser hợp lệ.',
+  SEB_FILE_ENCRYPTED:
+    'Tệp .seb có mật khẩu nên không tính được Config Key. Lưu lại tệp không đặt mật khẩu.',
+  SEB_KEYS_NOT_SENT:
+    'Cấu hình đang tắt “Use Browser & Config Keys”. Bật lên trong SEB Config Tool rồi lưu lại.',
+  SEB_FILE_TOO_LARGE: 'Tệp .seb tối đa 1 MB.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 

@@ -26,7 +26,7 @@ export default defineConfig([
   },
   {
     // 10.6: no path from quiz or exam screens to AI (NFR-AI-08).
-    files: ['src/features/exam/**', 'src/features/quiz/**'],
+    files: ['src/features/exam/**', 'src/features/exam-authoring/**', 'src/features/quiz/**'],
     rules: {
       'no-restricted-imports': [
         'error',

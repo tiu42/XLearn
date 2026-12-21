@@ -29,16 +29,23 @@ import { Route as LearnerCoursesSlugRouteImport } from './routes/_learner/course
 import { Route as LearnerExamsIndexRouteImport } from './routes/_learner/exams.index'
 import { Route as TeachCoursesIndexRouteImport } from './routes/teach/courses.index'
 import { Route as TeachCoursesNewRouteImport } from './routes/teach/courses.new'
+import { Route as TeachExamsIndexRouteImport } from './routes/teach/exams.index'
+import { Route as TeachExamsNewRouteImport } from './routes/teach/exams.new'
 import { Route as LearnerExamsExamIdIndexRouteImport } from './routes/_learner/exams.$examId.index'
 import { Route as TeachCoursesCourseIdContentRouteImport } from './routes/teach/courses.$courseId.content'
 import { Route as TeachCoursesCourseIdEditRouteImport } from './routes/teach/courses.$courseId.edit'
 import { Route as TeachCoursesCourseIdLearnersRouteImport } from './routes/teach/courses.$courseId.learners'
+import { Route as TeachExamsExamIdIndexRouteImport } from './routes/teach/exams.$examId.index'
+import { Route as TeachExamsExamIdCandidatesRouteImport } from './routes/teach/exams.$examId.candidates'
+import { Route as TeachExamsExamIdQuestionsRouteImport } from './routes/teach/exams.$examId.questions'
 import { Route as TeachLessonsLessonIdEditRouteImport } from './routes/teach/lessons.$lessonId.edit'
 import { Route as ExamExamsExamIdAttemptsAttemptIdRouteImport } from './routes/_exam/exams.$examId.attempts.$attemptId'
 import { Route as StudyLearnSlugLessonsLessonIdRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId'
 import { Route as TeachCoursesCourseIdQuestionsIndexRouteImport } from './routes/teach/courses.$courseId.questions.index'
 import { Route as TeachCoursesCourseIdQuestionsQuestionIdRouteImport } from './routes/teach/courses.$courseId.questions.$questionId'
 import { Route as TeachCoursesCourseIdQuestionsNewRouteImport } from './routes/teach/courses.$courseId.questions.new'
+import { Route as TeachExamsExamIdAttemptsIndexRouteImport } from './routes/teach/exams.$examId.attempts.index'
+import { Route as TeachExamsExamIdAttemptsAttemptIdRouteImport } from './routes/teach/exams.$examId.attempts.$attemptId'
 import { Route as LearnerExamsExamIdAttemptsAttemptIdReviewRouteImport } from './routes/_learner/exams.$examId.attempts.$attemptId_.review'
 import { Route as StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId_.attempts.$attemptId'
 import { Route as StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId_.attempts.$attemptId_.review'
@@ -143,6 +150,16 @@ const TeachCoursesNewRoute = TeachCoursesNewRouteImport.update({
   path: '/courses/new',
   getParentRoute: () => TeachRouteRoute,
 } as any)
+const TeachExamsIndexRoute = TeachExamsIndexRouteImport.update({
+  id: '/exams/',
+  path: '/exams/',
+  getParentRoute: () => TeachRouteRoute,
+} as any)
+const TeachExamsNewRoute = TeachExamsNewRouteImport.update({
+  id: '/exams/new',
+  path: '/exams/new',
+  getParentRoute: () => TeachRouteRoute,
+} as any)
 const LearnerExamsExamIdIndexRoute = LearnerExamsExamIdIndexRouteImport.update({
   id: '/exams/$examId/',
   path: '/exams/$examId/',
@@ -164,6 +181,23 @@ const TeachCoursesCourseIdLearnersRoute =
   TeachCoursesCourseIdLearnersRouteImport.update({
     id: '/courses/$courseId/learners',
     path: '/courses/$courseId/learners',
+    getParentRoute: () => TeachRouteRoute,
+  } as any)
+const TeachExamsExamIdIndexRoute = TeachExamsExamIdIndexRouteImport.update({
+  id: '/exams/$examId/',
+  path: '/exams/$examId/',
+  getParentRoute: () => TeachRouteRoute,
+} as any)
+const TeachExamsExamIdCandidatesRoute =
+  TeachExamsExamIdCandidatesRouteImport.update({
+    id: '/exams/$examId/candidates',
+    path: '/exams/$examId/candidates',
+    getParentRoute: () => TeachRouteRoute,
+  } as any)
+const TeachExamsExamIdQuestionsRoute =
+  TeachExamsExamIdQuestionsRouteImport.update({
+    id: '/exams/$examId/questions',
+    path: '/exams/$examId/questions',
     getParentRoute: () => TeachRouteRoute,
   } as any)
 const TeachLessonsLessonIdEditRoute =
@@ -202,6 +236,18 @@ const TeachCoursesCourseIdQuestionsNewRoute =
     path: '/courses/$courseId/questions/new',
     getParentRoute: () => TeachRouteRoute,
   } as any)
+const TeachExamsExamIdAttemptsIndexRoute =
+  TeachExamsExamIdAttemptsIndexRouteImport.update({
+    id: '/exams/$examId/attempts/',
+    path: '/exams/$examId/attempts/',
+    getParentRoute: () => TeachRouteRoute,
+  } as any)
+const TeachExamsExamIdAttemptsAttemptIdRoute =
+  TeachExamsExamIdAttemptsAttemptIdRouteImport.update({
+    id: '/exams/$examId/attempts/$attemptId',
+    path: '/exams/$examId/attempts/$attemptId',
+    getParentRoute: () => TeachRouteRoute,
+  } as any)
 const LearnerExamsExamIdAttemptsAttemptIdReviewRoute =
   LearnerExamsExamIdAttemptsAttemptIdReviewRouteImport.update({
     id: '/exams/$examId/attempts/$attemptId_/review',
@@ -235,20 +281,27 @@ export interface FileRoutesByFullPath {
   '/certificates/verify': typeof LearnerCertificatesVerifyRoute
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/teach/courses/new': typeof TeachCoursesNewRoute
+  '/teach/exams/new': typeof TeachExamsNewRoute
   '/certificates/': typeof LearnerCertificatesIndexRoute
   '/courses/': typeof LearnerCoursesIndexRoute
   '/exams/': typeof LearnerExamsIndexRoute
   '/teach/courses/': typeof TeachCoursesIndexRoute
+  '/teach/exams/': typeof TeachExamsIndexRoute
   '/teach/courses/$courseId/content': typeof TeachCoursesCourseIdContentRoute
   '/teach/courses/$courseId/edit': typeof TeachCoursesCourseIdEditRoute
   '/teach/courses/$courseId/learners': typeof TeachCoursesCourseIdLearnersRoute
+  '/teach/exams/$examId/candidates': typeof TeachExamsExamIdCandidatesRoute
+  '/teach/exams/$examId/questions': typeof TeachExamsExamIdQuestionsRoute
   '/teach/lessons/$lessonId/edit': typeof TeachLessonsLessonIdEditRoute
   '/exams/$examId/': typeof LearnerExamsExamIdIndexRoute
+  '/teach/exams/$examId/': typeof TeachExamsExamIdIndexRoute
   '/exams/$examId/attempts/$attemptId': typeof ExamExamsExamIdAttemptsAttemptIdRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
   '/teach/courses/$courseId/questions/$questionId': typeof TeachCoursesCourseIdQuestionsQuestionIdRoute
   '/teach/courses/$courseId/questions/new': typeof TeachCoursesCourseIdQuestionsNewRoute
+  '/teach/exams/$examId/attempts/$attemptId': typeof TeachExamsExamIdAttemptsAttemptIdRoute
   '/teach/courses/$courseId/questions/': typeof TeachCoursesCourseIdQuestionsIndexRoute
+  '/teach/exams/$examId/attempts/': typeof TeachExamsExamIdAttemptsIndexRoute
   '/exams/$examId/attempts/$attemptId/review': typeof LearnerExamsExamIdAttemptsAttemptIdReviewRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
@@ -265,20 +318,27 @@ export interface FileRoutesByTo {
   '/certificates/verify': typeof LearnerCertificatesVerifyRoute
   '/courses/$slug': typeof LearnerCoursesSlugRoute
   '/teach/courses/new': typeof TeachCoursesNewRoute
+  '/teach/exams/new': typeof TeachExamsNewRoute
   '/certificates': typeof LearnerCertificatesIndexRoute
   '/courses': typeof LearnerCoursesIndexRoute
   '/exams': typeof LearnerExamsIndexRoute
   '/teach/courses': typeof TeachCoursesIndexRoute
+  '/teach/exams': typeof TeachExamsIndexRoute
   '/teach/courses/$courseId/content': typeof TeachCoursesCourseIdContentRoute
   '/teach/courses/$courseId/edit': typeof TeachCoursesCourseIdEditRoute
   '/teach/courses/$courseId/learners': typeof TeachCoursesCourseIdLearnersRoute
+  '/teach/exams/$examId/candidates': typeof TeachExamsExamIdCandidatesRoute
+  '/teach/exams/$examId/questions': typeof TeachExamsExamIdQuestionsRoute
   '/teach/lessons/$lessonId/edit': typeof TeachLessonsLessonIdEditRoute
   '/exams/$examId': typeof LearnerExamsExamIdIndexRoute
+  '/teach/exams/$examId': typeof TeachExamsExamIdIndexRoute
   '/exams/$examId/attempts/$attemptId': typeof ExamExamsExamIdAttemptsAttemptIdRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
   '/teach/courses/$courseId/questions/$questionId': typeof TeachCoursesCourseIdQuestionsQuestionIdRoute
   '/teach/courses/$courseId/questions/new': typeof TeachCoursesCourseIdQuestionsNewRoute
+  '/teach/exams/$examId/attempts/$attemptId': typeof TeachExamsExamIdAttemptsAttemptIdRoute
   '/teach/courses/$courseId/questions': typeof TeachCoursesCourseIdQuestionsIndexRoute
+  '/teach/exams/$examId/attempts': typeof TeachExamsExamIdAttemptsIndexRoute
   '/exams/$examId/attempts/$attemptId/review': typeof LearnerExamsExamIdAttemptsAttemptIdReviewRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
   '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
@@ -301,20 +361,27 @@ export interface FileRoutesById {
   '/_learner/certificates/verify': typeof LearnerCertificatesVerifyRoute
   '/_learner/courses/$slug': typeof LearnerCoursesSlugRoute
   '/teach/courses/new': typeof TeachCoursesNewRoute
+  '/teach/exams/new': typeof TeachExamsNewRoute
   '/_learner/certificates/': typeof LearnerCertificatesIndexRoute
   '/_learner/courses/': typeof LearnerCoursesIndexRoute
   '/_learner/exams/': typeof LearnerExamsIndexRoute
   '/teach/courses/': typeof TeachCoursesIndexRoute
+  '/teach/exams/': typeof TeachExamsIndexRoute
   '/teach/courses/$courseId/content': typeof TeachCoursesCourseIdContentRoute
   '/teach/courses/$courseId/edit': typeof TeachCoursesCourseIdEditRoute
   '/teach/courses/$courseId/learners': typeof TeachCoursesCourseIdLearnersRoute
+  '/teach/exams/$examId/candidates': typeof TeachExamsExamIdCandidatesRoute
+  '/teach/exams/$examId/questions': typeof TeachExamsExamIdQuestionsRoute
   '/teach/lessons/$lessonId/edit': typeof TeachLessonsLessonIdEditRoute
   '/_learner/exams/$examId/': typeof LearnerExamsExamIdIndexRoute
+  '/teach/exams/$examId/': typeof TeachExamsExamIdIndexRoute
   '/_exam/exams/$examId/attempts/$attemptId': typeof ExamExamsExamIdAttemptsAttemptIdRoute
   '/_study/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
   '/teach/courses/$courseId/questions/$questionId': typeof TeachCoursesCourseIdQuestionsQuestionIdRoute
   '/teach/courses/$courseId/questions/new': typeof TeachCoursesCourseIdQuestionsNewRoute
+  '/teach/exams/$examId/attempts/$attemptId': typeof TeachExamsExamIdAttemptsAttemptIdRoute
   '/teach/courses/$courseId/questions/': typeof TeachCoursesCourseIdQuestionsIndexRoute
+  '/teach/exams/$examId/attempts/': typeof TeachExamsExamIdAttemptsIndexRoute
   '/_learner/exams/$examId/attempts/$attemptId_/review': typeof LearnerExamsExamIdAttemptsAttemptIdReviewRoute
   '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdRoute
   '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId_/review': typeof StudyLearnSlugLessonsLessonIdAttemptsAttemptIdReviewRoute
@@ -335,20 +402,27 @@ export interface FileRouteTypes {
     | '/certificates/verify'
     | '/courses/$slug'
     | '/teach/courses/new'
+    | '/teach/exams/new'
     | '/certificates/'
     | '/courses/'
     | '/exams/'
     | '/teach/courses/'
+    | '/teach/exams/'
     | '/teach/courses/$courseId/content'
     | '/teach/courses/$courseId/edit'
     | '/teach/courses/$courseId/learners'
+    | '/teach/exams/$examId/candidates'
+    | '/teach/exams/$examId/questions'
     | '/teach/lessons/$lessonId/edit'
     | '/exams/$examId/'
+    | '/teach/exams/$examId/'
     | '/exams/$examId/attempts/$attemptId'
     | '/learn/$slug/lessons/$lessonId'
     | '/teach/courses/$courseId/questions/$questionId'
     | '/teach/courses/$courseId/questions/new'
+    | '/teach/exams/$examId/attempts/$attemptId'
     | '/teach/courses/$courseId/questions/'
+    | '/teach/exams/$examId/attempts/'
     | '/exams/$examId/attempts/$attemptId/review'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review'
@@ -365,20 +439,27 @@ export interface FileRouteTypes {
     | '/certificates/verify'
     | '/courses/$slug'
     | '/teach/courses/new'
+    | '/teach/exams/new'
     | '/certificates'
     | '/courses'
     | '/exams'
     | '/teach/courses'
+    | '/teach/exams'
     | '/teach/courses/$courseId/content'
     | '/teach/courses/$courseId/edit'
     | '/teach/courses/$courseId/learners'
+    | '/teach/exams/$examId/candidates'
+    | '/teach/exams/$examId/questions'
     | '/teach/lessons/$lessonId/edit'
     | '/exams/$examId'
+    | '/teach/exams/$examId'
     | '/exams/$examId/attempts/$attemptId'
     | '/learn/$slug/lessons/$lessonId'
     | '/teach/courses/$courseId/questions/$questionId'
     | '/teach/courses/$courseId/questions/new'
+    | '/teach/exams/$examId/attempts/$attemptId'
     | '/teach/courses/$courseId/questions'
+    | '/teach/exams/$examId/attempts'
     | '/exams/$examId/attempts/$attemptId/review'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId'
     | '/learn/$slug/lessons/$lessonId/attempts/$attemptId/review'
@@ -400,20 +481,27 @@ export interface FileRouteTypes {
     | '/_learner/certificates/verify'
     | '/_learner/courses/$slug'
     | '/teach/courses/new'
+    | '/teach/exams/new'
     | '/_learner/certificates/'
     | '/_learner/courses/'
     | '/_learner/exams/'
     | '/teach/courses/'
+    | '/teach/exams/'
     | '/teach/courses/$courseId/content'
     | '/teach/courses/$courseId/edit'
     | '/teach/courses/$courseId/learners'
+    | '/teach/exams/$examId/candidates'
+    | '/teach/exams/$examId/questions'
     | '/teach/lessons/$lessonId/edit'
     | '/_learner/exams/$examId/'
+    | '/teach/exams/$examId/'
     | '/_exam/exams/$examId/attempts/$attemptId'
     | '/_study/learn/$slug/lessons/$lessonId'
     | '/teach/courses/$courseId/questions/$questionId'
     | '/teach/courses/$courseId/questions/new'
+    | '/teach/exams/$examId/attempts/$attemptId'
     | '/teach/courses/$courseId/questions/'
+    | '/teach/exams/$examId/attempts/'
     | '/_learner/exams/$examId/attempts/$attemptId_/review'
     | '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId'
     | '/_study/learn/$slug/lessons/$lessonId_/attempts/$attemptId_/review'
@@ -571,6 +659,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TeachCoursesNewRouteImport
       parentRoute: typeof TeachRouteRoute
     }
+    '/teach/exams/': {
+      id: '/teach/exams/'
+      path: '/exams'
+      fullPath: '/teach/exams/'
+      preLoaderRoute: typeof TeachExamsIndexRouteImport
+      parentRoute: typeof TeachRouteRoute
+    }
+    '/teach/exams/new': {
+      id: '/teach/exams/new'
+      path: '/exams/new'
+      fullPath: '/teach/exams/new'
+      preLoaderRoute: typeof TeachExamsNewRouteImport
+      parentRoute: typeof TeachRouteRoute
+    }
     '/_learner/exams/$examId/': {
       id: '/_learner/exams/$examId/'
       path: '/exams/$examId'
@@ -597,6 +699,27 @@ declare module '@tanstack/react-router' {
       path: '/courses/$courseId/learners'
       fullPath: '/teach/courses/$courseId/learners'
       preLoaderRoute: typeof TeachCoursesCourseIdLearnersRouteImport
+      parentRoute: typeof TeachRouteRoute
+    }
+    '/teach/exams/$examId/': {
+      id: '/teach/exams/$examId/'
+      path: '/exams/$examId'
+      fullPath: '/teach/exams/$examId/'
+      preLoaderRoute: typeof TeachExamsExamIdIndexRouteImport
+      parentRoute: typeof TeachRouteRoute
+    }
+    '/teach/exams/$examId/candidates': {
+      id: '/teach/exams/$examId/candidates'
+      path: '/exams/$examId/candidates'
+      fullPath: '/teach/exams/$examId/candidates'
+      preLoaderRoute: typeof TeachExamsExamIdCandidatesRouteImport
+      parentRoute: typeof TeachRouteRoute
+    }
+    '/teach/exams/$examId/questions': {
+      id: '/teach/exams/$examId/questions'
+      path: '/exams/$examId/questions'
+      fullPath: '/teach/exams/$examId/questions'
+      preLoaderRoute: typeof TeachExamsExamIdQuestionsRouteImport
       parentRoute: typeof TeachRouteRoute
     }
     '/teach/lessons/$lessonId/edit': {
@@ -639,6 +762,20 @@ declare module '@tanstack/react-router' {
       path: '/courses/$courseId/questions/new'
       fullPath: '/teach/courses/$courseId/questions/new'
       preLoaderRoute: typeof TeachCoursesCourseIdQuestionsNewRouteImport
+      parentRoute: typeof TeachRouteRoute
+    }
+    '/teach/exams/$examId/attempts/': {
+      id: '/teach/exams/$examId/attempts/'
+      path: '/exams/$examId/attempts'
+      fullPath: '/teach/exams/$examId/attempts/'
+      preLoaderRoute: typeof TeachExamsExamIdAttemptsIndexRouteImport
+      parentRoute: typeof TeachRouteRoute
+    }
+    '/teach/exams/$examId/attempts/$attemptId': {
+      id: '/teach/exams/$examId/attempts/$attemptId'
+      path: '/exams/$examId/attempts/$attemptId'
+      fullPath: '/teach/exams/$examId/attempts/$attemptId'
+      preLoaderRoute: typeof TeachExamsExamIdAttemptsAttemptIdRouteImport
       parentRoute: typeof TeachRouteRoute
     }
     '/_learner/exams/$examId/attempts/$attemptId_/review': {
@@ -742,30 +879,45 @@ interface TeachRouteRouteChildren {
   TeachQuestionBankRoute: typeof TeachQuestionBankRoute
   TeachIndexRoute: typeof TeachIndexRoute
   TeachCoursesNewRoute: typeof TeachCoursesNewRoute
+  TeachExamsNewRoute: typeof TeachExamsNewRoute
   TeachCoursesIndexRoute: typeof TeachCoursesIndexRoute
+  TeachExamsIndexRoute: typeof TeachExamsIndexRoute
   TeachCoursesCourseIdContentRoute: typeof TeachCoursesCourseIdContentRoute
   TeachCoursesCourseIdEditRoute: typeof TeachCoursesCourseIdEditRoute
   TeachCoursesCourseIdLearnersRoute: typeof TeachCoursesCourseIdLearnersRoute
+  TeachExamsExamIdCandidatesRoute: typeof TeachExamsExamIdCandidatesRoute
+  TeachExamsExamIdQuestionsRoute: typeof TeachExamsExamIdQuestionsRoute
   TeachLessonsLessonIdEditRoute: typeof TeachLessonsLessonIdEditRoute
+  TeachExamsExamIdIndexRoute: typeof TeachExamsExamIdIndexRoute
   TeachCoursesCourseIdQuestionsQuestionIdRoute: typeof TeachCoursesCourseIdQuestionsQuestionIdRoute
   TeachCoursesCourseIdQuestionsNewRoute: typeof TeachCoursesCourseIdQuestionsNewRoute
+  TeachExamsExamIdAttemptsAttemptIdRoute: typeof TeachExamsExamIdAttemptsAttemptIdRoute
   TeachCoursesCourseIdQuestionsIndexRoute: typeof TeachCoursesCourseIdQuestionsIndexRoute
+  TeachExamsExamIdAttemptsIndexRoute: typeof TeachExamsExamIdAttemptsIndexRoute
 }
 
 const TeachRouteRouteChildren: TeachRouteRouteChildren = {
   TeachQuestionBankRoute: TeachQuestionBankRoute,
   TeachIndexRoute: TeachIndexRoute,
   TeachCoursesNewRoute: TeachCoursesNewRoute,
+  TeachExamsNewRoute: TeachExamsNewRoute,
   TeachCoursesIndexRoute: TeachCoursesIndexRoute,
+  TeachExamsIndexRoute: TeachExamsIndexRoute,
   TeachCoursesCourseIdContentRoute: TeachCoursesCourseIdContentRoute,
   TeachCoursesCourseIdEditRoute: TeachCoursesCourseIdEditRoute,
   TeachCoursesCourseIdLearnersRoute: TeachCoursesCourseIdLearnersRoute,
+  TeachExamsExamIdCandidatesRoute: TeachExamsExamIdCandidatesRoute,
+  TeachExamsExamIdQuestionsRoute: TeachExamsExamIdQuestionsRoute,
   TeachLessonsLessonIdEditRoute: TeachLessonsLessonIdEditRoute,
+  TeachExamsExamIdIndexRoute: TeachExamsExamIdIndexRoute,
   TeachCoursesCourseIdQuestionsQuestionIdRoute:
     TeachCoursesCourseIdQuestionsQuestionIdRoute,
   TeachCoursesCourseIdQuestionsNewRoute: TeachCoursesCourseIdQuestionsNewRoute,
+  TeachExamsExamIdAttemptsAttemptIdRoute:
+    TeachExamsExamIdAttemptsAttemptIdRoute,
   TeachCoursesCourseIdQuestionsIndexRoute:
     TeachCoursesCourseIdQuestionsIndexRoute,
+  TeachExamsExamIdAttemptsIndexRoute: TeachExamsExamIdAttemptsIndexRoute,
 }
 
 const TeachRouteRouteWithChildren = TeachRouteRoute._addFileChildren(

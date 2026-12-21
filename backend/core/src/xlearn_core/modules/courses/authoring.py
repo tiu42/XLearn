@@ -29,7 +29,8 @@ from xlearn_core.common.db.models.content import (
     MediaStatus,
     SelfEnrollScope,
 )
-from xlearn_core.common.managed_courses import managed_by, managed_course
+from xlearn_core.common.lesson_completion import recount_course
+from xlearn_core.common.managed_courses import lock_content, managed_by, managed_course
 from xlearn_core.common.pagination import Cursor, PageInfo
 from xlearn_core.modules.courses import authoring_repository as repository
 from xlearn_core.modules.courses.authoring_repository import AuthoringFilter, LearnerCounts
@@ -328,13 +329,17 @@ async def update_course(
 ) -> AuthoringCourse:
     if patch.code:
         await repository.lock_names(db)  # before the row, in the same order everywhere
-    course = await managed_course(db, user, course_id, lock=True)
+    course = await lock_content(db, user, course_id)
     check_version(course, if_match)
     if patch.code and patch.code != course.code:
         await _check_code(db, patch.code)
         course.code = patch.code
+    rule = (course.completion_rule, course.final_exam_id)
     await _apply(db, course, patch)
     await _apply_departments(db, course, patch)
+    if (course.completion_rule, course.final_exam_id) != rule:
+        # Some learners may already meet the new rule, and nothing else would tell (UC-20).
+        await recount_course(db, course, datetime.now(UTC))
     return await save(db, user, course)
 
 

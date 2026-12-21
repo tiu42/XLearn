@@ -17,6 +17,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
@@ -57,6 +58,11 @@ class ExamAttemptStatus(enum.StrEnum):
     GRADED = "GRADED"
 
 
+class SebConfigSource(enum.StrEnum):
+    GENERATED = "GENERATED"
+    UPLOADED = "UPLOADED"
+
+
 class Exam(Base):
     __tablename__ = "exams"
     __table_args__ = {"schema": "exam"}
@@ -90,10 +96,16 @@ class Exam(Base):
     review_show_answer: Mapped[bool] = mapped_column(Boolean, server_default="true")
     review_show_explanation: Mapped[bool] = mapped_column(Boolean, server_default="true")
     results_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Results show as soon as an attempt is graded: publishing the exam publishes them too.
+    publish_on_submit: Mapped[bool] = mapped_column(Boolean, server_default="false")
     require_seb: Mapped[bool] = mapped_column(Boolean, server_default="false")
     seb_config_key: Mapped[str | None] = mapped_column(String(64))
     seb_browser_exam_keys: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     seb_quit_url: Mapped[str | None] = mapped_column(String(500))
+    # The .seb file whose key is seb_config_key; only read to be downloaded.
+    seb_config: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    seb_config_source: Mapped[str | None] = mapped_column(String(10))  # SebConfigSource
+    seb_config_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     issues_certificate: Mapped[bool] = mapped_column(Boolean, server_default="false")
     # None: the certificate never expires (as on courses).
     certificate_validity_months: Mapped[int | None] = mapped_column(SmallInteger)

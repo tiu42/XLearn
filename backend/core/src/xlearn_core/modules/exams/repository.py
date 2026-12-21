@@ -69,7 +69,10 @@ class _Timeline:
     opening or closing by hand writes them (20/12/2026)."""
 
     def __init__(self, now: datetime) -> None:
-        ended = and_(Exam.close_at.is_not(None), Exam.close_at <= now)
+        ended = or_(
+            Exam.status == ExamStatus.ARCHIVED,
+            and_(Exam.close_at.is_not(None), Exam.close_at <= now),
+        )
         started = and_(Exam.open_at.is_not(None), Exam.open_at <= now)
         self.state: ColumnElement[str] = case(
             (ended, ExamState.ENDED.value),
@@ -85,7 +88,7 @@ class _Timeline:
         )
         # Never null: closing time, else opening time, else when it was published.
         self.at: ColumnElement[Any] = case(
-            (ended, Exam.close_at),
+            (ended, func.coalesce(Exam.close_at, Exam.published_at, Exam.created_at)),
             (and_(started, Exam.close_at.is_not(None)), Exam.close_at),
             (Exam.open_at.is_not(None), Exam.open_at),
             else_=func.coalesce(Exam.published_at, Exam.created_at),
@@ -95,7 +98,8 @@ class _Timeline:
 def _candidate(user_id: uuid.UUID) -> ColumnElement[bool]:
     """Published, and the user is a candidate (UC-20 step 4): named, in a targeted department
     or one below it, or enrolled (active or completed) in a targeted course. Also when the
-    user has taken it already, so a learner removed from the course still finds it."""
+    user has taken it already, so a learner removed from the course still finds it; that is
+    all that remains of an archived exam, which counts as ended."""
     enrolled = select(Enrollment.course_id).where(
         Enrollment.user_id == user_id,
         Enrollment.status.in_([EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED]),
@@ -117,7 +121,10 @@ def _candidate(user_id: uuid.UUID) -> ColumnElement[bool]:
         .where(ExamAttempt.exam_id == Exam.id, ExamAttempt.user_id == user_id)
         .exists()
     )
-    return and_(Exam.status == ExamStatus.PUBLISHED, or_(assigned, attempted))
+    return or_(
+        and_(Exam.status == ExamStatus.PUBLISHED, or_(assigned, attempted)),
+        and_(Exam.status == ExamStatus.ARCHIVED, attempted),
+    )
 
 
 def _question_count() -> ColumnElement[int]:
@@ -297,6 +304,17 @@ async def lock_candidate(db: AsyncSession, exam_id: uuid.UUID, user_id: uuid.UUI
     )
 
 
+async def share_exam(db: AsyncSession, exam_id: uuid.UUID) -> None:
+    """Until the transaction ends the instructor cannot change the exam (UC-20 waits), and what
+    was changed before is read again."""
+    await db.scalar(
+        select(Exam)
+        .where(Exam.id == exam_id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+
+
 # ---------- Drawing a paper (UC-11 step 3)
 
 
@@ -374,6 +392,33 @@ async def find_attempt(
     if lock:
         query = query.with_for_update()
     return await db.scalar(query)
+
+
+async def lock_in_progress(db: AsyncSession, exam_id: uuid.UUID) -> list[ExamAttempt]:
+    """Every attempt at the exam still in progress, FOR UPDATE, always in the same order."""
+    rows = await db.scalars(
+        select(ExamAttempt)
+        .where(ExamAttempt.exam_id == exam_id, ExamAttempt.status == ExamAttemptStatus.IN_PROGRESS)
+        .order_by(ExamAttempt.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return list(rows)
+
+
+async def list_passed(db: AsyncSession, exam_id: uuid.UUID) -> list[ExamAttempt]:
+    """Every graded and passed attempt at the exam, the first ones of each user first."""
+    rows = await db.scalars(
+        select(ExamAttempt)
+        .where(
+            ExamAttempt.exam_id == exam_id,
+            ExamAttempt.status == ExamAttemptStatus.GRADED,
+            ExamAttempt.passed.is_(True),
+        )
+        .order_by(ExamAttempt.user_id, ExamAttempt.attempt_no)
+        .execution_options(populate_existing=True)
+    )
+    return list(rows)
 
 
 async def in_progress(db: AsyncSession, user_id: uuid.UUID) -> list[tuple[ExamAttempt, Exam]]:

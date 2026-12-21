@@ -1,0 +1,1803 @@
+# openapi/paths/exam-authoring.yaml — Tag Exams, managing exams (UC-20): settings, paper, candidates, SEB,
+# grading and results. Served by Core API (Exam Module), for instructors. Never calls AI.
+# PATCH/DELETE /exams/{examId} and GET /exams/{examId}/attempts share their path with the learner's
+# operations, so they are in exams.yaml.
+openapi: 3.1.0
+info:
+  title: Xlearn API — Exams (quản lý)
+  version: 1.0.0
+paths: {}
+components:
+  pathItems:
+    authoringExams:
+      get:
+        tags:
+        - Exams
+        operationId: listAuthoringExams
+        summary: Kỳ thi mình quản lý (UC-20 bước 1)
+        description: Kỳ thi của các khóa mình phụ trách và kỳ thi không gắn khóa do mình tạo; Admin thấy tất cả. Mới tạo trước. counts không theo state (cho các tab), stats không theo bộ lọc nào.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - $ref: ../common.yaml#/components/parameters/Cursor
+        - $ref: ../common.yaml#/components/parameters/Limit
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - name: state
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AuthoringExamState'
+        - name: courseId
+          in: query
+          required: false
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Kỳ thi mình quản lý
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExamsPage'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+    exams:
+      post:
+        tags:
+        - Exams
+        operationId: createExam
+        summary: Tạo kỳ thi ở trạng thái nháp (UC-20 bước 2)
+        description: courseId chỉ chọn được lúc tạo; bỏ trống là kỳ thi không gắn khóa, lấy câu hỏi từ mọi khóa người tạo phụ trách. requireSeb = true thì sinh luôn tệp .seb.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamInput'
+        responses:
+          '201':
+            description: Tạo kỳ thi ở trạng thái nháp
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+    authoringExamById:
+      get:
+        tags:
+        - Exams
+        operationId: getAuthoringExam
+        summary: Mọi thiết lập, đề, thí sinh của kỳ thi và những gì còn thiếu để xuất bản
+        description: Kỳ thi mình không quản lý → 404. issues là các lý do chưa xuất bản được. Trả ETag.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Mọi thiết lập, đề, thí sinh của kỳ thi và những gì còn thiếu để xuất bản
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+    examsQuestionSources:
+      get:
+        tags:
+        - Exams
+        operationId: listExamQuestionSources
+        summary: Topic có câu dùng được cho kỳ thi, kèm số câu theo độ khó (UC-20 bước 3)
+        description: Chỉ đếm câu APPROVED có usage EXAM hoặc BOTH, trong khóa của kỳ thi (hoặc mọi khóa mình phụ trách nếu kỳ thi không gắn khóa).
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Topic có câu dùng được cho kỳ thi, kèm số câu theo độ khó
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/ExamQuestionSources'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+    examsQuestions:
+      put:
+        tags:
+        - Exams
+        operationId: setExamQuestions
+        summary: 'Đặt cả đề: câu cố định và quy tắc ngẫu nhiên (UC-20 bước 3)'
+        description: Thay toàn bộ. Cần If-Match. Câu không dùng được hoặc topic ngoài nguồn → 422 QUESTION_NOT_USABLE kèm errors. Bản nháp được phép thiếu câu (rules[].missing); kỳ thi đã xuất bản thì không (422 EXAM_NOT_READY). available đã trừ câu cố định và số câu tối đa các quy tắc trước có thể lấy. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        - $ref: ../common.yaml#/components/parameters/IfMatch
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamQuestionsInput'
+        responses:
+          '200':
+            description: 'Đặt cả đề: câu cố định và quy tắc ngẫu nhiên'
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+          '412':
+            $ref: ../common.yaml#/components/responses/PreconditionFailed
+          '422':
+            $ref: ../common.yaml#/components/responses/UnprocessableEntity
+    examCandidatesSearch:
+      get:
+        tags:
+        - Exams
+        operationId: searchExamPeople
+        summary: Tìm người để gán làm thí sinh (tối đa 20)
+        description: Tài khoản đang hoạt động, theo tên, email hoặc mã nhân viên.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        responses:
+          '200':
+            description: Tìm người để gán làm thí sinh
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/ExamPeople'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+    examsAssignees:
+      put:
+        tags:
+        - Exams
+        operationId: setExamAssignees
+        summary: Đặt thí sinh theo khóa, phòng ban, từng người (UC-20 bước 4)
+        description: Thay toàn bộ. Cần If-Match. Thí sinh là hợp của các đối tượng, không trùng; phòng ban gồm cả cấp dưới, khóa gồm người học ACTIVE/COMPLETED. Nhóm người dùng chờ UC-22. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        - $ref: ../common.yaml#/components/parameters/IfMatch
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamAssigneesInput'
+        responses:
+          '200':
+            description: Đặt thí sinh theo khóa, phòng ban, từng người
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+          '412':
+            $ref: ../common.yaml#/components/responses/PreconditionFailed
+          '422':
+            $ref: ../common.yaml#/components/responses/UnprocessableEntity
+    examsPublish:
+      post:
+        tags:
+        - Exams
+        operationId: publishExam
+        summary: Xuất bản kỳ thi (UC-20 bước 5)
+        description: Chỉ từ DRAFT (khác → 409 EXAM_NOT_DRAFT). Thiếu câu, không có thí sinh hoặc giờ đóng đã qua → 422 EXAM_NOT_READY kèm errors (code của ExamIssueCode).
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Xuất bản kỳ thi
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+          '422':
+            $ref: ../common.yaml#/components/responses/UnprocessableEntity
+    examsOpen:
+      post:
+        tags:
+        - Exams
+        operationId: openExam
+        summary: Mở kỳ thi ngay (UC-20 bước 5)
+        description: Ghi giờ hiện tại vào openAt. Kỳ thi đã đóng thì mở lại, closeAt về null; lượt đã bị nộp khi đóng vẫn là đã nộp. Đang mở → 409 EXAM_ALREADY_OPEN.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Mở kỳ thi ngay
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+          '422':
+            $ref: ../common.yaml#/components/responses/UnprocessableEntity
+    examsClose:
+      post:
+        tags:
+        - Exams
+        operationId: closeExam
+        summary: Đóng kỳ thi ngay (UC-20 bước 5)
+        description: Ghi giờ hiện tại vào closeAt và nộp mọi lượt đang làm. Không đang mở → 409 EXAM_NOT_OPEN.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Đóng kỳ thi ngay
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+    examsArchive:
+      post:
+        tags:
+        - Exams
+        operationId: archiveExam
+        summary: Lưu trữ kỳ thi
+        description: Thí sinh không còn thấy, trừ người đã làm (vẫn xem được kết quả). Đang mở → 409 EXAM_ALREADY_OPEN; là kỳ thi cuối khóa → 409 EXAM_IN_USE.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Lưu trữ kỳ thi
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+    examsUnarchive:
+      post:
+        tags:
+        - Exams
+        operationId: unarchiveExam
+        summary: Bỏ lưu trữ kỳ thi
+        description: Trở lại PUBLISHED với giờ mở, đóng cũ.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Bỏ lưu trữ kỳ thi
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+    examsSebConfig:
+      get:
+        tags:
+        - Exams
+        operationId: downloadSebConfig
+        summary: Tải tệp .seb (UC-20 2a)
+        description: Chỉ người quản lý kỳ thi; Learner không tải được (UC-10, 20/12/2026). Chưa có tệp → 404.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Tệp .seb
+            content:
+              application/seb:
+                schema:
+                  type: string
+                  format: binary
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+      post:
+        tags:
+        - Exams
+        operationId: generateSebConfig
+        summary: Sinh lại tệp .seb và Config Key (UC-20 2a)
+        description: Tệp mở trang kỳ thi ở toàn màn hình; Config Key tính theo thuật toán của SEB và lưu ở exams.seb_config_key. Thay cả tệp đã tải lên. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Sinh lại tệp .seb và Config Key
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+      put:
+        tags:
+        - Exams
+        operationId: uploadSebConfig
+        summary: Tải lên tệp .seb tự cấu hình (UC-20 2a)
+        description: Thân request là nội dung tệp, tối đa 1 MB (413 SEB_FILE_TOO_LARGE). Không phải tệp .seb → 422 SEB_FILE_INVALID; tệp mã hóa → 422 SEB_FILE_ENCRYPTED; chưa bật gửi khóa trong header → 422 SEB_KEYS_NOT_SENT.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        requestBody:
+          required: true
+          content:
+            application/seb:
+              schema:
+                type: string
+                format: binary
+        responses:
+          '200':
+            description: Tải lên tệp .seb tự cấu hình
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+          '413':
+            description: Lỗi 413
+            content:
+              application/problem+json:
+                schema:
+                  $ref: ../common.yaml#/components/schemas/Problem
+          '422':
+            $ref: ../common.yaml#/components/responses/UnprocessableEntity
+    authoringExamAttempts:
+      get:
+        tags:
+        - Exams
+        operationId: getAuthoringExamAttempt
+        summary: Bài làm kèm đáp án và điểm từng câu, để chấm (UC-20 bước 6)
+        description: Chỉ người quản lý kỳ thi. Lượt đang làm → 409 ATTEMPT_IN_PROGRESS.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: attemptId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Bài làm kèm đáp án và điểm từng câu, để chấm
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/GradingAttempt'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+    examAttemptsAnswersGrade:
+      put:
+        tags:
+        - Exams
+        operationId: gradeExamAnswer
+        summary: Chấm một câu hoặc sửa điểm (UC-20 bước 6)
+        description: Câu đang chờ chấm không cần lý do; đổi điểm đã có thì cần (400 errors reason REQUIRED). Điểm vượt điểm của câu → 400 OVER_POINTS. Ghi audit_logs. Hết câu chờ thì lượt thành GRADED, tính điểm và đạt/không đạt; nếu điểm đã công bố thì cấp chứng chỉ và xét hoàn thành khóa.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: attemptId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        - name: position
+          in: path
+          required: true
+          schema:
+            type: integer
+            maximum: 1000
+            minimum: 1
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradeInput'
+        responses:
+          '200':
+            description: Chấm một câu hoặc sửa điểm
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/GradingAttempt'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+    examsResultsPublish:
+      post:
+        tags:
+        - Exams
+        operationId: publishExamResults
+        summary: Công bố điểm (UC-20 bước 6)
+        description: Còn câu chờ chấm → 409 PENDING_GRADING kèm pendingAnswerCount. Cấp chứng chỉ cho người đạt, xét hoàn thành khóa có kỳ thi cuối khóa. Gọi lại không cấp trùng.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        responses:
+          '200':
+            description: Công bố điểm
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+    examsOverrides:
+      put:
+        tags:
+        - Exams
+        operationId: setExamOverride
+        summary: Cấp thêm lượt, thêm thời gian cho một thí sinh (UC-20 6a)
+        description: Thay giá trị cũ của người đó, bắt buộc lý do, ghi audit_logs. Phút thêm áp dụng cả lượt đang làm, không quá closeAt. Không phải thí sinh → 404.
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExamOverrideInput'
+        responses:
+          '200':
+            description: Cấp thêm lượt, thêm thời gian cho một thí sinh
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/ExamCandidateRow'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+  schemas:
+    ExamPatch:
+      properties:
+        title:
+          type:
+          - string
+          - 'null'
+          maxLength: 250
+          minLength: 3
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+        openAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        closeAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        durationMinutes:
+          type:
+          - integer
+          - 'null'
+          maximum: 600.0
+          minimum: 1.0
+        maxAttempts:
+          type:
+          - integer
+          - 'null'
+          maximum: 10.0
+          minimum: 1.0
+        gradingMethod:
+          anyOf:
+          - $ref: '#/components/schemas/ExamGradingMethod'
+          - type: 'null'
+        passScorePct:
+          type:
+          - number
+          - 'null'
+          multipleOf: 0.01
+          maximum: 100.0
+          minimum: 0.0
+        shuffleQuestions:
+          type:
+          - boolean
+          - 'null'
+        shuffleOptions:
+          type:
+          - boolean
+          - 'null'
+        publishOnSubmit:
+          type:
+          - boolean
+          - 'null'
+        reviewMode:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewMode'
+          - type: 'null'
+        reviewShowCorrectness:
+          type:
+          - boolean
+          - 'null'
+        reviewShowAnswer:
+          type:
+          - boolean
+          - 'null'
+        reviewShowExplanation:
+          type:
+          - boolean
+          - 'null'
+        requireSeb:
+          type:
+          - boolean
+          - 'null'
+        sebBrowserExamKeys:
+          items:
+            type: string
+            pattern: ^[0-9A-Fa-f]{64}$
+          type:
+          - array
+          - 'null'
+          maxItems: 20
+        sebQuitUrl:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          pattern: ^(https?://[^\s]+)?$
+        issuesCertificate:
+          type:
+          - boolean
+          - 'null'
+        certificateValidityMonths:
+          type:
+          - integer
+          - 'null'
+          maximum: 120.0
+          minimum: 1.0
+      additionalProperties: false
+      type: object
+    AuthoringExam:
+      properties:
+        id:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        title:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        course:
+          anyOf:
+          - $ref: '#/components/schemas/ExamCourseRef'
+          - type: 'null'
+        state:
+          $ref: '#/components/schemas/AuthoringExamState'
+        openAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        closeAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        durationMinutes:
+          type: integer
+        maxAttempts:
+          type: integer
+        gradingMethod:
+          $ref: '#/components/schemas/ExamGradingMethod'
+        passScorePct:
+          type: number
+        shuffleQuestions:
+          type: boolean
+        shuffleOptions:
+          type: boolean
+        publishOnSubmit:
+          type: boolean
+        resultsPublishedAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        reviewMode:
+          $ref: '#/components/schemas/ReviewMode'
+        reviewShowCorrectness:
+          type: boolean
+        reviewShowAnswer:
+          type: boolean
+        reviewShowExplanation:
+          type: boolean
+        requireSeb:
+          type: boolean
+        sebConfig:
+          anyOf:
+          - $ref: '#/components/schemas/SebConfigInfo'
+          - type: 'null'
+        sebBrowserExamKeys:
+          items:
+            type: string
+          type: array
+        sebQuitUrl:
+          type:
+          - string
+          - 'null'
+        issuesCertificate:
+          type: boolean
+        certificateValidityMonths:
+          type:
+          - integer
+          - 'null'
+        publishedAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        updatedAt:
+          $ref: ../common.yaml#/components/schemas/Timestamp
+        fixed:
+          items:
+            $ref: '#/components/schemas/ExamFixedQuestion'
+          type: array
+        rules:
+          items:
+            $ref: '#/components/schemas/ExamRuleOut'
+          type: array
+        questionCount:
+          type: integer
+        totalPoints:
+          type: number
+        targets:
+          $ref: '#/components/schemas/ExamTargets'
+        candidateCount:
+          type: integer
+        attemptCount:
+          type: integer
+        pendingGradingCount:
+          type: integer
+        isFinalExam:
+          type: boolean
+        canDelete:
+          type: boolean
+        issues:
+          items:
+            $ref: '#/components/schemas/ExamIssue'
+          type: array
+      type: object
+      required:
+      - id
+      - title
+      - description
+      - course
+      - state
+      - openAt
+      - closeAt
+      - durationMinutes
+      - maxAttempts
+      - gradingMethod
+      - passScorePct
+      - shuffleQuestions
+      - shuffleOptions
+      - publishOnSubmit
+      - resultsPublishedAt
+      - reviewMode
+      - reviewShowCorrectness
+      - reviewShowAnswer
+      - reviewShowExplanation
+      - requireSeb
+      - sebConfig
+      - sebBrowserExamKeys
+      - sebQuitUrl
+      - issuesCertificate
+      - certificateValidityMonths
+      - publishedAt
+      - updatedAt
+      - fixed
+      - rules
+      - questionCount
+      - totalPoints
+      - targets
+      - candidateCount
+      - attemptCount
+      - pendingGradingCount
+      - isFinalExam
+      - canDelete
+      - issues
+    CandidateState:
+      type: string
+      enum:
+      - PENDING_GRADING
+      - IN_PROGRESS
+      - GRADED
+      - NOT_STARTED
+    ExamCandidatesPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ExamCandidateRow'
+          type: array
+        page:
+          $ref: ../common.yaml#/components/schemas/PageInfo
+        totalCount:
+          type: integer
+        counts:
+          $ref: '#/components/schemas/CandidateCounts'
+        stats:
+          $ref: '#/components/schemas/ExamAttemptStats'
+        firstPendingAttemptId:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Uuid
+          - type: 'null'
+      type: object
+      required:
+      - items
+      - page
+      - totalCount
+      - counts
+      - stats
+      - firstPendingAttemptId
+    AuthoringExamState:
+      type: string
+      enum:
+      - DRAFT
+      - UPCOMING
+      - ONGOING
+      - ENDED
+      - ARCHIVED
+    AuthoringExamsPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AuthoringExamRow'
+          type: array
+        page:
+          $ref: ../common.yaml#/components/schemas/PageInfo
+        totalCount:
+          type: integer
+        counts:
+          $ref: '#/components/schemas/AuthoringExamCounts'
+        stats:
+          $ref: '#/components/schemas/AuthoringExamStats'
+      type: object
+      required:
+      - items
+      - page
+      - totalCount
+      - counts
+      - stats
+    ExamInput:
+      properties:
+        title:
+          type: string
+          maxLength: 250
+          minLength: 3
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+        openAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        closeAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        durationMinutes:
+          type: integer
+          maximum: 600.0
+          minimum: 1.0
+        maxAttempts:
+          type:
+          - integer
+          - 'null'
+          maximum: 10.0
+          minimum: 1.0
+        gradingMethod:
+          anyOf:
+          - $ref: '#/components/schemas/ExamGradingMethod'
+          - type: 'null'
+        passScorePct:
+          type: number
+          multipleOf: 0.01
+          maximum: 100.0
+          minimum: 0.0
+        shuffleQuestions:
+          type:
+          - boolean
+          - 'null'
+        shuffleOptions:
+          type:
+          - boolean
+          - 'null'
+        publishOnSubmit:
+          type:
+          - boolean
+          - 'null'
+        reviewMode:
+          anyOf:
+          - $ref: '#/components/schemas/ReviewMode'
+          - type: 'null'
+        reviewShowCorrectness:
+          type:
+          - boolean
+          - 'null'
+        reviewShowAnswer:
+          type:
+          - boolean
+          - 'null'
+        reviewShowExplanation:
+          type:
+          - boolean
+          - 'null'
+        requireSeb:
+          type:
+          - boolean
+          - 'null'
+        sebBrowserExamKeys:
+          items:
+            type: string
+            pattern: ^[0-9A-Fa-f]{64}$
+          type:
+          - array
+          - 'null'
+          maxItems: 20
+        sebQuitUrl:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          pattern: ^(https?://[^\s]+)?$
+        issuesCertificate:
+          type:
+          - boolean
+          - 'null'
+        certificateValidityMonths:
+          type:
+          - integer
+          - 'null'
+          maximum: 120.0
+          minimum: 1.0
+        courseId:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Uuid
+          - type: 'null'
+      additionalProperties: false
+      type: object
+      required:
+      - title
+      - durationMinutes
+      - passScorePct
+    ExamQuestionSources:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ExamQuestionSource'
+          type: array
+      type: object
+      required:
+      - items
+    ExamQuestionsInput:
+      properties:
+        fixed:
+          items:
+            $ref: '#/components/schemas/ExamFixedInput'
+          type: array
+          maxItems: 200
+        rules:
+          items:
+            $ref: '#/components/schemas/ExamRuleInput'
+          type: array
+          maxItems: 50
+      additionalProperties: false
+      type: object
+      required:
+      - fixed
+      - rules
+    ExamPeople:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ExamPerson'
+          type: array
+      type: object
+      required:
+      - items
+    ExamAssigneesInput:
+      properties:
+        courseIds:
+          items:
+            $ref: ../common.yaml#/components/schemas/Uuid
+          type: array
+          maxItems: 100
+          default: []
+        departmentIds:
+          items:
+            $ref: ../common.yaml#/components/schemas/Uuid
+          type: array
+          maxItems: 100
+          default: []
+        userIds:
+          items:
+            $ref: ../common.yaml#/components/schemas/Uuid
+          type: array
+          maxItems: 2000
+          default: []
+      additionalProperties: false
+      type: object
+    GradingAttempt:
+      properties:
+        attempt:
+          $ref: '#/components/schemas/ExamAttemptSummary'
+        examId:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        examTitle:
+          type: string
+        passScorePct:
+          type: number
+        resultsPublished:
+          type: boolean
+        user:
+          $ref: '#/components/schemas/ExamPerson'
+        questions:
+          items:
+            $ref: '#/components/schemas/GradingQuestion'
+          type: array
+        waitingCount:
+          type: integer
+        nextPendingAttemptId:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Uuid
+          - type: 'null'
+      type: object
+      required:
+      - attempt
+      - examId
+      - examTitle
+      - passScorePct
+      - resultsPublished
+      - user
+      - questions
+      - waitingCount
+      - nextPendingAttemptId
+    GradeInput:
+      properties:
+        score:
+          type: number
+          multipleOf: 0.01
+          maximum: 1000.0
+          minimum: 0.0
+        reason:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+      additionalProperties: false
+      type: object
+      required:
+      - score
+    ExamOverrideInput:
+      properties:
+        userId:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        extraAttempts:
+          type: integer
+          maximum: 5.0
+          minimum: 0.0
+          default: 0
+        extraMinutes:
+          type: integer
+          maximum: 240.0
+          minimum: 0.0
+          default: 0
+        reason:
+          type: string
+          maxLength: 300
+          minLength: 1
+      additionalProperties: false
+      type: object
+      required:
+      - userId
+      - reason
+    ExamCandidateRow:
+      properties:
+        user:
+          $ref: '#/components/schemas/ExamPerson'
+        state:
+          $ref: '#/components/schemas/CandidateState'
+        maxAttempts:
+          type: integer
+        extraAttempts:
+          type: integer
+        extraMinutes:
+          type: integer
+        overrideReason:
+          type:
+          - string
+          - 'null'
+        score:
+          type:
+          - number
+          - 'null'
+        maxScore:
+          type:
+          - number
+          - 'null'
+        passed:
+          type:
+          - boolean
+          - 'null'
+        attempts:
+          items:
+            $ref: '#/components/schemas/ExamAttemptSummary'
+          type: array
+      type: object
+      required:
+      - user
+      - state
+      - maxAttempts
+      - extraAttempts
+      - extraMinutes
+      - overrideReason
+      - score
+      - maxScore
+      - passed
+      - attempts
+    ExamGradingMethod:
+      type: string
+      enum:
+      - HIGHEST
+      - LAST
+    ReviewMode:
+      type: string
+      enum:
+      - IMMEDIATE
+      - AFTER_CLOSE
+      - NEVER
+    ExamCourseRef:
+      properties:
+        id:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        title:
+          type: string
+        code:
+          type: string
+      type: object
+      required:
+      - id
+      - title
+      - code
+    SebConfigInfo:
+      properties:
+        source:
+          $ref: '#/components/schemas/SebConfigSource'
+        configKey:
+          type: string
+        createdAt:
+          $ref: ../common.yaml#/components/schemas/Timestamp
+      type: object
+      required:
+      - source
+      - configKey
+      - createdAt
+    ExamFixedQuestion:
+      properties:
+        questionId:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        points:
+          type: number
+        stem:
+          type: string
+        type:
+          $ref: ./quizzes.yaml#/components/schemas/QuestionType
+        difficulty:
+          $ref: ./question-bank.yaml#/components/schemas/QuestionDifficulty
+        courseTitle:
+          type: string
+        usable:
+          type: boolean
+      type: object
+      required:
+      - questionId
+      - points
+      - stem
+      - type
+      - difficulty
+      - courseTitle
+      - usable
+    ExamRuleOut:
+      properties:
+        topicId:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        topicName:
+          type: string
+        courseTitle:
+          type: string
+        difficulty:
+          anyOf:
+          - $ref: ./question-bank.yaml#/components/schemas/QuestionDifficulty
+          - type: 'null'
+        questionCount:
+          type: integer
+        pointsEach:
+          type: number
+        available:
+          type: integer
+        missing:
+          type: integer
+      type: object
+      required:
+      - topicId
+      - topicName
+      - courseTitle
+      - difficulty
+      - questionCount
+      - pointsEach
+      - available
+      - missing
+    ExamTargets:
+      properties:
+        courses:
+          items:
+            $ref: '#/components/schemas/ExamCourseTarget'
+          type: array
+        departments:
+          items:
+            $ref: '#/components/schemas/ExamDepartmentTarget'
+          type: array
+        people:
+          items:
+            $ref: '#/components/schemas/ExamPerson'
+          type: array
+      type: object
+      required:
+      - courses
+      - departments
+      - people
+    ExamIssue:
+      properties:
+        code:
+          $ref: '#/components/schemas/ExamIssueCode'
+        field:
+          type: string
+      type: object
+      required:
+      - code
+      - field
+    CandidateCounts:
+      properties:
+        all:
+          type: integer
+        pendingGrading:
+          type: integer
+        inProgress:
+          type: integer
+        graded:
+          type: integer
+        notStarted:
+          type: integer
+      type: object
+      required:
+      - all
+      - pendingGrading
+      - inProgress
+      - graded
+      - notStarted
+    ExamAttemptStats:
+      properties:
+        submittedCount:
+          type: integer
+        pendingAnswerCount:
+          type: integer
+        averagePct:
+          type:
+          - number
+          - 'null'
+        passedPct:
+          type:
+          - number
+          - 'null'
+      type: object
+      required:
+      - submittedCount
+      - pendingAnswerCount
+      - averagePct
+      - passedPct
+    AuthoringExamRow:
+      properties:
+        id:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        title:
+          type: string
+        course:
+          anyOf:
+          - $ref: '#/components/schemas/ExamCourseRef'
+          - type: 'null'
+        state:
+          $ref: '#/components/schemas/AuthoringExamState'
+        openAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        closeAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        requireSeb:
+          type: boolean
+        candidateCount:
+          type: integer
+        submittedCount:
+          type: integer
+        pendingGradingCount:
+          type: integer
+        resultsPublished:
+          type: boolean
+        updatedAt:
+          $ref: ../common.yaml#/components/schemas/Timestamp
+      type: object
+      required:
+      - id
+      - title
+      - course
+      - state
+      - openAt
+      - closeAt
+      - requireSeb
+      - candidateCount
+      - submittedCount
+      - pendingGradingCount
+      - resultsPublished
+      - updatedAt
+    AuthoringExamCounts:
+      properties:
+        all:
+          type: integer
+        draft:
+          type: integer
+        upcoming:
+          type: integer
+        ongoing:
+          type: integer
+        ended:
+          type: integer
+        archived:
+          type: integer
+      type: object
+      required:
+      - all
+      - draft
+      - upcoming
+      - ongoing
+      - ended
+      - archived
+    AuthoringExamStats:
+      properties:
+        ongoingCount:
+          type: integer
+        upcomingCount:
+          type: integer
+        nextOpenAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        pendingAnswerCount:
+          type: integer
+        unpublishedResultsCount:
+          type: integer
+      type: object
+      required:
+      - ongoingCount
+      - upcomingCount
+      - nextOpenAt
+      - pendingAnswerCount
+      - unpublishedResultsCount
+    ExamQuestionSource:
+      properties:
+        courseId:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        courseTitle:
+          type: string
+        topics:
+          items:
+            $ref: '#/components/schemas/ExamTopicSource'
+          type: array
+      type: object
+      required:
+      - courseId
+      - courseTitle
+      - topics
+    ExamFixedInput:
+      properties:
+        questionId:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        points:
+          type: number
+          multipleOf: 0.01
+          maximum: 1000.0
+          minimum: 0.0
+      additionalProperties: false
+      type: object
+      required:
+      - questionId
+      - points
+    ExamRuleInput:
+      properties:
+        topicId:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        difficulty:
+          anyOf:
+          - $ref: ./question-bank.yaml#/components/schemas/QuestionDifficulty
+          - type: 'null'
+        questionCount:
+          type: integer
+          maximum: 200.0
+          minimum: 1.0
+        pointsEach:
+          type: number
+          multipleOf: 0.01
+          maximum: 1000.0
+          minimum: 0.0
+      additionalProperties: false
+      type: object
+      required:
+      - topicId
+      - questionCount
+      - pointsEach
+    ExamPerson:
+      properties:
+        id:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        fullName:
+          type: string
+        email:
+          type: string
+        departmentName:
+          type:
+          - string
+          - 'null'
+      type: object
+      required:
+      - id
+      - fullName
+      - email
+      - departmentName
+    ExamAttemptSummary:
+      properties:
+        id:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        attemptNo:
+          type: integer
+        status:
+          $ref: ./exams.yaml#/components/schemas/ExamAttemptStatus
+        startedAt:
+          $ref: ../common.yaml#/components/schemas/Timestamp
+        submittedAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        autoSubmitted:
+          type: boolean
+        score:
+          type:
+          - number
+          - 'null'
+        maxScore:
+          type:
+          - number
+          - 'null'
+        passed:
+          type:
+          - boolean
+          - 'null'
+      type: object
+      required:
+      - id
+      - attemptNo
+      - status
+      - startedAt
+      - submittedAt
+      - autoSubmitted
+      - score
+      - maxScore
+      - passed
+    GradingQuestion:
+      properties:
+        position:
+          type: integer
+        question:
+          $ref: ./exams.yaml#/components/schemas/ExamQuestion
+        response:
+          anyOf:
+          - $ref: ./exams.yaml#/components/schemas/ExamResponse
+          - type: 'null'
+        points:
+          type: number
+        waiting:
+          type: boolean
+        score:
+          type:
+          - number
+          - 'null'
+        autoScore:
+          type:
+          - number
+          - 'null'
+        isCorrect:
+          type:
+          - boolean
+          - 'null'
+        correctKeys:
+          items:
+            type: string
+          type:
+          - array
+          - 'null'
+        acceptedAnswers:
+          items:
+            type: string
+          type:
+          - array
+          - 'null'
+        explanation:
+          type:
+          - string
+          - 'null'
+        gradedBy:
+          type:
+          - string
+          - 'null'
+        gradedAt:
+          anyOf:
+          - $ref: ../common.yaml#/components/schemas/Timestamp
+          - type: 'null'
+        gradeReason:
+          type:
+          - string
+          - 'null'
+      type: object
+      required:
+      - position
+      - question
+      - response
+      - points
+      - waiting
+      - score
+      - autoScore
+      - isCorrect
+      - correctKeys
+      - acceptedAnswers
+      - explanation
+      - gradedBy
+      - gradedAt
+      - gradeReason
+    SebConfigSource:
+      type: string
+      enum:
+      - GENERATED
+      - UPLOADED
+    ExamCourseTarget:
+      properties:
+        id:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        title:
+          type: string
+        candidateCount:
+          type: integer
+      type: object
+      required:
+      - id
+      - title
+      - candidateCount
+    ExamDepartmentTarget:
+      properties:
+        id:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        name:
+          type: string
+        candidateCount:
+          type: integer
+      type: object
+      required:
+      - id
+      - name
+      - candidateCount
+    ExamIssueCode:
+      type: string
+      enum:
+      - NO_QUESTIONS
+      - QUESTION_NOT_USABLE
+      - NOT_ENOUGH_QUESTIONS
+      - NO_POINTS
+      - NO_CANDIDATES
+      - CLOSE_IN_PAST
+    ExamTopicSource:
+      properties:
+        id:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        name:
+          type: string
+        easy:
+          type: integer
+        medium:
+          type: integer
+        hard:
+          type: integer
+      type: object
+      required:
+      - id
+      - name
+      - easy
+      - medium
+      - hard
