@@ -87,9 +87,23 @@ INSTRUCTOR = "instructor@x.internal"
 DEPARTMENTS: list[tuple[str, str, str | None]] = [
     ("KD", "Khối Kinh doanh", None),
     ("KD-HN", "Phòng Kinh doanh Hà Nội", "KD"),
+    ("KD-HCM", "Phòng Kinh doanh TP. Hồ Chí Minh", "KD"),
     ("CNTT", "Phòng Công nghệ thông tin", None),
 ]
-USER_DEPARTMENTS = {LEARNER: "KD-HN", INSTRUCTOR: "CNTT"}
+# email, department code, employee code
+EMPLOYEES: list[tuple[str, str, str]] = [
+    (LEARNER, "KD-HN", "NV0001"),
+    (INSTRUCTOR, "CNTT", "NV0002"),
+    ("instructor2@x.internal", "KD", "NV0003"),
+    ("an.le@x.internal", "KD-HN", "NV0004"),
+    ("binh.vu@x.internal", "KD-HN", "NV0005"),
+    ("chi.do@x.internal", "KD-HN", "NV0006"),
+    ("dung.bui@x.internal", "KD-HCM", "NV0007"),
+    ("ha.dang@x.internal", "KD-HCM", "NV0008"),
+    ("khoa.ngo@x.internal", "CNTT", "NV0009"),
+    ("linh.pham@x.internal", "CNTT", "NV0010"),
+    ("nam.tran@x.internal", "KD", "NV0011"),
+]
 
 # slug, name, parent slug
 CATEGORIES: list[tuple[str, str, str | None]] = [
@@ -428,7 +442,7 @@ async def seed_courses(db: AsyncSession) -> int:
     """Adds what is missing and commits; returns the number of courses created."""
     users = {
         u.email: u
-        for u in await db.scalars(select(User).where(User.email.in_([LEARNER, INSTRUCTOR])))
+        for u in await db.scalars(select(User).where(User.email.in_([e[0] for e in EMPLOYEES])))
     }
     learner, instructor = users[LEARNER], users[INSTRUCTOR]
 
@@ -443,9 +457,10 @@ async def seed_courses(db: AsyncSession) -> int:
             )
             db.add(departments[code])
             await db.flush()
-    for email, code in USER_DEPARTMENTS.items():
-        if users[email].department_id is None:
-            users[email].department_id = departments[code].id
+    for email, code, employee_code in EMPLOYEES:
+        user = users[email]
+        user.department_id = user.department_id or departments[code].id
+        user.employee_code = user.employee_code or employee_code
 
     categories = {c.slug: c for c in await db.scalars(select(Category))}
     for order, (slug, name, parent) in enumerate(CATEGORIES):
