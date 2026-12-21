@@ -1,39 +1,51 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { ArchiveRestore, Eye } from 'lucide-react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { ArchiveRestore, CircleAlert, CircleCheck, Eye } from 'lucide-react'
 
 import { EmptyState } from '@/components/app/EmptyState'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { courseSummaryQuery } from '@/features/learners/api'
-import { ApiError } from '@/lib/problem'
+import { ApiError, errorMessage } from '@/lib/problem'
 
 import type { AuthoringCourse } from '../api'
 import { CourseHeader } from '../CourseHeader'
 import { SavedCoursePreview } from '../CoursePreview'
 import { CourseTabs } from '../CourseTabs'
+import { PREVIEW_NOTICE } from '../format'
+import { LeaveGuard } from '../LeaveGuard'
 import { SaveFailedToast } from '../SaveFailedToast'
 import { usePreview } from '../use-preview'
 import { useSaveFailure } from '../use-save-failure'
 import {
   outlineQuery,
-  useChangeOutline,
-  useReorder,
+  useSaveOutline,
   type ArchivedLesson,
   type LessonType,
   type Outline,
+  type OutlineLesson,
   type OutlineModule,
 } from './api'
+import * as draft from './draft'
 import { LESSON_TYPES } from './format'
-import { DeleteDialog, NameDialog, type DeleteTarget } from './OutlineDialogs'
+import { NameDialog, SaveDialog } from './OutlineDialogs'
+import { arrange } from './order'
 import { OutlineTree } from './OutlineTree'
 
-/** Nội dung of a course (UC-16 steps 1, 2, 5 and 6a). Figma 335:14410. */
+/** Nội dung of a course (UC-16 steps 1, 2, 5, 6a): changed, then saved in one go. Figma 335:14410. */
 export function OutlinePage({ courseId }: { courseId: string }) {
   const course = useQuery(courseSummaryQuery(courseId))
   const outline = useQuery(outlineQuery(courseId))
   if (course.data && outline.data) {
-    return <Content course={course.data} outline={outline.data} />
+    return (
+      <Content
+        course={course.data}
+        saved={outline.data}
+        reload={async () => !(await outline.refetch()).isError}
+        reloading={outline.isFetching}
+      />
+    )
   }
   const error = course.error ?? outline.error
   if (!error) return <OutlineSkeleton />
@@ -70,25 +82,135 @@ type Open =
   | { kind: 'addModule' }
   | { kind: 'rename'; module: OutlineModule }
   | { kind: 'addLesson'; module: OutlineModule; type: LessonType }
-  | { kind: 'delete'; target: DeleteTarget }
+  | { kind: 'save' }
+  | { kind: 'openLesson'; lesson: OutlineLesson }
+  | { kind: 'discard' }
 
-function Content({ course, outline }: { course: AuthoringCourse; outline: Outline }) {
+function Content({
+  course,
+  saved,
+  reload,
+  reloading,
+}: {
+  course: AuthoringCourse
+  saved: Outline
+  /** False when it did not come through. */
+  reload: () => Promise<boolean>
+  reloading: boolean
+}) {
+  const navigate = useNavigate()
+  /** The changes, on top of the outline they were made from; null when there are none. */
+  const [changes, setChanges] = useState<{ base: Outline; outline: Outline } | null>(null)
+  const base = changes?.base ?? saved
+  const outline = changes?.outline ?? saved
+  const isDirty = changes !== null
   const [open, setOpen] = useState<Open | null>(null)
-  const reorder = useReorder(course.id)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [failedAt, setFailedAt] = useState('')
+  /** On the way to a lesson, just after saving. */
+  const leaving = useRef(false)
+  const save = useSaveOutline(course.id)
   const { failure, clear, showError } = useSaveFailure()
   const preview = usePreview()
-  const lessons = outline.modules.flatMap((m) => m.lessons)
+  const lessonCount = outline.modules.reduce((n, m) => n + m.lessons.length, 0)
+  const effects = draft.removalEffects(base, outline)
+  const conflict =
+    isDirty && save.error instanceof ApiError && save.error.code === 'PRECONDITION_FAILED'
   const close = () => setOpen(null)
+
+  function change(next: Outline) {
+    setNotice(null)
+    clear()
+    setChanges(draft.isChanged(base, next) ? { base, outline: next } : null)
+  }
+
+  function move(next: Outline) {
+    const broken = draft.brokenPrerequisite(outline, next)
+    if (!broken) return change(next)
+    setFailedAt('Không chuyển được')
+    const { lesson, needed } = broken
+    const message = `“${lesson.title}” phải đứng sau bài điều kiện của nó là “${needed.title}”.`
+    showError(new Error(message), message)
+  }
+
+  async function saveNow(): Promise<boolean> {
+    if (save.isPending) return false
+    close()
+    clear()
+    try {
+      await save.mutateAsync({ input: draft.toInput(base, outline), etag: base.etag })
+    } catch (error) {
+      // A conflict has its own notice, at the top, with the way out of it.
+      if (error instanceof ApiError && error.code === 'PRECONDITION_FAILED') {
+        window.scrollTo({ top: 0 })
+      } else {
+        setFailedAt('Chưa lưu được thay đổi')
+        showError(error as Error)
+      }
+      return false
+    }
+    setChanges(null)
+    setNotice('Đã lưu thay đổi.')
+    return true
+  }
+
+  async function saveAndOpen(lessonId: string) {
+    if (!(await saveNow())) return
+    leaving.current = true
+    await navigate({ to: '/teach/lessons/$lessonId/edit', params: { lessonId } })
+    leaving.current = false
+  }
+
+  /** Back to what is saved, read again when that has moved on. */
+  async function discard() {
+    close()
+    if (conflict && !(await reload())) {
+      setFailedAt('Chưa tải được bản mới nhất')
+      return showError(new Error(), 'Kiểm tra kết nối mạng rồi thử lại.')
+    }
+    save.reset()
+    clear()
+    setChanges(null)
+  }
+
+  /** Asks first when something goes away. */
+  const requestSave = () => (effects.length ? setOpen({ kind: 'save' }) : void saveNow())
+
+  const latest = useRef(requestSave)
+  const canSave = isDirty && !save.isPending && !conflict
+  const canSaveByKey = canSave && open === null && !preview.isOpen
+  useEffect(() => {
+    latest.current = canSaveByKey ? requestSave : () => undefined
+  })
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      latest.current()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   const addModule = (
-    <Button size="s" onClick={() => setOpen({ kind: 'addModule' })}>
+    <Button size="s" variant="outline" onClick={() => setOpen({ kind: 'addModule' })}>
       Thêm chương
     </Button>
   )
 
   return (
     <>
-      <SaveFailedToast failure={failure} title="Chưa lưu được thay đổi" onClose={clear} />
+      <SaveFailedToast failure={failure} title={failedAt} onClose={clear} />
+      <LeaveGuard isDirty={() => isDirty && !leaving.current} of="nội dung khóa học" />
       <CourseHeader course={course}>
+        <p role="status" className="flex items-center gap-1.5 text-[13px] text-success">
+          {notice && !isDirty ? (
+            <>
+              <CircleCheck aria-hidden className="size-4" />
+              {notice}
+            </>
+          ) : null}
+        </p>
         <Button
           id={preview.buttonId}
           variant="outline"
@@ -99,98 +221,165 @@ function Content({ course, outline }: { course: AuthoringCourse; outline: Outlin
           <Eye aria-hidden />
           Xem trước
         </Button>
+        {isDirty ? (
+          <Button
+            variant="outline"
+            size="m"
+            className="border-input bg-surface"
+            disabled={save.isPending}
+            onClick={() => setOpen({ kind: 'discard' })}
+          >
+            Bỏ thay đổi
+          </Button>
+        ) : null}
+        <Button size="m" disabled={!canSave} onClick={requestSave}>
+          {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
+        </Button>
       </CourseHeader>
       <CourseTabs courseId={course.id} learnerCount={course.learnerCount} />
 
-      <section aria-label="Chương và bài học" className="rounded-2xl border bg-card p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm leading-[21px] font-semibold">
-            {outline.modules.length} chương · {lessons.length} bài
-          </h2>
-          {outline.modules.length ? addModule : null}
-        </div>
-        {outline.modules.length ? (
-          <OutlineTree
-            outline={outline}
-            actions={{
-              onReorder: (order) => reorder.mutate(order, { onError: (error) => showError(error) }),
-              onAddLesson: (module, type) => setOpen({ kind: 'addLesson', module, type }),
-              onRename: (module) => setOpen({ kind: 'rename', module }),
-              onDeleteModule: (module) => setOpen({ kind: 'delete', target: { module } }),
-              onDeleteLesson: (lesson) => setOpen({ kind: 'delete', target: { lesson } }),
-            }}
-          />
-        ) : (
-          <EmptyState
-            title="Khóa chưa có chương nào"
-            description="Thêm chương đầu tiên, rồi thêm các bài học vào chương."
-            action={addModule}
-          />
-        )}
-        {course.status === 'PUBLISHED' ? (
-          <p className="mt-4 text-[13px] leading-5 text-muted-foreground">
-            Khóa đã xuất bản: tên, thứ tự và việc xóa có hiệu lực với người học ngay. Bài mới và nội
-            dung vừa sửa chỉ đến người học ở lần xuất bản tới.
-          </p>
-        ) : null}
-      </section>
+      {conflict ? (
+        <Alert variant="warning" className="mb-5">
+          <CircleAlert />
+          <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5">
+            {errorMessage(save.error)}
+            <Button
+              variant="outline"
+              size="s"
+              className="bg-surface"
+              disabled={reloading}
+              onClick={() => void discard()}
+            >
+              Tải bản mới nhất
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
-      <Archived courseId={course.id} lessons={outline.archivedLessons} onError={(error) => showError(error)} />
+      {/* What is typed while it is being saved would be lost. */}
+      <div inert={save.isPending}>
+        <section aria-label="Chương và bài học" className="rounded-2xl border bg-card p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm leading-[21px] font-semibold">
+              {outline.modules.length} chương · {lessonCount} bài
+            </h2>
+            {outline.modules.length ? addModule : null}
+          </div>
+          {outline.modules.length ? (
+            <OutlineTree
+              outline={outline}
+              isDirty={isDirty}
+              unsaved={draft.unsavedIds(base, outline)}
+              actions={{
+                onReorder: (order) => move(arrange(outline, order)),
+                onAddLesson: (module, type) => setOpen({ kind: 'addLesson', module, type }),
+                onRename: (module) => setOpen({ kind: 'rename', module }),
+                onDeleteModule: (module) => change(draft.removeModule(base, outline, module.id)),
+                onDeleteLesson: (lesson) => change(draft.removeLesson(base, outline, lesson.id)),
+                onOpenLesson: (lesson) => setOpen({ kind: 'openLesson', lesson }),
+              }}
+            />
+          ) : (
+            <EmptyState
+              title="Khóa chưa có chương nào"
+              description="Thêm chương đầu tiên, rồi thêm các bài học vào chương."
+              action={addModule}
+            />
+          )}
+          {course.status === 'PUBLISHED' ? (
+            <p className="mt-4 text-[13px] leading-5 text-muted-foreground">
+              Khóa đã xuất bản: tên, thứ tự và việc xóa có hiệu lực với người học ngay khi lưu. Bài
+              mới và nội dung vừa sửa chỉ đến người học ở lần xuất bản tới.
+            </p>
+          ) : null}
+        </section>
 
-      {preview.isOpen ? <SavedCoursePreview course={course} onBack={preview.back} /> : null}
+        <Archived
+          lessons={outline.archivedLessons}
+          onRestore={(id) => change(draft.restoreLesson(outline, id))}
+        />
+      </div>
+
+      {preview.isOpen ? (
+        <SavedCoursePreview
+          course={course}
+          notice={
+            isDirty
+              ? 'Đây là bản đã lưu: các thay đổi chưa lưu không có ở đây.'
+              : PREVIEW_NOTICE[course.status]
+          }
+          onBack={preview.back}
+        />
+      ) : null}
       {open?.kind === 'addModule' ? (
         <NameDialog
-          courseId={course.id}
           heading="Thêm chương"
           label="Tên chương"
           confirm="Thêm chương"
-          toChange={(title) => ({ kind: 'addModule', title })}
+          onSubmit={(title) => change(draft.addModule(outline, title))}
           onClose={close}
         />
       ) : null}
       {open?.kind === 'rename' ? (
         <NameDialog
-          courseId={course.id}
           heading="Đổi tên chương"
           label="Tên chương"
           initial={open.module.title}
-          confirm="Lưu"
-          toChange={(title) => ({ kind: 'renameModule', moduleId: open.module.id, title })}
+          confirm="Đổi tên"
+          onSubmit={(title) => change(draft.renameModule(outline, open.module.id, title))}
           onClose={close}
         />
       ) : null}
       {open?.kind === 'addLesson' ? (
         <NameDialog
-          courseId={course.id}
           heading={`Thêm bài học: ${LESSON_TYPES[open.type].label}`}
           label="Tên bài học"
           confirm="Thêm bài học"
-          toChange={(title) => ({
-            kind: 'addLesson',
-            moduleId: open.module.id,
-            type: open.type,
-            title,
-          })}
+          onSubmit={(title) => change(draft.addLesson(outline, open.module.id, open.type, title))}
           onClose={close}
         />
       ) : null}
-      {open?.kind === 'delete' ? (
-        <DeleteDialog courseId={course.id} target={open.target} all={lessons} onClose={close} />
+      {open?.kind === 'save' ? (
+        <SaveDialog
+          heading="Lưu thay đổi?"
+          effects={effects}
+          confirm="Lưu thay đổi"
+          cancel="Hủy"
+          onConfirm={() => void saveNow()}
+          onClose={close}
+        />
+      ) : null}
+      {open?.kind === 'openLesson' ? (
+        <SaveDialog
+          heading="Cần lưu khung khóa học trước"
+          effects={['Phải lưu thay đổi của khung khóa học thì mới chỉnh sửa được bài học.', ...effects]}
+          confirm="Lưu và mở bài"
+          cancel="Ở lại"
+          onConfirm={() => void saveAndOpen(open.lesson.id)}
+          onClose={close}
+        />
+      ) : null}
+      {open?.kind === 'discard' ? (
+        <SaveDialog
+          heading="Bỏ thay đổi?"
+          effects={['Mọi thay đổi chưa lưu của nội dung khóa học sẽ mất.']}
+          confirm="Bỏ thay đổi"
+          cancel="Hủy"
+          onConfirm={() => void discard()}
+          onClose={close}
+        />
       ) : null}
     </>
   )
 }
 
 function Archived({
-  courseId,
   lessons,
-  onError,
+  onRestore,
 }: {
-  courseId: string
   lessons: ArchivedLesson[]
-  onError: (error: Error) => void
+  onRestore: (lessonId: string) => void
 }) {
-  const change = useChangeOutline(courseId)
   if (lessons.length === 0) return null
   return (
     <section aria-labelledby="archived-lessons" className="mt-5 rounded-2xl border bg-card p-5">
@@ -217,10 +406,7 @@ function Archived({
                 size="lg"
                 className="border-input bg-surface"
                 aria-label={`Khôi phục bài ${lesson.title}`}
-                disabled={change.isPending}
-                onClick={() =>
-                  change.mutate({ kind: 'restoreLesson', lessonId: lesson.id }, { onError })
-                }
+                onClick={() => onRestore(lesson.id)}
               >
                 <ArchiveRestore aria-hidden />
                 Khôi phục

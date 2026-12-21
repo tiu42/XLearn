@@ -1,6 +1,6 @@
 import type { Outline } from './api'
 
-/** The whole tree, as the server takes it. */
+/** Where everything is. */
 export type Order = { id: string; lessonIds: string[] }[]
 
 export const orderOf = (outline: Outline): Order =>

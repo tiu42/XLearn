@@ -6,15 +6,23 @@ import type { components } from '@/lib/api-client/client'
 import { ApiError, toApiError } from '@/lib/problem'
 
 import { refreshLists } from '../api'
-import { arrange, type Order } from './order'
 
-export type Outline = components['schemas']['AuthoringOutline']
+/** The outline and the version it was read at, to send back when saving (If-Match). */
+export type Outline = components['schemas']['AuthoringOutline'] & { etag: string }
+export type OutlineInput = components['schemas']['OutlineInput']
 export type OutlineModule = components['schemas']['AuthoringModule']
 export type OutlineLesson = components['schemas']['AuthoringOutlineLesson']
 export type ArchivedLesson = components['schemas']['ArchivedLesson']
 export type LessonType = components['schemas']['LessonType']
 
 const outlineKey = (courseId: string) => ['authoring', 'outline', courseId]
+
+function loaded(
+  outline: components['schemas']['AuthoringOutline'],
+  response: Response,
+): Outline {
+  return { ...outline, etag: response.headers.get('ETag') ?? '' }
+}
 
 export const outlineQuery = (courseId: string) =>
   queryOptions({
@@ -25,7 +33,7 @@ export const outlineQuery = (courseId: string) =>
         signal,
       })
       if (!data) throw toApiError(response, error)
-      return data
+      return loaded(data, response)
     },
     retryOnMount: false, // the route has just tried
     retry: (failures, error) =>
@@ -49,93 +57,20 @@ export function refreshContent(queryClient: QueryClient) {
   refreshLists(queryClient)
 }
 
-export type OutlineChange =
-  | { kind: 'addModule'; title: string }
-  | { kind: 'renameModule'; moduleId: string; title: string }
-  | { kind: 'deleteModule'; moduleId: string }
-  | { kind: 'addLesson'; moduleId: string; title: string; type: LessonType }
-  | { kind: 'deleteLesson'; lessonId: string }
-  | { kind: 'restoreLesson'; lessonId: string }
-
-/** Each answers with the whole outline. */
-function send(courseId: string, change: Exclude<OutlineChange, { kind: 'addLesson' }>) {
-  switch (change.kind) {
-    case 'addModule':
-      return api.POST('/courses/{courseId}/modules', {
-        params: { path: { courseId } },
-        body: { title: change.title },
-      })
-    case 'renameModule':
-      return api.PATCH('/modules/{moduleId}', {
-        params: { path: { moduleId: change.moduleId } },
-        body: { title: change.title },
-      })
-    case 'deleteModule':
-      return api.DELETE('/modules/{moduleId}', {
-        params: { path: { moduleId: change.moduleId } },
-      })
-    case 'deleteLesson':
-      return api.DELETE('/lessons/{lessonId}', {
-        params: { path: { lessonId: change.lessonId } },
-      })
-    case 'restoreLesson':
-      return api.POST('/lessons/{lessonId}/restore', {
-        params: { path: { lessonId: change.lessonId } },
-      })
-  }
-}
-
-/** Every change but the order. Resolves once the new outline is there. */
-export function useChangeOutline(courseId: string) {
+/** The whole outline in one go: all of it is saved, or nothing. */
+export function useSaveOutline(courseId: string) {
   const queryClient = useQueryClient()
   const queryKey = outlineKey(courseId)
   return useMutation({
-    mutationFn: async (change: OutlineChange) => {
-      if (change.kind === 'addLesson') {
-        const { data, error, response } = await api.POST('/modules/{moduleId}/lessons', {
-          params: { path: { moduleId: change.moduleId } },
-          body: { title: change.title, type: change.type },
-        })
-        if (!data) throw toApiError(response, error)
-        await queryClient.invalidateQueries({ queryKey })
-        return
-      }
-      const { data, error, response } = await send(courseId, change)
-      if (!data) throw toApiError(response, error)
-      await queryClient.cancelQueries({ queryKey })
-      queryClient.setQueryData<Outline>(queryKey, data)
-    },
-    onSuccess: () => refreshContent(queryClient),
-    // What it names may be gone: the page was then out of date.
-    onError: () => void queryClient.invalidateQueries({ queryKey }),
-  })
-}
-
-/** Shown in the new order at once; put back when refused. */
-export function useReorder(courseId: string) {
-  const queryClient = useQueryClient()
-  const queryKey = outlineKey(courseId)
-  return useMutation({
-    // One after the other: each says where everything goes.
-    scope: { id: `outline-${courseId}` },
-    mutationFn: async (order: Order) => {
+    mutationFn: async ({ input, etag }: { input: OutlineInput; etag: string }) => {
       const { data, error, response } = await api.PUT('/courses/{courseId}/outline', {
-        params: { path: { courseId } },
-        body: { modules: order },
+        params: { path: { courseId }, header: { 'If-Match': etag } },
+        body: input,
       })
       if (!data) throw toApiError(response, error)
-      return data
-    },
-    onMutate: async (order) => {
-      const before = queryClient.getQueryData<Outline>(queryKey)
-      if (before) queryClient.setQueryData<Outline>(queryKey, arrange(before, order))
       await queryClient.cancelQueries({ queryKey })
-      return { before }
+      queryClient.setQueryData<Outline>(queryKey, loaded(data, response))
     },
     onSuccess: () => refreshContent(queryClient),
-    onError: (_error, _order, context) => {
-      if (context?.before) queryClient.setQueryData(queryKey, context.before)
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
 }

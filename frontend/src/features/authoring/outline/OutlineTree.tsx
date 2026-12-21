@@ -53,9 +53,15 @@ export type OutlineActions = {
   onRename: (module: OutlineModule) => void
   onDeleteModule: (module: OutlineModule) => void
   onDeleteLesson: (lesson: OutlineLesson) => void
+  /** Asked for while something is not saved: the lesson page would lose it. */
+  onOpenLesson: (lesson: OutlineLesson) => void
 }
 
 const ITEM = 'gap-2.5 px-2.5 py-2'
+
+/** The whole row, under the handle and the menu. */
+const ROW_LINK =
+  'text-sm leading-[21px] font-semibold break-words outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset'
 
 const kindOf = (item: { data: { current?: Record<string, unknown> } }) => item.data.current?.kind
 
@@ -81,13 +87,24 @@ function silent() {
  * The chapters and lessons (Figma 335:14410). Dragged by their handles; the "⋯" menus move them
  * too, for the keyboard and for those who cannot drag.
  */
-export function OutlineTree({ outline, actions }: { outline: Outline; actions: OutlineActions }) {
-  /** While dragging; the saved order otherwise. */
+export function OutlineTree({
+  outline,
+  isDirty,
+  unsaved,
+  actions,
+}: {
+  outline: Outline
+  isDirty: boolean
+  /** Chapters and lessons the server does not have yet. */
+  unsaved: Set<string>
+  actions: OutlineActions
+}) {
+  /** While dragging; the outline's own order otherwise. */
   const [draft, setDraft] = useState<Order | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
-  const saved = orderOf(outline)
-  const order = draft ?? saved
+  const current = orderOf(outline)
+  const order = draft ?? current
   const shown = draft ? arrange(outline, draft) : outline
   const numbers = lessonNumbers(shown)
 
@@ -96,8 +113,8 @@ export function OutlineTree({ outline, actions }: { outline: Outline; actions: O
     setActiveId(null)
   }
 
-  function save(next: Order) {
-    if (!sameOrder(next, saved)) actions.onReorder(next)
+  function apply(next: Order) {
+    if (!sameOrder(next, current)) actions.onReorder(next)
   }
 
   /** Into another chapter as soon as the pointer is there, so that it makes room. */
@@ -128,7 +145,7 @@ export function OutlineTree({ outline, actions }: { outline: Outline; actions: O
         if (to) next = placeLesson(order, id, to.id, to.lessonIds.indexOf(overId))
       }
     }
-    save(next)
+    apply(next)
     stop()
   }
 
@@ -142,7 +159,7 @@ export function OutlineTree({ outline, actions }: { outline: Outline; actions: O
       collisionDetection={collisions}
       onDragStart={({ active }) => {
         setActiveId(String(active.id))
-        setDraft(saved)
+        setDraft(current)
       }}
       onDragOver={onDragOver}
       onDragEnd={onDragEnd}
@@ -156,9 +173,10 @@ export function OutlineTree({ outline, actions }: { outline: Outline; actions: O
               key={module.id}
               module={module}
               number={i + 1}
+              unsaved={unsaved.has(module.id)}
               last={i === shown.modules.length - 1}
               actions={actions}
-              onMove={(step) => save(moveModule(order, module.id, i + step))}
+              onMove={(step) => apply(moveModule(order, module.id, i + step))}
             >
               <SortableContext items={module.lessons} strategy={verticalListSortingStrategy}>
                 {module.lessons.map((lesson) => (
@@ -167,9 +185,12 @@ export function OutlineTree({ outline, actions }: { outline: Outline; actions: O
                     lesson={lesson}
                     outline={outline}
                     numbers={numbers}
+                    unsaved={unsaved.has(lesson.id)}
+                    isDirty={isDirty}
+                    onOpen={() => actions.onOpenLesson(lesson)}
                     up={stepLesson(order, lesson.id, -1)}
                     down={stepLesson(order, lesson.id, 1)}
-                    onMove={save}
+                    onMove={apply}
                     onDelete={() => actions.onDeleteLesson(lesson)}
                   />
                 ))}
@@ -247,6 +268,7 @@ function MoveItems({ onUp, onDown }: { onUp?: () => void; onDown?: () => void })
 function ModuleBox({
   module,
   number,
+  unsaved,
   last,
   actions,
   onMove,
@@ -254,6 +276,7 @@ function ModuleBox({
 }: {
   module: OutlineModule
   number: number
+  unsaved: boolean
   last: boolean
   actions: OutlineActions
   onMove: (step: -1 | 1) => void
@@ -273,6 +296,7 @@ function ModuleBox({
           </p>
           <h3 className="text-base leading-6 font-semibold break-words">{module.title}</h3>
         </div>
+        {unsaved ? <Pill tone="warning">Chưa lưu</Pill> : null}
         <span className="shrink-0 text-[13px] text-muted-foreground">
           {module.lessons.length} bài
         </span>
@@ -341,6 +365,9 @@ function LessonRow({
   lesson,
   outline,
   numbers,
+  unsaved,
+  isDirty,
+  onOpen,
   up,
   down,
   onMove,
@@ -349,6 +376,10 @@ function LessonRow({
   lesson: OutlineLesson
   outline: Outline
   numbers: Map<string, string>
+  unsaved: boolean
+  /** Something in the outline is not saved. */
+  isDirty: boolean
+  onOpen: () => void
   /** The order after one step; null at the ends of the course. */
   up: Order | null
   down: Order | null
@@ -370,16 +401,29 @@ function LessonRow({
       {handle}
       <Icon aria-hidden className="size-[18px] shrink-0 text-text-secondary" />
       <div className="min-w-0 flex-1">
-        <Link
-          to="/teach/lessons/$lessonId/edit"
-          params={{ lessonId: lesson.id }}
-          // The whole row, under the handle and the menu.
-          className="text-sm leading-[21px] font-semibold break-words outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-        >
-          {numbers.get(lesson.id)} {lesson.title}
-        </Link>
+        {unsaved ? (
+          // It has no page to link to yet.
+          <button type="button" className={cn(ROW_LINK, 'text-left')} onClick={onOpen}>
+            {numbers.get(lesson.id)} {lesson.title}
+          </button>
+        ) : (
+          <Link
+            to="/teach/lessons/$lessonId/edit"
+            params={{ lessonId: lesson.id }}
+            className={ROW_LINK}
+            onClick={(event) => {
+              // In a new tab nothing is lost.
+              if (!isDirty || event.ctrlKey || event.metaKey || event.shiftKey) return
+              event.preventDefault()
+              onOpen()
+            }}
+          >
+            {numbers.get(lesson.id)} {lesson.title}
+          </Link>
+        )}
         <p className="text-[13px] leading-5 text-muted-foreground">{lessonSummary(lesson)}</p>
       </div>
+      {unsaved ? <Pill tone="warning">Chưa lưu</Pill> : null}
       <div className="flex shrink-0 items-center gap-3 max-md:hidden">
         {needed ? (
           <span className="text-[13px] text-muted-foreground">Sau bài {needed}</span>

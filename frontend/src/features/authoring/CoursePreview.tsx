@@ -55,14 +55,16 @@ export function CoursePreview({
 /** From the course list: the course as saved. */
 export function SavedCoursePreview({
   course,
+  notice = PREVIEW_NOTICE[course.status],
   onBack,
 }: {
   course: { id: string; status: CourseStatus }
+  notice?: string
   onBack: () => void
 }) {
   return (
     <PreviewOverlay
-      notice={PREVIEW_NOTICE[course.status]}
+      notice={notice}
       backLabel="Đóng"
       onBack={onBack}
       action={

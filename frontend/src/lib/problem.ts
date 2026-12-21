@@ -81,7 +81,6 @@ const MESSAGES: Record<string, string> = {
   COVER_TOO_LARGE: 'Ảnh bìa tối đa 5 MB.',
   COVER_TOO_SMALL: 'Ảnh bìa cần tối thiểu 1280×720.',
   COVER_UNREADABLE: 'Không đọc được ảnh này. Chọn ảnh JPEG, PNG hoặc WebP khác.',
-  OUTLINE_CHANGED: 'Nội dung khóa vừa được sửa ở nơi khác. Đã tải lại, hãy sắp xếp lại.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 
