@@ -30,7 +30,16 @@ components:
       in: path
       required: true
       schema: { $ref: '#/components/schemas/Uuid' }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: ETag nhận từ lần đọc hoặc ghi gần nhất; sai thì 412 (8.1 khóa lạc quan)
+      schema: { type: string }
   headers:
+    ETag:
+      description: Đổi sau mỗi lần ghi
+      schema: { type: string }
     RetryAfter:
       description: Số giây nên chờ trước khi thử lại
       schema: { type: integer, minimum: 1 }
@@ -53,6 +62,10 @@ components:
         application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
     Conflict:
       description: Trạng thái nghiệp vụ không cho phép thao tác (409, mã con trong code)
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
+    PreconditionFailed:
+      description: If-Match không khớp ETag hiện tại (PRECONDITION_FAILED)
       content:
         application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } }
     UnprocessableEntity:

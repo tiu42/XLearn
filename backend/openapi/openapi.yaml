@@ -24,7 +24,7 @@ tags:
   - name: Users
     description: Phòng ban (chỉ đọc; quản lý ở UC-22)
   - name: Courses
-    description: Danh mục khóa học, cây danh mục (UC-02) và chi tiết khóa học (UC-03)
+    description: Danh mục khóa học, cây danh mục (UC-02), chi tiết khóa học (UC-03) và quản lý khóa học (UC-15)
   - name: Lessons
     description: Nội dung bài học cho người học (UC-06)
   - name: Enrollment & Progress
@@ -42,6 +42,14 @@ paths:
   /catalog/courses: { $ref: './paths/courses.yaml#/components/pathItems/catalogCourses' }
   /categories: { $ref: './paths/courses.yaml#/components/pathItems/categories' }
   /departments: { $ref: './paths/auth-users.yaml#/components/pathItems/departments' }
+  /authoring/courses: { $ref: './paths/courses.yaml#/components/pathItems/authoringCourses' }
+  /authoring/courses/{courseId}: { $ref: './paths/courses.yaml#/components/pathItems/authoringCourseById' }
+  /authoring/courses/{courseId}/preview: { $ref: './paths/courses.yaml#/components/pathItems/authoringCoursePreview' }
+  /courses: { $ref: './paths/courses.yaml#/components/pathItems/courses' }
+  /courses/{courseId}: { $ref: './paths/courses.yaml#/components/pathItems/courseById' }
+  /courses/{courseId}/cover: { $ref: './paths/courses.yaml#/components/pathItems/courseCover' }
+  /courses/{courseId}/archive: { $ref: './paths/courses.yaml#/components/pathItems/courseArchive' }
+  /courses/{courseId}/unarchive: { $ref: './paths/courses.yaml#/components/pathItems/courseUnarchive' }
   /course-slugs/{slug}: { $ref: './paths/courses.yaml#/components/pathItems/courseBySlug' }
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
