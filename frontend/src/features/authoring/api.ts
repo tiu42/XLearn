@@ -16,6 +16,7 @@ export type AuthoringCoursesPage = components['schemas']['AuthoringCoursesPage']
 export type CourseInput = components['schemas']['CourseInput']
 export type CoursePatch = components['schemas']['CoursePatch']
 export type CourseStatus = components['schemas']['CourseStatus']
+export type LessonPreview = components['schemas']['LessonPreview']
 export type Department = components['schemas']['Department']
 export type AuthoringCoursesParams = NonNullable<
   paths['/authoring/courses']['get']['parameters']['query']
@@ -194,6 +195,25 @@ export const coursePreviewQuery = (courseId: string) =>
       if (!data) throw toApiError(response, error)
       return data
     },
+    retry: (failures, error) =>
+      failures < 1 && !(error instanceof ApiError && error.status < 500),
+  })
+
+/** UC-15 step 5: any lesson of the course, drafts too. */
+export const lessonPreviewQuery = (lessonId: string) =>
+  queryOptions({
+    queryKey: ['authoring', 'lesson-preview', lessonId],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/authoring/lessons/{lessonId}/preview', {
+        params: { path: { lessonId } },
+        signal,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    // Reading again would restart the video: its address changes each time.
+    staleTime: Infinity,
+    gcTime: 0,
     retry: (failures, error) =>
       failures < 1 && !(error instanceof ApiError && error.status < 500),
   })

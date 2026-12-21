@@ -40,12 +40,13 @@ export function SlideViewer({
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
       return
-    // Arrows already mean something in fields, and the outline sheet covers the slides.
-    if (
-      event.target instanceof Element &&
-      event.target.closest('input, textarea, select, [contenteditable], [role=dialog]')
-    )
-      return
+    // Arrows already mean something in fields, and the outline sheet covers the slides. The
+    // preview of a lesson is itself a dialog, with the slides in it.
+    if (event.target instanceof Element) {
+      if (event.target.closest('input, textarea, select, [contenteditable]')) return
+      const dialog = event.target.closest('[role=dialog]')
+      if (dialog && !dialog.contains(viewerRef.current)) return
+    }
     if (event.key === 'ArrowLeft' && !isFirst) onSlideChange(slideNo - 1)
     if (event.key === 'ArrowRight' && !isLast) onSlideChange(slideNo + 1)
   })

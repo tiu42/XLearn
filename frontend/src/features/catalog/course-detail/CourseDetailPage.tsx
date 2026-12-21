@@ -60,13 +60,16 @@ export function CourseDetailPage({ slug }: { slug: string }) {
   )
 }
 
-/** The page under its breadcrumb. `preview`: for who teaches the course, nothing to press. */
+/** The page under its breadcrumb. `preview`: for who teaches the course, nothing to press but
+ *  its lessons, with `onOpenLesson`. */
 export function CourseDetailView({
   course,
   preview = false,
+  onOpenLesson,
 }: {
   course: CourseDetail
   preview?: boolean
+  onOpenLesson?: (lessonId: string) => void
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -79,7 +82,7 @@ export function CourseDetailView({
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div>
             <TabsContent value="content">
-              <Curriculum course={course} />
+              <Curriculum course={course} onOpenLesson={onOpenLesson} />
             </TabsContent>
             <TabsContent value="overview">
               <CourseOverview course={course} />

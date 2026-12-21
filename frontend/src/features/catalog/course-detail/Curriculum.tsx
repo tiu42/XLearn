@@ -3,7 +3,14 @@ import { hasStarted, isFlat, lessonCountText, membership } from './outline'
 import { OutlineList } from './OutlineList'
 
 /** Figma 318:18049. */
-export function Curriculum({ course }: { course: CourseDetail }) {
+export function Curriculum({
+  course,
+  onOpenLesson,
+}: {
+  course: CourseDetail
+  /** In the preview: every lesson opens, through this instead of its page. */
+  onOpenLesson?: (lessonId: string) => void
+}) {
   const { modules } = course
   const resumeId = membership(course)?.resumeLessonId ?? null
 
@@ -25,6 +32,7 @@ export function Curriculum({ course }: { course: CourseDetail }) {
         course={course}
         currentId={hasStarted(course) ? resumeId : null}
         initiallyOpenId={resumeId}
+        onOpenLesson={onOpenLesson}
       />
     </section>
   )
