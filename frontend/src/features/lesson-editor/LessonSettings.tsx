@@ -124,6 +124,14 @@ export function LessonSettings({
           </div>
         </>
       ) : null}
+      {lesson.type === 'SLIDES' ? (
+        <div className="rounded-xl bg-subtle px-3.5 py-3">
+          <p className="text-sm leading-[21px] font-semibold">Hoàn thành bài</p>
+          <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
+            Khi người học xem tới trang cuối.
+          </p>
+        </div>
+      ) : null}
       {lesson.type === 'QUIZ' ? (
         <div className="rounded-xl bg-subtle px-3.5 py-3">
           <p className="text-sm leading-[21px] font-semibold">Hoàn thành bài</p>
@@ -218,7 +226,7 @@ function Version({
               ? '; video, câu hỏi giữa video và “Cho phép tua tới” chờ lần xuất bản tới.'
               : lesson.type === 'QUIZ'
                 ? '; thiết lập và câu hỏi của quiz chờ lần xuất bản tới.'
-                : '.'}
+                : '; bộ slide chờ lần xuất bản tới.'}
         </p>
       ) : null}
     </div>

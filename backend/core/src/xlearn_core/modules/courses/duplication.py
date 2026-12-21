@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, and_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,6 +50,7 @@ from xlearn_core.common.db.models.content import (
 )
 from xlearn_core.common.draft_quiz import DraftSlot
 from xlearn_core.common.managed_courses import managed_course
+from xlearn_core.common.slide_decks import accepted, has_slides, newest_first
 from xlearn_core.modules.courses.authoring import new_code, new_slug, save
 from xlearn_core.modules.courses.authoring_repository import lock_names
 from xlearn_core.modules.courses.authoring_schemas import AuthoringCourse, CourseDuplicateInput
@@ -282,7 +283,8 @@ async def _copy_lessons(
 
 
 async def _copy_lesson_media(db: AsyncSession, user: CurrentUser, lessons: IdMap) -> None:
-    """Videos and attachments, and the slides learners see (or the latest draft of them)."""
+    """Videos and attachments, and the slides learners see (or the newest of a lesson they do not
+    have yet, once it has its pages)."""
     for resource in await _all(db, select(Resource).where(Resource.lesson_id.in_(lessons))):
         db.add(_copy(resource, id=uuid7(), lesson_id=lessons[resource.lesson_id]))
 
@@ -291,11 +293,16 @@ async def _copy_lesson_media(db: AsyncSession, user: CurrentUser, lessons: IdMap
         db,
         select(SlideDeck)
         .ext(distinct_on(SlideDeck.lesson_id))
-        .where(SlideDeck.lesson_id.in_(lessons), SlideDeck.status != SlideDeckStatus.SUPERSEDED)
+        .join(Lesson, Lesson.id == SlideDeck.lesson_id)
+        .where(
+            SlideDeck.lesson_id.in_(lessons),
+            SlideDeck.status != SlideDeckStatus.SUPERSEDED,
+            has_slides,
+        )
         .order_by(
             SlideDeck.lesson_id,
-            (SlideDeck.status == SlideDeckStatus.ACCEPTED).desc(),
-            SlideDeck.version.desc(),
+            and_(Lesson.status != ContentStatus.DRAFT, accepted).desc(),
+            *newest_first,
         ),
     ):
         decks[deck.id] = uuid7()

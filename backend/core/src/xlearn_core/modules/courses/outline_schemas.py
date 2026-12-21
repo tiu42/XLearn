@@ -14,8 +14,8 @@ from xlearn_core.common.schemas import ApiModel, ContentTitle
 class LessonContentState(enum.StrEnum):
     READY = "READY"
     EMPTY = "EMPTY"  # no text, video or slides
-    PROCESSING = "PROCESSING"  # the video is still being prepared
-    FAILED = "FAILED"  # the video could not be read
+    PROCESSING = "PROCESSING"  # the video or slide file is still being prepared
+    FAILED = "FAILED"  # it could not be read
     NO_QUESTIONS = "NO_QUESTIONS"
 
 

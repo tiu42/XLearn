@@ -1,7 +1,7 @@
 """Content Worker entrypoint: ``python -m xlearn_ai.worker`` (10.4).
 
-Runs the media pipeline (UC-16 2a). Consumers (indexer, generation jobs…) are added under
-``workers/`` as their features are built.
+Runs the media pipeline: uploaded videos and slide files (UC-16 2a, 2d).
+Consumers (indexer, generation jobs…) are added under ``workers/`` as their features are built.
 """
 
 import asyncio
@@ -17,7 +17,6 @@ async def run() -> None:
     logger.info("Content Worker started")
     try:
         await media_pipeline.run(get_engine())
-        await asyncio.Event().wait()  # nothing to do, but not a crash to restart from
     finally:
         await get_engine().dispose()
 

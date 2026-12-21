@@ -94,6 +94,7 @@ const MESSAGES: Record<string, string> = {
   TOPIC_IN_USE: 'Topic đang được câu hỏi, quiz hoặc kỳ thi dùng nên chưa xóa được.',
   QUESTION_INCOMPLETE: 'Câu hỏi còn thiếu đáp án nên chưa duyệt được. Sửa nội dung trước.',
   QUIZ_HAS_ATTEMPTS: 'Quiz vừa có người làm nên không đổi câu hỏi được nữa. Tải lại trang rồi sửa thiết lập.',
+  MEDIA_IN_USE: 'Tệp này đã dùng cho một bài khác. Hãy tải lên lại.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 

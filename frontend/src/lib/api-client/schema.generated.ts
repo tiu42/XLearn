@@ -598,6 +598,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/authoring/lessons/{lessonId}/slides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        /** Bộ slide mới nhất của bài, kèm ghi chú thuyết minh (cho Instructor) */
+        get: operations["getAuthoringSlides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/authoring/lessons/{lessonId}/preview": {
         parameters: {
             query?: never;
@@ -723,8 +742,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Bắt đầu tải một video lên theo từng phần
-         * @description MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.
+         * Bắt đầu tải một video hoặc tệp trình chiếu lên theo từng phần
+         * @description Video: MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Slide: PPTX hoặc PDF, tối đa 50 MB. Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.
          */
         post: operations["createUpload"];
         delete?: never;
@@ -814,9 +833,14 @@ export interface paths {
          * @description Người học xem ảnh từng trang (Q-59). Quyền xem và mã lỗi như getLesson; bài không phải SLIDES → 404. Chưa có bộ slide ACCEPTED thì slides rỗng.
          */
         get: operations["getLessonSlides"];
-        put?: never;
+        /**
+         * Đặt tệp trình chiếu vừa tải lên làm bản nháp của bài (UC-16 2d)
+         * @description Tệp PPTX hoặc PDF do chính người gọi tải lên và đã gửi đủ; thành một phiên bản mới, Content Worker chuyển từng trang thành ảnh ở nền. Người học vẫn xem bộ slide cũ cho tới lần xuất bản sau. Không đổi ETag của bài. Tệp đã dùng cho bộ slide khác → 409 MEDIA_IN_USE.
+         */
+        put: operations["setLessonSlides"];
         post?: never;
-        delete?: never;
+        /** Bỏ bộ slide nháp, giữ bộ của bản xuất bản */
+        delete: operations["dropLessonSlidesDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1981,7 +2005,7 @@ export interface components {
             sizeBytes: number;
             durationMs: number | null;
             processingPct: number;
-            /** @description UNREADABLE, NO_VIDEO, PROCESSING_FAILED, UPLOAD_CANCELED, UPLOAD_EXPIRED */
+            /** @description UNREADABLE, NO_VIDEO, PASSWORD_PROTECTED, EMPTY, TOO_MANY_PAGES (quá 300 trang), CONVERTER_MISSING (máy chủ chưa có LibreOffice), PROCESSING_FAILED, UPLOAD_CANCELED, UPLOAD_EXPIRED */
             failureCode: string | null;
             /**
              * Format: uri
@@ -2096,6 +2120,33 @@ export interface components {
             /** @description Bài QUIZ: bản nháp, không có thì bản đã xuất bản */
             quiz: components["schemas"]["AuthoringQuiz"] | null;
             updatedAt: components["schemas"]["Timestamp"];
+        };
+        AuthoringSlideDeck: {
+            id: components["schemas"]["Uuid"];
+            version: number;
+            /** @enum {string} */
+            status: "DRAFT" | "ACCEPTED" | "SUPERSEDED";
+            /** @description Tệp đã tải lên và tình trạng xử lý */
+            source: components["schemas"]["MediaAsset"] | null;
+            /** @description Rỗng khi tệp chưa xử lý xong */
+            slides: {
+                position: number;
+                /** Format: uri */
+                imageUrl: string;
+                textContent: string;
+                /** @description Chỉ Instructor xem được (Q-59) */
+                speakerNotes: string | null;
+            }[];
+        };
+        LessonSlides: {
+            /** @description Bộ mới nhất: bản nháp, không có thì bộ người học đang xem */
+            deck: components["schemas"]["AuthoringSlideDeck"] | null;
+            published: {
+                id: components["schemas"]["Uuid"];
+                version: number;
+                originalFilename: string | null;
+                slideCount: number;
+            } | null;
         };
         /** @description Mốc hiển thị trên thanh tiến trình cho Learner — không kèm đề (8.5) */
         CheckpointMarker: {
@@ -2266,6 +2317,9 @@ export interface components {
         SlideDeckLearnerView: {
             lessonId: components["schemas"]["Uuid"];
             slides: components["schemas"]["SlideLearnerView"][];
+        };
+        LessonSlidesInput: {
+            mediaId: components["schemas"]["Uuid"];
         };
         /** @description Đoạn [fromMs, toMs) của video, toMs > fromMs */
         PlayedRange: {
@@ -3932,6 +3986,32 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getAuthoringSlides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Slide của bài */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSlides"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     previewLesson: {
         parameters: {
             query?: never;
@@ -4169,7 +4249,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Video quá 4 GB (FILE_TOO_LARGE) */
+            /** @description Video quá 4 GB, tệp trình chiếu quá 50 MB (FILE_TOO_LARGE) */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4331,6 +4411,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SlideDeckLearnerView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setLessonSlides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonSlidesInput"];
+            };
+        };
+        responses: {
+            /** @description Slide của bài */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSlides"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    dropLessonSlidesDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Slide của bài */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSlides"];
                 };
             };
             400: components["responses"]["BadRequest"];

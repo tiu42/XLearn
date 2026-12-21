@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import and_, func, select, text, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import audit, draft_quiz
@@ -49,6 +50,7 @@ from xlearn_core.common.managed_courses import (
     lock_content,
     managed_course,
 )
+from xlearn_core.common.slide_decks import newest_first
 from xlearn_core.modules.courses.outline_schemas import (
     ArchivedLesson,
     AuthoringModule,
@@ -132,7 +134,8 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
             .where(Lesson.id.in_(ids), func.btrim(LessonRevision.body_text, " \n") != "")
         )
     )
-    videos = {
+    # The status of the video, or of the file of slides that have no pages yet.
+    files = {
         lesson_id: status
         for lesson_id, status in await db.execute(
             select(Lesson.id, MediaAsset.status)
@@ -166,15 +169,21 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
             )
         )
     }
-    slides = {
-        lesson_id: count
-        for lesson_id, count in await db.execute(
-            select(SlideDeck.lesson_id, func.count())
-            .join(Slide, Slide.deck_id == SlideDeck.id)
-            .where(SlideDeck.lesson_id.in_(ids), SlideDeck.status == SlideDeckStatus.ACCEPTED)
-            .group_by(SlideDeck.lesson_id)
+    slides: dict[uuid.UUID, int] = {}
+    for lesson_id, source, count in await db.execute(
+        select(
+            SlideDeck.lesson_id,
+            MediaAsset.status,
+            select(func.count()).where(Slide.deck_id == SlideDeck.id).scalar_subquery(),
         )
-    }
+        .ext(distinct_on(SlideDeck.lesson_id))
+        .outerjoin(MediaAsset, MediaAsset.id == SlideDeck.source_media_asset_id)
+        .where(SlideDeck.lesson_id.in_(ids), SlideDeck.status != SlideDeckStatus.SUPERSEDED)
+        .order_by(SlideDeck.lesson_id, *newest_first)
+    ):
+        slides[lesson_id] = count
+        if not count and source is not None:
+            files[lesson_id] = source
     slots = {
         lesson_id: count
         for lesson_id, count in await db.execute(
@@ -201,21 +210,23 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
         match lesson.type:
             case LessonType.TEXT:
                 ready = lesson.id in with_text
-            case LessonType.SLIDES:
-                ready = lesson.id in slides
             case LessonType.QUIZ:
                 return (
                     LessonContentState.READY
                     if slots.get(lesson.id)
                     else LessonContentState.NO_QUESTIONS
                 )
-            case LessonType.VIDEO:
-                video = videos.get(lesson.id)
-                if video == MediaStatus.FAILED:
+            case LessonType.VIDEO | LessonType.SLIDES:
+                file = files.get(lesson.id)
+                if file == MediaStatus.FAILED:
                     return LessonContentState.FAILED
-                if video in (MediaStatus.UPLOADING, MediaStatus.PROCESSING):
+                if file in (MediaStatus.UPLOADING, MediaStatus.PROCESSING):
                     return LessonContentState.PROCESSING
-                ready = video == MediaStatus.READY
+                ready = (
+                    file == MediaStatus.READY
+                    if lesson.type == LessonType.VIDEO
+                    else bool(slides.get(lesson.id))
+                )
         return LessonContentState.READY if ready else LessonContentState.EMPTY
 
     def view(lesson: Lesson) -> AuthoringOutlineLesson:

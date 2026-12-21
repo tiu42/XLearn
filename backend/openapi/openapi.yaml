@@ -67,6 +67,7 @@ paths:
   /enrollments/{enrollmentId}: { $ref: './paths/learning.yaml#/components/pathItems/enrollmentById' }
   /enrollments/{enrollmentId}/remove: { $ref: './paths/learning.yaml#/components/pathItems/enrollmentRemove' }
   /authoring/lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/authoringLessonById' }
+  /authoring/lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/authoringLessonSlides' }
   /authoring/lessons/{lessonId}/preview: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonPreview' }
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }

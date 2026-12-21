@@ -15,6 +15,7 @@ from xlearn_core.common.db.models.content import (
     SlideDeck,
     SlideDeckStatus,
 )
+from xlearn_core.common.slide_decks import has_slides, newest_first
 
 
 async def find_revision(db: AsyncSession, revision_id: uuid.UUID) -> LessonRevision | None:
@@ -26,21 +27,26 @@ async def list_accepted_slides(db: AsyncSession, lesson_id: uuid.UUID) -> Sequen
     accepted = select(SlideDeck.id).where(
         SlideDeck.lesson_id == lesson_id, SlideDeck.status == SlideDeckStatus.ACCEPTED
     )
-    return await _list_slides(db, await db.scalar(accepted))
+    return await list_slides(db, await db.scalar(accepted))
 
 
 async def list_preview_slides(db: AsyncSession, lesson_id: uuid.UUID) -> Sequence[Row[Slide, str]]:
-    """The accepted deck, or the newest draft of a lesson without one."""
+    """The file waiting for publishing once it has pages, else the accepted deck, or the newest
+    draft of a lesson without one."""
     deck = (
         select(SlideDeck.id)
-        .where(SlideDeck.lesson_id == lesson_id, SlideDeck.status != SlideDeckStatus.SUPERSEDED)
-        .order_by((SlideDeck.status == SlideDeckStatus.ACCEPTED).desc(), SlideDeck.version.desc())
+        .where(
+            SlideDeck.lesson_id == lesson_id,
+            SlideDeck.status != SlideDeckStatus.SUPERSEDED,
+            has_slides,
+        )
+        .order_by(*newest_first)
         .limit(1)
     )
-    return await _list_slides(db, await db.scalar(deck))
+    return await list_slides(db, await db.scalar(deck))
 
 
-async def _list_slides(db: AsyncSession, deck_id: uuid.UUID | None) -> Sequence[Row[Slide, str]]:
+async def list_slides(db: AsyncSession, deck_id: uuid.UUID | None) -> Sequence[Row[Slide, str]]:
     if deck_id is None:
         return []
     rows = await db.execute(

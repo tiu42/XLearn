@@ -24,6 +24,8 @@ class AiSettings(XlSettings):
     # --- Content Worker: processing videos (UC-16 2a) ---
     ffmpeg_path: str = "ffmpeg"
     ffprobe_path: str = "ffprobe"
+    # LibreOffice, for PPTX slides (UC-16 2d); PDF slides work without it.
+    soffice_path: str = "soffice"
 
 
 @lru_cache

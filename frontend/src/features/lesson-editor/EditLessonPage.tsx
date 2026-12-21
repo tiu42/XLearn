@@ -14,11 +14,11 @@ import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/features/auth/FormField'
-import { coursePreviewQuery, lessonPreviewQuery } from '@/features/authoring/api'
+import { coursePreviewQuery } from '@/features/authoring/api'
 import { PreviewOverlay } from '@/features/authoring/CoursePreview'
 import { updatedLabel } from '@/features/authoring/format'
 import { LeaveGuard } from '@/features/authoring/LeaveGuard'
-import { LessonContent, LessonPreview } from '@/features/authoring/LessonPreview'
+import { LessonPreview } from '@/features/authoring/LessonPreview'
 import { outlineQuery, type Outline } from '@/features/authoring/outline/api'
 import { LESSON_TYPES, lessonNumbers } from '@/features/authoring/outline/format'
 import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
@@ -54,6 +54,8 @@ import {
 } from './quiz/draft'
 import { QuizEditor, type QuizTab } from './quiz/QuizEditor'
 import { TextEditor } from './TextEditor'
+import { SlidesPanel } from './slides/SlidesPanel'
+import { useSlideUpload } from './slides/useSlideUpload'
 import { useVideoUpload } from './video/useVideoUpload'
 import { videoMinutes } from './video/minutes'
 import { VideoPanel } from './video/VideoPanel'
@@ -158,6 +160,8 @@ function Editor({
     setLoaded((now) => ({ ...now, lesson: { ...now.lesson, video, publishedVideo } }))
   }
   const upload = useVideoUpload(lesson, showVideo)
+  const slideUpload = useSlideUpload(lesson)
+  const sending = upload.running ? 'Video' : slideUpload.running ? 'Tệp trình chiếu' : null
   const preview = usePreview()
   const { failure, clear, showInvalid, showError } = useSaveFailure()
   const [notice, setNotice] = useState<string | null>(null)
@@ -279,11 +283,11 @@ function Editor({
     <form noValidate onSubmit={(e) => void submit(e)}>
       <SaveFailedToast failure={failure} title="Chưa lưu được bài học" onClose={clear} />
       <LeaveGuard
-        isDirty={() => isDirty || upload.running !== null}
+        isDirty={() => isDirty || sending !== null}
         of="bài học"
         loses={
-          upload.running
-            ? `Video đang tải lên sẽ bị hủy${isDirty ? ', các thay đổi chưa lưu sẽ mất' : ''}.`
+          sending
+            ? `${sending} đang tải lên sẽ bị hủy${isDirty ? ', các thay đổi chưa lưu sẽ mất' : ''}.`
             : undefined
         }
       />
@@ -468,7 +472,7 @@ function Editor({
               }}
             />
           ) : (
-            <SavedContent lessonId={lesson.id} />
+            <SlidesPanel lesson={lesson} upload={slideUpload} />
           )}
         </section>
         <LessonSettings
@@ -497,21 +501,6 @@ function Editor({
         ) : null}
       </div>
     </form>
-  )
-}
-
-/** Slides: what is there, to look at only for now. */
-function SavedContent({ lessonId }: { lessonId: string }) {
-  const query = useQuery(lessonPreviewQuery(lessonId))
-  if (query.isError) return <LoadFailed onRetry={() => void query.refetch()} />
-  if (!query.data) return <ContentSkeleton />
-  return (
-    <>
-      <p className="text-[13px] leading-5 text-muted-foreground">
-        Nội dung của loại bài này chưa sửa được ở đây; bạn đổi được tên và cài đặt của bài.
-      </p>
-      <LessonContent preview={query.data} onReload={() => query.refetch()} />
-    </>
   )
 }
 
