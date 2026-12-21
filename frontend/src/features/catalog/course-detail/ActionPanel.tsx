@@ -12,10 +12,16 @@ import { useEnroll, type CourseDetail } from '../api'
 import { hasStarted, lessonLabels, membership } from './outline'
 
 /** Join, continue, or the notice that the learner was removed (Figma 318:18032, 318:18138, 363:21620). */
-export function ActionPanel({ course }: { course: CourseDetail }) {
+export function ActionPanel({
+  course,
+  preview,
+}: {
+  course: CourseDetail
+  preview?: boolean
+}) {
   const { enrollment } = course
   if (membership(course)) return <ProgressPanel course={course} />
-  if (!enrollment) return <JoinPanel course={course} />
+  if (!enrollment) return <JoinPanel course={course} preview={preview} />
   return (
     <Panel title="Bạn đã bị gỡ khỏi khóa này" tone="warning">
       <p className="text-[13px] leading-5 text-text-secondary">
@@ -100,7 +106,7 @@ function ProgressPanel({ course }: { course: CourseDetail }) {
 }
 
 /** UC-04: joining needs no approval. The page then shows the progress panel instead. */
-function JoinPanel({ course }: { course: CourseDetail }) {
+function JoinPanel({ course, preview }: { course: CourseDetail; preview?: boolean }) {
   const enroll = useEnroll(course)
   return (
     <Panel title="Bạn chưa tham gia khóa này">
@@ -118,7 +124,7 @@ function JoinPanel({ course }: { course: CourseDetail }) {
         </p>
       ) : null}
       {course.canSelfEnroll ? (
-        <Button size="m" disabled={enroll.isPending} onClick={() => enroll.mutate()}>
+        <Button size="m" disabled={preview || enroll.isPending} onClick={() => enroll.mutate()}>
           {enroll.isPending ? 'Đang tham gia…' : 'Tham gia khóa học'}
         </Button>
       ) : null}

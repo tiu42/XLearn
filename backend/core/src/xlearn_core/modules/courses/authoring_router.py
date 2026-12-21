@@ -1,0 +1,147 @@
+"""Tag Courses, managing courses (UC-15): thin HTTP layer over authoring.py. Admins pass the
+role check and see every course (2.1)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from xlearn_core.common.auth.deps import CurrentUser, require_roles
+from xlearn_core.common.course_covers import MAX_BYTES
+from xlearn_core.common.course_queries import clean_query
+from xlearn_core.common.db.models.content import CourseStatus
+from xlearn_core.common.db.session import get_session
+from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
+from xlearn_core.modules.courses import authoring
+from xlearn_core.modules.courses.authoring_repository import AuthoringFilter
+from xlearn_core.modules.courses.authoring_schemas import (
+    AuthoringCourse,
+    AuthoringCoursesPage,
+    CourseInput,
+    CoursePatch,
+)
+from xlearn_core.modules.courses.schemas import CourseDetail
+from xlearn_shared.problem import ProblemError
+
+router = APIRouter(tags=["Courses"])
+
+Db = Annotated[AsyncSession, Depends(get_session)]
+Instructor = Annotated[CurrentUser, Depends(require_roles("INSTRUCTOR"))]
+CourseId = Annotated[uuid.UUID, Path(alias="courseId")]
+
+
+def _tagged(response: Response, course: AuthoringCourse) -> AuthoringCourse:
+    response.headers["ETag"] = authoring.etag(course.updated_at)
+    return course
+
+
+@router.get(
+    "/authoring/courses", operation_id="listAuthoringCourses", response_model=AuthoringCoursesPage
+)
+async def list_authoring_courses(
+    user: Instructor,
+    db: Db,
+    cursor: CursorParam = None,
+    limit: LimitParam = DEFAULT_LIMIT,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    status: CourseStatus | None = None,
+    category_id: Annotated[uuid.UUID | None, Query(alias="categoryId")] = None,
+) -> AuthoringCoursesPage:
+    flt = AuthoringFilter(q=clean_query(q), status=status, category_id=category_id)
+    return await authoring.list_courses(db, user, flt, cursor=cursor, limit=limit)
+
+
+@router.post(
+    "/courses", operation_id="createCourse", response_model=AuthoringCourse, status_code=201
+)
+async def create_course(
+    user: Instructor, db: Db, response: Response, data: CourseInput
+) -> AuthoringCourse:
+    return _tagged(response, await authoring.create_course(db, user, data))
+
+
+@router.get(
+    "/authoring/courses/{courseId}",
+    operation_id="getAuthoringCourse",
+    response_model=AuthoringCourse,
+)
+async def get_authoring_course(
+    user: Instructor, db: Db, response: Response, course_id: CourseId
+) -> AuthoringCourse:
+    return _tagged(response, await authoring.get_course(db, user, course_id))
+
+
+@router.get(
+    "/authoring/courses/{courseId}/preview",
+    operation_id="previewCourse",
+    response_model=CourseDetail,
+)
+async def preview_course(user: Instructor, db: Db, course_id: CourseId) -> CourseDetail:
+    return await authoring.preview(db, user, course_id)
+
+
+@router.patch("/courses/{courseId}", operation_id="updateCourse", response_model=AuthoringCourse)
+async def update_course(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    course_id: CourseId,
+    patch: CoursePatch,
+    if_match: Annotated[str, Header()],
+) -> AuthoringCourse:
+    return _tagged(response, await authoring.update_course(db, user, course_id, patch, if_match))
+
+
+@router.delete("/courses/{courseId}", operation_id="deleteCourse", status_code=204)
+async def delete_course(user: Instructor, db: Db, course_id: CourseId) -> None:
+    await authoring.delete_course(db, user, course_id)
+
+
+async def _image_body(request: Request) -> bytes:
+    """The raw body, given up as soon as it is over the limit."""
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_BYTES:
+            raise ProblemError(413, "COVER_TOO_LARGE", "Ảnh bìa tối đa 5 MB")
+    return bytes(data)
+
+
+@router.put(
+    "/courses/{courseId}/cover", operation_id="setCourseCover", response_model=AuthoringCourse
+)
+async def set_course_cover(
+    user: Instructor, db: Db, request: Request, response: Response, course_id: CourseId
+) -> AuthoringCourse:
+    data = await _image_body(request)
+    return _tagged(response, await authoring.set_cover(db, user, course_id, data))
+
+
+@router.delete(
+    "/courses/{courseId}/cover", operation_id="removeCourseCover", response_model=AuthoringCourse
+)
+async def remove_course_cover(
+    user: Instructor, db: Db, response: Response, course_id: CourseId
+) -> AuthoringCourse:
+    return _tagged(response, await authoring.remove_cover(db, user, course_id))
+
+
+@router.post(
+    "/courses/{courseId}/archive", operation_id="archiveCourse", response_model=AuthoringCourse
+)
+async def archive_course(
+    user: Instructor, db: Db, response: Response, course_id: CourseId
+) -> AuthoringCourse:
+    return _tagged(response, await authoring.archive_course(db, user, course_id))
+
+
+@router.post(
+    "/courses/{courseId}/unarchive", operation_id="unarchiveCourse", response_model=AuthoringCourse
+)
+async def unarchive_course(
+    user: Instructor, db: Db, response: Response, course_id: CourseId
+) -> AuthoringCourse:
+    return _tagged(response, await authoring.unarchive_course(db, user, course_id))

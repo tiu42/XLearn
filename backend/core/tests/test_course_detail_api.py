@@ -87,6 +87,7 @@ def test_not_joined(world: World) -> None:
         "title": "Bài 1",
         "type": "QUIZ",
         "isRequired": False,
+        "isDraft": False,
         "estimatedMinutes": None,
         "questionCount": 0,
         "progressStatus": None,

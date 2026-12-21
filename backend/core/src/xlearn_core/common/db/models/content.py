@@ -181,6 +181,9 @@ class Course(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Soft delete (UC-15 6c); a deleted course is ARCHIVED too.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

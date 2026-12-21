@@ -8,9 +8,15 @@ from collections.abc import Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import video_checkpoints
+from xlearn_core.common.course_covers import cover_urls
 from xlearn_core.common.course_queries import count_lessons, instructor_names
-from xlearn_core.common.db.models.content import CourseStatus, LessonType
-from xlearn_core.common.db.models.learning import EnrollmentStatus, ProgressStatus
+from xlearn_core.common.db.models.content import (
+    ContentStatus,
+    Course,
+    CourseStatus,
+    LessonType,
+)
+from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus, ProgressStatus
 from xlearn_core.common.due import due_state, today_in_vietnam
 from xlearn_core.common.lesson_access import is_locked
 from xlearn_core.common.pagination import Cursor, PageInfo
@@ -53,6 +59,7 @@ async def list_catalog(
     ids = [r.course.id for r in rows]
     lessons = await count_lessons(db, ids)
     instructors = await instructor_names(db, ids)
+    covers = await cover_urls(db, [r.course for r in rows])
     today = today_in_vietnam()
     return CatalogPage(
         items=[
@@ -61,7 +68,7 @@ async def list_catalog(
                 slug=r.course.slug,
                 title=r.course.title,
                 short_description=r.course.short_description,
-                cover_url=None,  # until the Media module can sign URLs (UC-15)
+                cover_url=covers.get(r.course.id),
                 category_id=r.course.category_id,
                 level=r.course.level,
                 estimated_minutes=r.course.estimated_minutes,
@@ -111,10 +118,41 @@ async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) ->
     access = None if "\x00" in slug else await repository.find_course(db, user_id, slug)
     if access is None or not _can_view(access):
         raise ProblemError(404, "NOT_FOUND", "Không tìm thấy khóa học")
-    course, enrollment = access.course, access.enrollment
+    return await _detail(
+        db,
+        access.course,
+        user_id,
+        enrollment=access.enrollment,
+        can_self_enroll=access.enrollment is None and access.self_enrollable,
+    )
+
+
+async def preview_course(db: AsyncSession, course: Course, user_id: uuid.UUID) -> CourseDetail:
+    """The page as someone who may join sees it before joining, lessons not published yet
+    included (UC-15 step 5). The caller has checked who asks. A draft video lesson shows no
+    question count: only checkpoints learners see are counted."""
+    return await _detail(
+        db,
+        course,
+        user_id,
+        enrollment=None,
+        can_self_enroll=course.self_enroll_enabled,
+        drafts=True,
+    )
+
+
+async def _detail(
+    db: AsyncSession,
+    course: Course,
+    user_id: uuid.UUID,
+    *,
+    enrollment: Enrollment | None,
+    can_self_enroll: bool,
+    drafts: bool = False,
+) -> CourseDetail:
     member = enrollment is not None and enrollment.status != EnrollmentStatus.REMOVED
 
-    rows = await repository.list_outline(db, course.id, user_id)
+    rows = await repository.list_outline(db, course.id, user_id, drafts=drafts)
     question_counts = await repository.count_quiz_questions(db, course.id)
     question_counts |= await video_checkpoints.count_by_lesson(db, course.id)
     visible = {lesson.id for _, lesson, _ in rows}
@@ -138,6 +176,7 @@ async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) ->
                 title=lesson.title,
                 type=lesson.type,
                 is_required=lesson.is_required,
+                is_draft=ContentStatus.DRAFT in (lesson.status, module.status),
                 estimated_minutes=lesson.estimated_minutes,
                 question_count=question_counts.get(lesson.id, 0)
                 if lesson.type in (LessonType.QUIZ, LessonType.VIDEO)
@@ -155,13 +194,13 @@ async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) ->
         title=course.title,
         short_description=course.short_description,
         description=course.description,
-        cover_url=None,  # until the Media module can sign URLs (UC-15)
+        cover_url=(await cover_urls(db, [course])).get(course.id),
         level=course.level,
         estimated_minutes=course.estimated_minutes,
         published_at=course.published_at,
         self_enroll_enabled=course.self_enroll_enabled,
         self_enroll_scope=course.self_enroll_scope,
-        can_self_enroll=enrollment is None and access.self_enrollable,
+        can_self_enroll=can_self_enroll,
         completion_rule=course.completion_rule,
         issues_certificate=course.issues_certificate,
         certificate_validity_months=course.certificate_validity_months,

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from xlearn_core.common.course_queries import CourseSearch, self_enrollable_by, visible_lesson
 from xlearn_core.common.db.models.content import (
     Category,
+    ContentStatus,
     Course,
     CourseInstructor,
     CourseLevel,
@@ -131,9 +132,13 @@ async def find_course(db: AsyncSession, user_id: uuid.UUID, slug: str) -> Course
 
 
 async def list_outline(
-    db: AsyncSession, course_id: uuid.UUID, user_id: uuid.UUID
+    db: AsyncSession, course_id: uuid.UUID, user_id: uuid.UUID, *, drafts: bool = False
 ) -> list[tuple[Module, Lesson, ProgressStatus | None]]:
-    """Published lessons in course order, each with the caller's progress."""
+    """Published lessons in course order, each with the caller's progress. ``drafts`` adds the
+    ones not published yet, for who teaches the course."""
+    not_archived = and_(
+        Lesson.status != ContentStatus.ARCHIVED, Module.status != ContentStatus.ARCHIVED
+    )
     rows = await db.execute(
         select(Module, Lesson, LessonProgress.status)
         .join(Lesson, Lesson.module_id == Module.id)
@@ -141,7 +146,7 @@ async def list_outline(
             LessonProgress,
             and_(LessonProgress.lesson_id == Lesson.id, LessonProgress.user_id == user_id),
         )
-        .where(Lesson.course_id == course_id, visible_lesson())
+        .where(Lesson.course_id == course_id, not_archived if drafts else visible_lesson())
         .order_by(Module.position, Lesson.position)
     )
     return [(module, lesson, status) for module, lesson, status in rows]

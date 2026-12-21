@@ -1,5 +1,5 @@
 # openapi/paths/courses.yaml — Tag Courses. Served by Core API (Course Module).
-# Only the UC-02 and UC-03 reads; authoring paths (UC-15) are added with that feature.
+# UC-02 and UC-03 reads, and managing courses (UC-15) without lessons, publishing and learners.
 openapi: 3.1.0
 info: { title: 'Xlearn API — Courses', version: 1.0.0 }
 paths: {}
@@ -62,7 +62,307 @@ components:
         responses:
           '200': { description: Cây danh mục, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Category' } } } } }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    authoringCourses:
+      get:
+        tags: [Courses]
+        operationId: listAuthoringCourses
+        summary: 'Khóa tôi phụ trách (Admin thấy tất cả)'
+        description: 'Sửa gần nhất lên trước; có q thì xếp theo khớp mã > tiêu đề > tag > phần còn lại. counts đếm theo q và categoryId, không theo status; stats không theo bộ lọc nào.'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-15]
+        x-db-table: content.courses, content.course_instructors, learning.enrollments
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, description: 'Tìm không phân biệt dấu trong mã, tiêu đề, mô tả, tag, tên giảng viên', schema: { type: string, maxLength: 100 } }
+          - { name: status, in: query, schema: { $ref: '#/components/schemas/CourseStatus' } }
+          - { name: categoryId, in: query, description: Danh mục cấp 1 gồm cả danh mục con, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+        responses:
+          '200': { description: Khóa tôi phụ trách, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCoursesPage' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+    authoringCourseById:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      get:
+        tags: [Courses]
+        operationId: getAuthoringCourse
+        summary: 'Thông tin khóa để sửa'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses, content.course_departments, exam.exams
+        responses:
+          '200': { description: Khóa ở chế độ soạn, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    authoringCoursePreview:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      get:
+        tags: [Courses]
+        operationId: previewCourse
+        summary: 'Xem trước trang khóa học dưới góc nhìn người học chưa tham gia (UC-15 bước 5)'
+        description: 'Bổ sung ngoài 8.9 (quyết định 21/12/2026). Xem được khóa ở mọi trạng thái, gồm cả bài nháp (isDraft); không tạo enrollment hay tiến độ.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses, content.modules, content.lessons
+        responses:
+          '200': { description: Trang khóa học như người học thấy, content: { application/json: { schema: { $ref: '#/components/schemas/CourseDetail' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    courses:
+      post:
+        tags: [Courses]
+        operationId: createCourse
+        summary: 'Tạo khóa học nháp (người tạo là owner)'
+        description: 'Bỏ trống code thì hệ thống sinh K0001, K0002… Slug sinh từ title và không đổi về sau. Mã trùng trả 409 COURSE_CODE_TAKEN.'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-15]
+        x-db-table: content.courses, content.course_instructors, content.course_departments
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CourseInput' } } } }
+        responses:
+          '201': { description: Khóa nháp mới, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    courseById:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      patch:
+        tags: [Courses]
+        operationId: updateCourse
+        summary: 'Sửa thông tin khóa'
+        description: 'Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ngay (quyết định 21/12/2026). departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses, content.course_departments
+        parameters: [ { $ref: '../common.yaml#/components/parameters/IfMatch' } ]
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CoursePatch' } } } }
+        responses:
+          '200': { description: Đã sửa, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '412': { $ref: '../common.yaml#/components/responses/PreconditionFailed' }
+      delete:
+        tags: [Courses]
+        operationId: deleteCourse
+        summary: 'Xóa mềm khóa chưa từng có người học (UC-15 6c)'
+        description: 'Khóa đã có người học (kể cả đã gỡ) hoặc kỳ thi trả 409 COURSE_IN_USE: chỉ lưu trữ được.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses, learning.enrollments, exam.exams
+        responses:
+          '204': { description: Đã xóa }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    courseCover:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      put:
+        tags: [Courses]
+        operationId: setCourseCover
+        summary: 'Đặt ảnh bìa'
+        description: 'Thân request là chính tệp ảnh (JPEG, PNG, WebP; tối đa 5 MB; tối thiểu 1280×720). Hệ thống cắt giữa về 16:9 và lưu WebP 1280×720. Lỗi 422: COVER_UNREADABLE, COVER_TOO_SMALL.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses, content.media_assets
+        requestBody:
+          required: true
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        responses:
+          '200': { description: Đã đặt, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '413': { description: Ảnh quá 5 MB (COVER_TOO_LARGE), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+      delete:
+        tags: [Courses]
+        operationId: removeCourseCover
+        summary: 'Bỏ ảnh bìa, dùng ảnh mặc định'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses
+        responses:
+          '200': { description: Đã bỏ, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    courseArchive:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      post:
+        tags: [Courses]
+        operationId: archiveCourse
+        summary: 'Lưu trữ khóa đã xuất bản (UC-15 6c)'
+        description: 'Ẩn khỏi danh mục, đóng bài học, giữ lịch sử học. Khóa nháp trả 409 COURSE_NOT_PUBLISHED.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses
+        responses:
+          '200': { description: Đã lưu trữ, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    courseUnarchive:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      post:
+        tags: [Courses]
+        operationId: unarchiveCourse
+        summary: 'Khôi phục khóa đã lưu trữ về Đã xuất bản'
+        description: 'Bổ sung ngoài 8.9 (quyết định 21/12/2026). Khóa nháp trả 409 COURSE_NOT_PUBLISHED.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses
+        responses:
+          '200': { description: Đã khôi phục, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
   schemas:
+    CourseStatus: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
+    CourseInput:
+      type: object
+      additionalProperties: false
+      required: [title, categoryId]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 250 }
+        code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9-]{1,19}$', description: 'Mã khóa, lưu chữ hoa' }
+        shortDescription: { type: [string, 'null'], maxLength: 300 }
+        description: { type: [string, 'null'], maxLength: 20000, description: Văn bản thuần }
+        categoryId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        level: { $ref: '#/components/schemas/CourseLevel' }
+        estimatedMinutes: { type: [integer, 'null'], minimum: 1, maximum: 100000 }
+        selfEnrollEnabled: { type: boolean, description: 'Cho phép tự đăng ký (Q-13)' }
+        selfEnrollScope: { $ref: '#/components/schemas/SelfEnrollScope' }
+        departmentIds: { type: array, maxItems: 500, items: { $ref: '../common.yaml#/components/schemas/Uuid' }, description: 'Bắt buộc ≥ 1 khi bật tự đăng ký cho DEPARTMENTS' }
+        completionRule: { $ref: '#/components/schemas/CompletionRule' }
+        finalExamId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        issuesCertificate: { type: boolean }
+        certificateValidityMonths: { type: [integer, 'null'], minimum: 1, maximum: 120, description: null = vô thời hạn }
+    CoursePatch:
+      type: object
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 3, maxLength: 250 }
+        code: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9-]{1,19}$', description: 'Mã khóa, lưu chữ hoa' }
+        shortDescription: { type: [string, 'null'], maxLength: 300 }
+        description: { type: [string, 'null'], maxLength: 20000, description: Văn bản thuần }
+        categoryId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        level: { $ref: '#/components/schemas/CourseLevel' }
+        estimatedMinutes: { type: [integer, 'null'], minimum: 1, maximum: 100000 }
+        selfEnrollEnabled: { type: boolean, description: 'Cho phép tự đăng ký (Q-13)' }
+        selfEnrollScope: { $ref: '#/components/schemas/SelfEnrollScope' }
+        departmentIds: { type: array, maxItems: 500, items: { $ref: '../common.yaml#/components/schemas/Uuid' }, description: 'Bắt buộc ≥ 1 khi bật tự đăng ký cho DEPARTMENTS' }
+        completionRule: { $ref: '#/components/schemas/CompletionRule' }
+        finalExamId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        issuesCertificate: { type: boolean }
+        certificateValidityMonths: { type: [integer, 'null'], minimum: 1, maximum: 120, description: null = vô thời hạn }
+    AuthoringCourseRow:
+      type: object
+      x-db-table: content.courses
+      required: [id, code, title, coverUrl, categoryName, lessonCount, status, hasUnpublishedChanges, selfEnrollEnabled, learnerCount, assignedCount, completedPct, updatedAt]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        code: { type: string }
+        title: { type: string }
+        coverUrl: { type: [string, 'null'], format: uri }
+        categoryName: { type: string }
+        lessonCount: { type: integer, description: 'Gồm cả bài nháp, không gồm bài đã lưu trữ' }
+        status: { $ref: '#/components/schemas/CourseStatus' }
+        hasUnpublishedChanges: { type: boolean }
+        selfEnrollEnabled: { type: boolean }
+        learnerCount: { type: integer, description: Enrollment ACTIVE + COMPLETED }
+        assignedCount: { type: integer, description: Trong đó loại ASSIGNED }
+        completedPct: { type: [number, 'null'], minimum: 0, maximum: 100, description: Tỉ lệ người học đã hoàn thành; null khi chưa có người học }
+        updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    AuthoringCoursesPage:
+      type: object
+      required: [items, page, totalCount, counts, stats]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AuthoringCourseRow' } }
+        page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+        totalCount: { type: integer, description: Tổng số khóa khớp mọi bộ lọc }
+        counts:
+          type: object
+          required: [all, published, draft, archived]
+          properties:
+            all: { type: integer }
+            published: { type: integer }
+            draft: { type: integer }
+            archived: { type: integer }
+        stats:
+          type: object
+          required: [publishedCount, unpublishedChangesCount, draftCount, activeLearnerCount, activeAssignedCount, completedPct]
+          properties:
+            publishedCount: { type: integer }
+            unpublishedChangesCount: { type: integer, description: Khóa đã xuất bản có bản nháp chưa xuất bản lại }
+            draftCount: { type: integer }
+            activeLearnerCount: { type: integer, description: Enrollment ACTIVE của các khóa đã xuất bản }
+            activeAssignedCount: { type: integer }
+            completedPct: { type: [number, 'null'], description: Trung bình tỉ lệ hoàn thành của các khóa đã xuất bản có người học }
+    CourseExamRef:
+      type: object
+      x-db-table: exam.exams
+      required: [id, title, status]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        status: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
+    AuthoringCourse:
+      type: object
+      x-db-table: content.courses
+      required: [id, slug, code, title, shortDescription, description, coverUrl, categoryId, level, estimatedMinutes, status, hasUnpublishedChanges, publishedAt, updatedAt, selfEnrollEnabled, selfEnrollScope, departmentIds, completionRule, finalExamId, exams, issuesCertificate, certificateValidityMonths, instructors, learnerCount, canDelete]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        slug: { type: string }
+        code: { type: string }
+        title: { type: string }
+        shortDescription: { type: [string, 'null'] }
+        description: { type: [string, 'null'] }
+        coverUrl: { type: [string, 'null'], format: uri }
+        categoryId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        level: { $ref: '#/components/schemas/CourseLevel' }
+        estimatedMinutes: { type: [integer, 'null'] }
+        status: { $ref: '#/components/schemas/CourseStatus' }
+        hasUnpublishedChanges: { type: boolean }
+        publishedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        selfEnrollEnabled: { type: boolean }
+        selfEnrollScope: { $ref: '#/components/schemas/SelfEnrollScope' }
+        departmentIds: { type: array, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+        completionRule: { $ref: '#/components/schemas/CompletionRule' }
+        finalExamId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        exams: { type: array, items: { $ref: '#/components/schemas/CourseExamRef' }, description: Kỳ thi của khóa có thể chọn làm kỳ thi cuối khóa }
+        issuesCertificate: { type: boolean }
+        certificateValidityMonths: { type: [integer, 'null'] }
+        instructors: { type: array, items: { $ref: '#/components/schemas/CourseInstructorRef' }, description: Người phụ trách chính đứng đầu }
+        learnerCount: { type: integer, description: Enrollment ACTIVE + COMPLETED }
+        canDelete: { type: boolean, description: 'false khi đã từng có người học hoặc có kỳ thi (UC-15 6c)' }
     CourseLevel: { type: string, enum: [BASIC, INTERMEDIATE, ADVANCED] }
     EnrollmentType: { type: string, enum: [SELF, ASSIGNED] }
     EnrollmentStatus: { type: string, enum: [ACTIVE, COMPLETED, REMOVED] }
@@ -74,12 +374,13 @@ components:
     LessonOutline:
       type: object
       x-db-table: content.lessons
-      required: [id, title, type, isRequired, estimatedMinutes, questionCount, progressStatus, locked, prerequisiteLessonId]
+      required: [id, title, type, isRequired, isDraft, estimatedMinutes, questionCount, progressStatus, locked, prerequisiteLessonId]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         title: { type: string }
         type: { $ref: '#/components/schemas/LessonType' }
         isRequired: { type: boolean, description: Bài tùy chọn không tính vào hoàn thành khóa (UC-16 bước 4) }
+        isDraft: { type: boolean, description: 'Bài hoặc chương chưa xuất bản; chỉ có ở bản xem trước của Instructor, với người học luôn là false' }
         estimatedMinutes: { type: [integer, 'null'] }
         questionCount: { type: [integer, 'null'], minimum: 0, description: 'Bài QUIZ: số câu (số slot); bài VIDEO: số mốc câu hỏi Learner thấy; null với loại bài khác' }
         progressStatus:

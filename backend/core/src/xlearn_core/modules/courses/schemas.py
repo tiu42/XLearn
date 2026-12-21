@@ -56,6 +56,7 @@ class LessonOutline(ApiModel):
     title: str
     type: LessonType
     is_required: bool
+    is_draft: bool  # only in the instructor's preview (UC-15 step 5)
     estimated_minutes: int | None
     question_count: int | None  # QUIZ: its questions; VIDEO: its checkpoints
     progress_status: ProgressStatus | None
