@@ -15,7 +15,7 @@ LMS nội bộ có AI: trợ giảng RAG trong bài học và trợ lý soạn k
 Cần: Docker Desktop, [uv](https://docs.astral.sh/uv/), Node 22, pnpm.
 
 ```bash
-# 1. Postgres 16 + pgvector, Redis 7, SeaweedFS (S3: ảnh slide)
+# 1. Postgres 16 + pgvector, Redis 7, SeaweedFS (S3: ảnh slide, video)
 docker compose up -d --wait
 
 # 2. Backend
@@ -28,7 +28,7 @@ uv run python -m xlearn_core.cli seed-dev                  # dev accounts + samp
 uv run uvicorn xlearn_core.main:app --reload --port 8080   # Core API
 uv run uvicorn xlearn_ai.main:app --reload --port 8000     # AI Service
 uv run python -m xlearn_core.worker                        # Core Worker
-uv run python -m xlearn_ai.worker                          # Content Worker
+uv run python -m xlearn_ai.worker                          # Content Worker (xử lý video tải lên, cần FFmpeg)
 
 # 3. Frontend
 cd frontend
@@ -48,6 +48,9 @@ Tài khoản dev (`seed-dev`), mật khẩu chung `Hoc-tap-moi-ngay-2026`:
 
 `seed-dev` cũng tạo phòng ban, danh mục và 14 khóa học mẫu; `learner@x.internal` (Phòng Kinh doanh
 Hà Nội) đã tham gia 6 khóa. Chạy lại không tạo trùng. Ảnh của các bài slide mẫu được tải lên SeaweedFS (:8333).
+
+Tải video lên bài học cần Content Worker đang chạy và FFmpeg (`ffmpeg`, `ffprobe`) trong PATH, hoặc đặt
+`XL_AI_FFMPEG_PATH`, `XL_AI_FFPROBE_PATH` trong `backend/.env`.
 
 Mở web từ máy khác (demo trong LAN): đặt `XL_CORE_S3_PUBLIC_URL=http://<IP máy chạy>:8333` trong
 `backend/.env` để trình duyệt tải được ảnh slide.

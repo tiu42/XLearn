@@ -1583,6 +1583,7 @@ name = "xlearn-ai"
 version = "0.1.0"
 source = { editable = "ai" }
 dependencies = [
+    { name = "boto3" },
     { name = "fastapi", extra = ["standard"] },
     { name = "redis" },
     { name = "xlearn-shared" },
@@ -1590,6 +1591,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "boto3", specifier = ">=1.35" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.115" },
     { name = "redis", specifier = ">=5.2" },
     { name = "xlearn-shared", editable = "shared" },

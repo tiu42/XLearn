@@ -7,6 +7,7 @@ dependencies = [
     "xlearn-shared",
     "fastapi[standard]>=0.115",
     "redis>=5.2",
+    "boto3>=1.35",
 ]
 
 [tool.uv.sources]
