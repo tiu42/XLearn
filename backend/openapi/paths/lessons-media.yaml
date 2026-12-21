@@ -25,7 +25,7 @@ components:
         tags: [Lessons]
         operationId: updateLesson
         summary: 'Sửa cài đặt và nội dung bài'
-        description: 'Chỉ đổi các trường được gửi. Tên và cài đặt chung có hiệu lực ngay; body (chỉ bài TEXT) và allowSeekForward (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này.'
+        description: 'Chỉ đổi các trường được gửi. Tên và cài đặt chung có hiệu lực ngay; body (chỉ bài TEXT), allowSeekForward và checkpoints (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này. checkpoints là cả danh sách mốc (UC-16 2b): video đã xử lý xong (409 VIDEO_NOT_READY), các mốc cách nhau ≥ 10 giây và nằm trong độ dài video (422 CHECKPOINT_TOO_CLOSE / CHECKPOINT_OUT_OF_RANGE), mỗi câu một mốc (422 QUESTION_ALREADY_USED), câu của khóa, APPROVED, không chỉ dành cho kỳ thi (422 QUESTION_NOT_ELIGIBLE).'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-16]
         x-scope: course
@@ -38,7 +38,9 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
           '412': { $ref: '../common.yaml#/components/responses/PreconditionFailed' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
     lessonSlidesLearner:
       parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
       get:
@@ -84,6 +86,26 @@ components:
         x-db-table: content.lessons, content.lesson_revisions
         responses:
           '200': { description: Bài học, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringLesson' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    checkpointQuestions:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      get:
+        tags: [Lessons]
+        operationId: listCheckpointQuestions
+        summary: 'Câu hỏi của khóa có thể gắn vào mốc video (UC-16 2b)'
+        description: 'Câu APPROVED, dùng để luyện tập, loại SINGLE / MULTI / TRUE_FALSE; mới nhất trước, tối đa 50 câu.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: bank.questions, bank.question_versions, bank.question_topics, content.topics
+        parameters:
+          - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: Tìm trong đề bài }
+          - { name: topicId, in: query, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+        responses:
+          '200': { description: Câu hỏi và topic của khóa, content: { application/json: { schema: { $ref: '#/components/schemas/CheckpointQuestionChoices' } } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
@@ -265,7 +287,7 @@ components:
     AuthoringLesson:
       type: object
       x-db-table: content.lessons, content.lesson_revisions
-      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, allowSeekForward, video, publishedVideo, updatedAt]
+      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, allowSeekForward, video, publishedVideo, checkpoints, updatedAt]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
@@ -288,7 +310,75 @@ components:
         publishedVideo:
           description: 'Bài VIDEO: video của bản xuất bản'
           oneOf: [ { $ref: '#/components/schemas/MediaAsset' }, { type: 'null' } ]
+        checkpoints: { type: array, items: { $ref: '#/components/schemas/AuthoringCheckpoint' }, description: 'Bài VIDEO: các mốc câu hỏi theo thời gian, bản nháp, không có thì bản đã xuất bản' }
         updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    CheckpointContent:
+      type: object
+      additionalProperties: false
+      required: [type, stem, options, explanation]
+      properties:
+        type: { type: string, enum: [SINGLE, MULTI, TRUE_FALSE] }
+        stem: { type: string, minLength: 1, maxLength: 2000 }
+        options:
+          type: array
+          minItems: 2
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, text, isCorrect]
+            properties:
+              id: { type: string, pattern: '^[A-Za-z0-9_-]{1,40}$', description: 'Giữ nguyên khi sửa câu' }
+              text: { type: string, minLength: 1, maxLength: 500 }
+              isCorrect: { type: boolean }
+        explanation: { type: [string, 'null'], maxLength: 2000 }
+    CheckpointInput:
+      type: object
+      additionalProperties: false
+      required: [id, atMs, showExplanation, allowSkip, questionId, question]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        atMs: { type: integer, minimum: 0 }
+        showExplanation: { type: boolean }
+        allowSkip: { type: boolean }
+        questionId: { description: 'null: câu soạn mới, chưa có trong ngân hàng', oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        question: { description: 'null: hỏi đúng như câu trong ngân hàng', oneOf: [ { $ref: '#/components/schemas/CheckpointContent' }, { type: 'null' } ] }
+    AuthoringCheckpoint:
+      type: object
+      x-db-table: content.lessons, content.video_checkpoints, bank.questions, bank.question_versions
+      required: [id, atMs, showExplanation, allowSkip, questionId, question, isEdited, isUsable, otherUses]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        atMs: { type: integer, minimum: 0 }
+        showExplanation: { type: boolean }
+        allowSkip: { type: boolean }
+        questionId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        question: { $ref: '#/components/schemas/CheckpointContent' }
+        isEdited: { type: boolean, description: 'Nội dung câu khác bản trong ngân hàng, chờ xuất bản' }
+        isUsable: { type: boolean, description: 'false: câu đã ngưng dùng hoặc chỉ dành cho kỳ thi, người học không gặp' }
+        otherUses: { type: integer, description: 'Số bài và kỳ thi khác đang dùng câu này' }
+    CheckpointQuestionChoices:
+      type: object
+      required: [items, totalCount, topics]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [questionId, question, uses]
+            properties:
+              questionId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              question: { $ref: '#/components/schemas/CheckpointContent' }
+              uses: { type: integer, description: 'Số bài và kỳ thi đang dùng câu này' }
+        totalCount: { type: integer }
+        topics:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              name: { type: string }
     LessonPatch:
       type: object
       additionalProperties: false
@@ -299,6 +389,7 @@ components:
         prerequisiteLessonId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
         body: { type: object, description: 'Chỉ bài TEXT; khối và nhãn lạ bị từ chối, thuộc tính lạ bị bỏ, mỗi khối ngoài cùng có attrs.id' }
         allowSeekForward: { type: boolean, description: 'Chỉ bài VIDEO; lưu nháp, chờ lần xuất bản sau' }
+        checkpoints: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CheckpointInput' }, description: 'Chỉ bài VIDEO; cả danh sách mốc, lưu nháp' }
     LessonPreview:
       type: object
       required: [lesson, slides, quiz]
