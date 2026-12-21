@@ -2,7 +2,8 @@
 
 Integration tests run against a separate database, xlearn_test, on the local
 PostgreSQL (docker compose), migrated to head once per run, and Redis db 15.
-They are skipped when PostgreSQL is not reachable.
+They are skipped when PostgreSQL is not reachable. To run parts of the suite at the same time,
+give each its own XL_TEST_DB and XL_TEST_REDIS_URL.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import pytest
 OWNER_URL = os.environ.get(
     "XL_TEST_OWNER_URL", "postgresql+psycopg://xlearn:xlearn@localhost:5432/xlearn"
 )
-TEST_DB = "xlearn_test"
+TEST_DB = os.environ.get("XL_TEST_DB", "xlearn_test")
 _owner_base = OWNER_URL.rsplit("/", 1)[0]
 TEST_OWNER_URL = f"{_owner_base}/{TEST_DB}"
 _host = _owner_base.split("@", 1)[1]
@@ -29,7 +30,7 @@ _keys = Path(tempfile.mkdtemp(prefix="xlearn-keys-"))
 os.environ.update(
     {
         "XL_CORE_DB_URL": f"postgresql+psycopg://xl_core:xl_core@{_host}/{TEST_DB}",
-        "XL_CORE_REDIS_URL": "redis://localhost:6379/15",
+        "XL_CORE_REDIS_URL": os.environ.get("XL_TEST_REDIS_URL", "redis://localhost:6379/15"),
         "XL_CORE_JWT_PRIVATE_KEY_PATH": str(_keys / "jwt_private.pem"),
         "XL_CORE_JWT_PUBLIC_KEY_PATH": str(_keys / "jwt_public.pem"),
         "XL_CORE_BCRYPT_ROUNDS": "4",
