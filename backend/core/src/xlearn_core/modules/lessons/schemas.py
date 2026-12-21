@@ -9,6 +9,7 @@ from typing import Any
 
 from xlearn_core.common.db.models.content import LessonType, QuizGradingMethod
 from xlearn_core.common.db.models.learning import ProgressStatus
+from xlearn_core.common.draft_checkpoints import CheckpointContent
 from xlearn_core.common.schemas import ApiModel
 from xlearn_core.common.video_checkpoints import CheckpointMarker
 
@@ -66,7 +67,17 @@ class QuizPreview(ApiModel):
     closes_at: datetime | None
 
 
+class CheckpointQuestionPreview(ApiModel):
+    """With its answers: the browser of the instructor asks and grades it."""
+
+    checkpoint_id: uuid.UUID
+    show_explanation: bool
+    question: CheckpointContent
+
+
 class LessonPreview(ApiModel):
     lesson: LessonLearnerView
     slides: list[SlideLearnerView]
     quiz: QuizPreview | None
+    # One for each marker of the video.
+    checkpoint_questions: list[CheckpointQuestionPreview]

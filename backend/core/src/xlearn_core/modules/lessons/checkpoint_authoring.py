@@ -47,6 +47,7 @@ from xlearn_core.modules.lessons.authoring_schemas import (
     CheckpointQuestionChoices,
     TopicOption,
 )
+from xlearn_core.modules.lessons.schemas import CheckpointQuestionPreview
 from xlearn_shared.ids import uuid7
 from xlearn_shared.problem import FieldError, ProblemError
 
@@ -195,20 +196,29 @@ async def _own_ids(
     ]
 
 
-async def preview_markers(
+async def preview(
     db: AsyncSession, lesson: Lesson, duration_ms: int
-) -> list[CheckpointMarker]:
-    """The marks learners would see after publishing."""
-    return [
+) -> tuple[list[CheckpointMarker], list[CheckpointQuestionPreview]]:
+    """The marks learners would see after publishing, and what is asked there."""
+    items = [item for item in await view(db, lesson) if item.is_usable and item.at_ms < duration_ms]
+    markers = [
         CheckpointMarker(
             id=item.id,
             at_ms=item.at_ms,
             state=CheckpointState.PENDING,
             allow_skip=item.allow_skip,
         )
-        for item in await view(db, lesson)
-        if item.is_usable and item.at_ms < duration_ms
+        for item in items
     ]
+    questions = [
+        CheckpointQuestionPreview(
+            checkpoint_id=item.id,
+            show_explanation=item.show_explanation,
+            question=item.question,
+        )
+        for item in items
+    ]
+    return markers, questions
 
 
 async def list_questions(

@@ -103,6 +103,11 @@ async def preview_lesson(
         video = await draft_video(db, lesson)
         if video is None or not is_playable(video):  # still being processed, say
             video = await main_video(db, lesson.id)
+    marks, questions = (
+        await checkpoint_authoring.preview(db, lesson, video.duration_ms or 0)
+        if video
+        else ([], [])
+    )
     slides = (
         await repository.list_preview_slides(db, lesson.id)
         if lesson.type == LessonType.SLIDES
@@ -127,9 +132,7 @@ async def preview_lesson(
                 duration_ms=video.duration_ms or 0,
                 max_position_ms=0,
                 allow_seek_forward=True,
-                checkpoints=await checkpoint_authoring.preview_markers(
-                    db, lesson, video.duration_ms or 0
-                ),
+                checkpoints=marks,
             )
             if video
             else None,
@@ -147,4 +150,5 @@ async def preview_lesson(
         )
         if quiz
         else None,
+        checkpoint_questions=questions,
     )

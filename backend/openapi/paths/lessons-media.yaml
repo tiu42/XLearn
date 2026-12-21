@@ -392,11 +392,20 @@ components:
         checkpoints: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CheckpointInput' }, description: 'Chỉ bài VIDEO; cả danh sách mốc, lưu nháp' }
     LessonPreview:
       type: object
-      required: [lesson, slides, quiz]
+      required: [lesson, slides, quiz, checkpointQuestions]
       properties:
         lesson: { $ref: '#/components/schemas/LessonLearnerView' }
         slides: { type: array, items: { $ref: '#/components/schemas/SlideLearnerView' } }
         quiz: { oneOf: [ { $ref: '#/components/schemas/QuizPreview' }, { type: 'null' } ] }
+        checkpointQuestions: { type: array, items: { $ref: '#/components/schemas/CheckpointQuestionPreview' }, description: 'Câu hỏi của từng mốc trong lesson.video.checkpoints; trình duyệt tự hỏi và chấm, không ghi lại' }
+    CheckpointQuestionPreview:
+      type: object
+      description: Có đáp án đúng, chỉ dành cho người phụ trách khóa
+      required: [checkpointId, showExplanation, question]
+      properties:
+        checkpointId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        showExplanation: { type: boolean }
+        question: { $ref: '#/components/schemas/CheckpointContent' }
     QuizPreview:
       type: object
       x-db-table: content.quizzes, content.quiz_slots

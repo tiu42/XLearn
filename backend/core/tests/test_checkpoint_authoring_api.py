@@ -130,8 +130,12 @@ def test_changes_wait_for_publishing(vw: VideoWorld) -> None:
     assert vw.w.get(f"/video-checkpoints/{kept}/question")["question"]["stem"] == "Câu hỏi bản 1?"
     assert scalar(vw.w, "SELECT count(*) FROM bank.question_versions") == 2
 
-    preview = vw.w.get(f"/authoring/lessons/{vw.lesson}/preview")["lesson"]["video"]
-    assert [m["atMs"] for m in preview["checkpoints"]] == [2 * MINUTE, 4 * MINUTE]
+    preview = vw.w.get(f"/authoring/lessons/{vw.lesson}/preview")
+    markers, asked = preview["lesson"]["video"]["checkpoints"], preview["checkpointQuestions"]
+    assert [m["atMs"] for m in markers] == [2 * MINUTE, 4 * MINUTE]
+    assert [q["checkpointId"] for q in asked] == [m["id"] for m in markers]
+    assert [q["question"] for q in asked] == [r["question"] for r in read(vw)]
+    assert scalar(vw.w, "SELECT count(*) FROM learning.question_attempts") == 0
     [lesson] = outline(vw.w, vw.course)["modules"][0]["lessons"]
     assert (lesson["questionCount"], lesson["hasUnpublishedChanges"]) == (2, True)
 
@@ -185,8 +189,8 @@ def test_video_must_be_ready_and_long_enough(vw: VideoWorld) -> None:
     refused(save(vw, items), 409, "VIDEO_NOT_READY")
     ok(give(vw.w, vw.lesson, asset(vw.w)))  # five seconds
     refused(save(vw, items), 422, "CHECKPOINT_OUT_OF_RANGE")
-    preview = vw.w.get(f"/authoring/lessons/{vw.lesson}/preview")["lesson"]["video"]
-    assert preview["checkpoints"] == []
+    preview = vw.w.get(f"/authoring/lessons/{vw.lesson}/preview")
+    assert preview["lesson"]["video"]["checkpoints"] == preview["checkpointQuestions"] == []
     ok(patch(vw.w, vw.lesson, title="Đổi tên"))  # the rest can be saved
     ok(save(vw, []))
 
