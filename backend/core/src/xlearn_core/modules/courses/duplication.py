@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import Select, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import draft_checkpoints
@@ -287,7 +288,7 @@ async def _copy_lesson_media(db: AsyncSession, user: CurrentUser, lessons: IdMap
     for deck in await _all(
         db,
         select(SlideDeck)
-        .distinct(SlideDeck.lesson_id)
+        .ext(distinct_on(SlideDeck.lesson_id))
         .where(SlideDeck.lesson_id.in_(lessons), SlideDeck.status != SlideDeckStatus.SUPERSEDED)
         .order_by(
             SlideDeck.lesson_id,
