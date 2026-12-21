@@ -42,7 +42,13 @@ function accessNote(course: CourseDetail): { text: string; tone: string } | null
 }
 
 /** Figma 318:18006, 318:18113, 363:21595. */
-export function CourseHero({ course }: { course: CourseDetail }) {
+export function CourseHero({
+  course,
+  preview,
+}: {
+  course: CourseDetail
+  preview?: boolean
+}) {
   const note = accessNote(course)
   const [owner, ...others] = course.instructors
   return (
@@ -88,7 +94,7 @@ export function CourseHero({ course }: { course: CourseDetail }) {
           </ul>
         </div>
         <div className="shrink-0 xl:w-[340px]">
-          <ActionPanel course={course} />
+          <ActionPanel course={course} preview={preview} />
         </div>
       </div>
     </section>

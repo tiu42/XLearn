@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { Check, ChevronDown, ChevronRight, Lock, Play } from 'lucide-react'
 
 import { formatDuration } from '@/components/app/course/format'
+import { Pill } from '@/components/app/course/Pill'
 import { cn } from '@/lib/utils'
 
 import type { CourseDetail, LessonOutline, ModuleOutline } from '../api'
@@ -251,6 +252,7 @@ function LessonRow({
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-2 text-xs leading-4 font-medium">
+        {lesson.isDraft ? <Pill tone="warning">Nháp</Pill> : null}
         {state === 'done' ? (
           <span className={cn('text-success', compact && 'sr-only')}>Hoàn thành</span>
         ) : null}

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ApiError } from '@/lib/problem'
 
-import { courseDetailQuery } from '../api'
+import { courseDetailQuery, type CourseDetail } from '../api'
 import { CourseHero } from './CourseHero'
 import { CourseInfo, CourseOverview } from './CourseInfo'
 import { Curriculum } from './Curriculum'
@@ -19,7 +19,7 @@ export function CourseDetailPage({ slug }: { slug: string }) {
   const course = query.data
 
   if (!course) {
-    if (!query.isError) return <Skeleton />
+    if (!query.isError) return <CourseDetailSkeleton />
     return query.error instanceof ApiError && query.error.status === 404 ? (
       <EmptyState
         title="Không tìm thấy khóa học"
@@ -55,32 +55,45 @@ export function CourseDetailPage({ slug }: { slug: string }) {
         }
         current={course.title}
       />
-      <div className="flex flex-col gap-6">
-        <CourseHero course={course} />
-        <Tabs defaultValue="content" className="flex flex-col gap-6">
-          <TabsList>
-            <TabsTrigger value="content">Nội dung khóa học</TabsTrigger>
-            <TabsTrigger value="overview">Tổng quan</TabsTrigger>
-          </TabsList>
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <div>
-              <TabsContent value="content">
-                <Curriculum course={course} />
-              </TabsContent>
-              <TabsContent value="overview">
-                <CourseOverview course={course} />
-              </TabsContent>
-            </div>
-            <CourseInfo course={course} />
-          </div>
-        </Tabs>
-      </div>
+      <CourseDetailView course={course} />
     </>
   )
 }
 
+/** The page under its breadcrumb. `preview`: for who teaches the course, nothing to press. */
+export function CourseDetailView({
+  course,
+  preview = false,
+}: {
+  course: CourseDetail
+  preview?: boolean
+}) {
+  return (
+    <div className="flex flex-col gap-6">
+      <CourseHero course={course} preview={preview} />
+      <Tabs defaultValue="content" className="flex flex-col gap-6">
+        <TabsList>
+          <TabsTrigger value="content">Nội dung khóa học</TabsTrigger>
+          <TabsTrigger value="overview">Tổng quan</TabsTrigger>
+        </TabsList>
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div>
+            <TabsContent value="content">
+              <Curriculum course={course} />
+            </TabsContent>
+            <TabsContent value="overview">
+              <CourseOverview course={course} />
+            </TabsContent>
+          </div>
+          <CourseInfo course={course} />
+        </div>
+      </Tabs>
+    </div>
+  )
+}
+
 /** Nothing during the first 300 ms, like the lists (5.10). */
-function Skeleton() {
+export function CourseDetailSkeleton() {
   return (
     <div
       role="status"
