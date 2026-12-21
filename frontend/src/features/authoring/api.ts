@@ -1,0 +1,224 @@
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
+
+import { api } from '@/lib/api'
+import type { components, paths } from '@/lib/api-client/client'
+import { ApiError, toApiError } from '@/lib/problem'
+
+export type AuthoringCourse = components['schemas']['AuthoringCourse']
+export type AuthoringCourseRow = components['schemas']['AuthoringCourseRow']
+export type AuthoringCoursesPage = components['schemas']['AuthoringCoursesPage']
+export type CourseInput = components['schemas']['CourseInput']
+export type CoursePatch = components['schemas']['CoursePatch']
+export type CourseStatus = components['schemas']['CourseStatus']
+export type Department = components['schemas']['Department']
+export type AuthoringCoursesParams = NonNullable<
+  paths['/authoring/courses']['get']['parameters']['query']
+>
+
+/** The course and the version it was read at, to send back when saving (If-Match). */
+export type LoadedCourse = { course: AuthoringCourse; etag: string }
+
+function loaded(course: AuthoringCourse, response: Response): LoadedCourse {
+  return { course, etag: response.headers.get('ETag') ?? '' }
+}
+
+export const authoringCoursesQuery = (params: AuthoringCoursesParams) =>
+  queryOptions({
+    queryKey: ['authoring', 'courses', params],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/authoring/courses', {
+        params: { query: params },
+        signal,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    placeholderData: keepPreviousData,
+  })
+
+/** Read again each time the form opens, and never behind the back of someone typing in it. */
+export const authoringCourseQuery = (courseId: string) =>
+  queryOptions({
+    queryKey: ['authoring', 'course', courseId],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/authoring/courses/{courseId}', {
+        params: { path: { courseId } },
+        signal,
+      })
+      if (!data) throw toApiError(response, error)
+      return loaded(data, response)
+    },
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: (failures, error) =>
+      failures < 1 && !(error instanceof ApiError && error.status < 500),
+  })
+
+/** Closed ones too: a course may still name one. */
+export const departmentsQuery = queryOptions({
+  queryKey: ['departments'],
+  queryFn: async () => {
+    const { data, error, response } = await api.GET('/departments', {
+      params: { query: { includeInactive: true } },
+    })
+    if (!data) throw toApiError(response, error)
+    return data
+  },
+  staleTime: 5 * 60_000,
+})
+
+/** The lists, and what learners see of the course. Not the form's own query. */
+function refreshLists(queryClient: QueryClient) {
+  for (const queryKey of [
+    ['authoring', 'courses'],
+    ['catalog'],
+    ['course'],
+    ['me', 'enrollments'],
+  ]) {
+    void queryClient.invalidateQueries({ queryKey })
+  }
+}
+
+export async function uploadCover(courseId: string, file: File): Promise<LoadedCourse> {
+  const { data, error, response } = await api.PUT('/courses/{courseId}/cover', {
+    params: { path: { courseId } },
+    // The file itself is the body; the generated type for binary is string.
+    body: file as unknown as string,
+    bodySerializer: (body) => body,
+    headers: { 'Content-Type': file.type },
+  })
+  if (!data) throw toApiError(response, error)
+  return loaded(data, response)
+}
+
+export type CreatedCourse = { course: AuthoringCourse; coverFailed: boolean }
+
+/** The draft, then its cover: the image needs a course to belong to. */
+export function useCreateCourse() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      input,
+      cover,
+    }: {
+      input: CourseInput
+      cover: File | null
+    }): Promise<CreatedCourse> => {
+      const { data, error, response } = await api.POST('/courses', { body: input })
+      if (!data) throw toApiError(response, error)
+      if (!cover) return { course: data, coverFailed: false }
+      try {
+        return { course: (await uploadCover(data.id, cover)).course, coverFailed: false }
+      } catch {
+        // The course exists by now: failing here would make the user create it twice.
+        return { course: data, coverFailed: true }
+      }
+    },
+    onSuccess: () => refreshLists(queryClient),
+  })
+}
+
+async function patchCourse(
+  courseId: string,
+  patch: CoursePatch,
+  etag: string,
+): Promise<LoadedCourse> {
+  const { data, error, response } = await api.PATCH('/courses/{courseId}', {
+    params: { path: { courseId }, header: { 'If-Match': etag } },
+    body: patch,
+  })
+  if (!data) throw toApiError(response, error)
+  return loaded(data, response)
+}
+
+async function removeCover(courseId: string): Promise<LoadedCourse> {
+  const { data, error, response } = await api.DELETE('/courses/{courseId}/cover', {
+    params: { path: { courseId } },
+  })
+  if (!data) throw toApiError(response, error)
+  return loaded(data, response)
+}
+
+/** A new image, `null` to take the cover away, undefined to leave it. */
+export type CoverChange = File | null | undefined
+
+export type SavedCourse = LoadedCourse & {
+  /** The fields were saved but not the cover. */
+  coverError: Error | null
+}
+
+/** One button for the fields and the cover: the fields first, as they can be refused (412). */
+export function useSaveCourse(courseId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      patch,
+      etag,
+      cover,
+    }: {
+      patch: CoursePatch
+      etag: string
+      cover: CoverChange
+    }): Promise<SavedCourse> => {
+      const saveCover = () =>
+        cover ? uploadCover(courseId, cover) : removeCover(courseId)
+      if (Object.keys(patch).length === 0) return { ...(await saveCover()), coverError: null }
+      const saved = await patchCourse(courseId, patch, etag)
+      if (cover === undefined) return { ...saved, coverError: null }
+      try {
+        return { ...(await saveCover()), coverError: null }
+      } catch (error) {
+        return { ...saved, coverError: error as Error }
+      }
+    },
+    onSuccess: () => refreshLists(queryClient),
+  })
+}
+
+/** UC-15 step 5: the learner's page, whatever the status of the course. */
+export const coursePreviewQuery = (courseId: string) =>
+  queryOptions({
+    queryKey: ['authoring', 'preview', courseId],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/authoring/courses/{courseId}/preview', {
+        params: { path: { courseId } },
+        signal,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    retry: (failures, error) =>
+      failures < 1 && !(error instanceof ApiError && error.status < 500),
+  })
+
+export type CourseAction = 'archive' | 'unarchive' | 'delete'
+
+/** Resolves to the course as it is now, or null once deleted. */
+export function useCourseAction(courseId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (action: CourseAction): Promise<LoadedCourse | null> => {
+      const params = { path: { courseId } }
+      if (action === 'delete') {
+        const { error, response } = await api.DELETE('/courses/{courseId}', { params })
+        if (!response.ok) throw toApiError(response, error)
+        return null
+      }
+      const { data, error, response } =
+        action === 'archive'
+          ? await api.POST('/courses/{courseId}/archive', { params })
+          : await api.POST('/courses/{courseId}/unarchive', { params })
+      if (!data) throw toApiError(response, error)
+      return loaded(data, response)
+    },
+    // Also when refused: the list was then out of date.
+    onSettled: () => refreshLists(queryClient),
+  })
+}

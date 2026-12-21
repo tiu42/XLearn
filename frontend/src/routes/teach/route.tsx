@@ -5,7 +5,7 @@ import { requireRole } from '@/features/auth/guards'
 
 const NAV: NavItem[] = [
   { label: 'Trang chủ', icon: 'home', to: '/teach' },
-  { label: 'Khóa học của tôi', icon: 'book' },
+  { label: 'Khóa học của tôi', icon: 'book', to: '/teach/courses' },
   { label: 'Ngân hàng câu hỏi', icon: 'document' },
   { label: 'Kỳ thi', icon: 'exam' },
   { label: 'Báo cáo', icon: 'report' },

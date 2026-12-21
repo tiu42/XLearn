@@ -66,6 +66,14 @@ const MESSAGES: Record<string, string> = {
   CHECKPOINT_NOT_REACHED:
     'Chưa lưu được tiến độ xem video nên chưa mở được câu hỏi. Thử lại sau giây lát.',
   CHECKPOINT_NOT_SKIPPABLE: 'Câu hỏi này không thể bỏ qua.',
+  PRECONDITION_FAILED:
+    'Khóa học vừa được sửa ở nơi khác nên chưa lưu được. Tải bản mới nhất rồi sửa lại.',
+  COURSE_CODE_TAKEN: 'Mã khóa này đã được dùng cho khóa khác.',
+  COURSE_IN_USE: 'Khóa đã có người học hoặc kỳ thi nên không xóa được. Hãy lưu trữ khóa.',
+  COURSE_NOT_PUBLISHED: 'Khóa chưa xuất bản nên không lưu trữ hay khôi phục được.',
+  COVER_TOO_LARGE: 'Ảnh bìa tối đa 5 MB.',
+  COVER_TOO_SMALL: 'Ảnh bìa cần tối thiểu 1280×720.',
+  COVER_UNREADABLE: 'Không đọc được ảnh này. Chọn ảnh JPEG, PNG hoặc WebP khác.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 
