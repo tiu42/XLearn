@@ -10,6 +10,9 @@ export type Problem = {
   traceId: string
   detail?: string
   errors?: FieldError[]
+  /** PREREQUISITE_ORDER: the lesson placed too early, and the one it needs. */
+  lessonTitle?: string
+  prerequisiteTitle?: string
 }
 
 export class ApiError extends Error {
@@ -78,6 +81,7 @@ const MESSAGES: Record<string, string> = {
   COVER_TOO_LARGE: 'Ảnh bìa tối đa 5 MB.',
   COVER_TOO_SMALL: 'Ảnh bìa cần tối thiểu 1280×720.',
   COVER_UNREADABLE: 'Không đọc được ảnh này. Chọn ảnh JPEG, PNG hoặc WebP khác.',
+  OUTLINE_CHANGED: 'Nội dung khóa vừa được sửa ở nơi khác. Đã tải lại, hãy sắp xếp lại.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 
@@ -87,6 +91,10 @@ export function errorMessage(error: unknown): string {
     if (error.code === 'LOGIN_LOCKED') {
       const minutes = Math.max(1, Math.ceil((error.retryAfter ?? 900) / 60))
       return `Tài khoản tạm khóa do đăng nhập sai 5 lần. Thử lại sau ${minutes} phút hoặc liên hệ quản trị viên.`
+    }
+    if (error.code === 'PREREQUISITE_ORDER' && error.problem) {
+      const { lessonTitle, prerequisiteTitle } = error.problem
+      return `“${lessonTitle}” phải đứng sau bài điều kiện của nó là “${prerequisiteTitle}”.`
     }
     return MESSAGES[error.code] ?? 'Đã có lỗi xảy ra. Vui lòng thử lại.'
   }
