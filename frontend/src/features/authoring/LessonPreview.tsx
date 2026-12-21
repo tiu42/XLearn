@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 
@@ -27,12 +27,15 @@ export function LessonPreview({
   lessonId,
   onOpen,
   onBack,
+  change = (preview) => preview,
 }: {
   course: CourseDetail
   lessonId: string
   onOpen: (lessonId: string) => void
-  /** To the course page. */
-  onBack: () => void
+  /** To the course page; left out when it did not come from there. */
+  onBack?: () => void
+  /** Puts what is being edited over what is saved. */
+  change?: (preview: Preview) => Preview
 }) {
   const query = useQuery(lessonPreviewQuery(lessonId))
   const lessons = course.modules.flatMap((m) => m.lessons)
@@ -43,20 +46,22 @@ export function LessonPreview({
   return (
     <div className="mx-auto flex max-w-[860px] flex-col gap-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" size="s" className="border-input bg-surface" onClick={onBack}>
-          <ArrowLeft aria-hidden />
-          Về trang khóa học
-        </Button>
+        {onBack ? (
+          <Button variant="outline" size="s" className="border-input bg-surface" onClick={onBack}>
+            <ArrowLeft aria-hidden />
+            Về trang khóa học
+          </Button>
+        ) : null}
         <span className="text-[13px] leading-5 text-muted-foreground">
           {lessonLabels(course).get(lessonId)}
         </span>
         {lessons[index]?.isDraft ? <Pill tone="warning">Nháp</Pill> : null}
       </div>
       {query.data ? (
-        <Content
+        <LessonContent
           key={lessonId}
-          course={course}
-          preview={query.data}
+          heading={<LessonHeading course={course} title={change(query.data).lesson.title} />}
+          preview={change(query.data)}
           onReload={() => query.refetch()}
         />
       ) : query.isError ? (
@@ -94,18 +99,17 @@ export function LessonPreview({
   )
 }
 
-function Content({
-  course,
+export function LessonContent({
+  heading,
   preview: { lesson, slides, quiz },
   onReload,
 }: {
-  course: CourseDetail
+  heading?: ReactNode
   preview: Preview
   /** New signed addresses. */
   onReload: () => Promise<unknown>
 }) {
   const [slideNo, setSlideNo] = useState(1)
-  const heading = <LessonHeading course={course} title={lesson.title} />
   const body = lesson.body ? (
     <div className="flex max-w-[720px] flex-col gap-4 wrap-anywhere">
       <RichText body={lesson.body} />

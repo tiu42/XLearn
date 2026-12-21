@@ -3,8 +3,6 @@ import type { FieldErrors } from 'react-hook-form'
 
 import { errorMessage } from '@/lib/problem'
 
-import type { CourseValues } from './form'
-
 export type SaveFailure = { id: number; messages: string[] }
 
 /** What the toast says after a save that did not go through. */
@@ -16,9 +14,9 @@ export function useSaveFailure() {
     failure,
     clear: () => setFailure(null),
     /** Fields refused by the form; it also moves to the first of them. */
-    showInvalid: (errors: FieldErrors<CourseValues>) =>
+    showInvalid: (errors: FieldErrors) =>
       show(Object.values(errors).flatMap((error) => error?.message?.toString() ?? [])),
     /** Refused by the server, or never reached it. */
-    showError: (error: Error) => show([errorMessage(error)]),
+    showError: (error: Error, message = errorMessage(error)) => show([message]),
   }
 }

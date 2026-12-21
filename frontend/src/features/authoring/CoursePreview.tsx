@@ -46,9 +46,9 @@ export function CoursePreview({
   ...overlay
 }: PreviewProps & { courseId: string }) {
   return (
-    <Overlay {...overlay} action={saveButton}>
+    <PreviewOverlay {...overlay} action={saveButton}>
       <Loaded courseId={courseId} change={(course) => toPreview(values, course, coverUrl)} />
-    </Overlay>
+    </PreviewOverlay>
   )
 }
 
@@ -61,7 +61,7 @@ export function SavedCoursePreview({
   onBack: () => void
 }) {
   return (
-    <Overlay
+    <PreviewOverlay
       notice={PREVIEW_NOTICE[course.status]}
       backLabel="Đóng"
       onBack={onBack}
@@ -74,7 +74,7 @@ export function SavedCoursePreview({
       }
     >
       <Loaded courseId={course.id} />
-    </Overlay>
+    </PreviewOverlay>
   )
 }
 
@@ -159,13 +159,14 @@ export function NewCoursePreview({
     instructors: [instructor],
   }
   return (
-    <Overlay {...overlay} action={saveButton}>
+    <PreviewOverlay {...overlay} action={saveButton}>
       <CourseDetailView course={toPreview(values, empty, coverUrl)} preview />
-    </Overlay>
+    </PreviewOverlay>
   )
 }
 
-function Overlay({
+/** Over the whole page, with the yellow bar on top. */
+export function PreviewOverlay({
   notice,
   backLabel = 'Quay lại chỉnh sửa',
   onBack,
