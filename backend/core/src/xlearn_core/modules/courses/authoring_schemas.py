@@ -17,7 +17,6 @@ from xlearn_core.common.db.models.content import (
 from xlearn_core.common.db.models.exam import ExamStatus
 from xlearn_core.common.pagination import PageInfo
 from xlearn_core.common.schemas import ApiModel
-from xlearn_core.modules.courses.schemas import CourseInstructorRef
 
 
 def _no_nul(value: str) -> str:
@@ -101,6 +100,7 @@ class AuthoringCourseRow(ApiModel):
     learner_count: int
     assigned_count: int
     completed_pct: float | None = Field(ge=0, le=100)
+    approved_question_count: int
     updated_at: datetime
 
 
@@ -134,6 +134,44 @@ class CourseExamRef(ApiModel):
     status: ExamStatus
 
 
+class AuthoringInstructor(ApiModel):
+    id: uuid.UUID
+    full_name: str
+    email: str
+    department_name: str | None
+    is_owner: bool
+
+
+class InstructorInput(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: uuid.UUID
+    is_owner: bool
+
+
+class InstructorsInput(ApiModel):
+    """Everyone who teaches the course from now on, exactly one of them the owner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    instructors: list[InstructorInput] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def _one_owner(self) -> Self:
+        if len({i.user_id for i in self.instructors}) != len(self.instructors):
+            raise ValueError("an instructor must not repeat")
+        if sum(i.is_owner for i in self.instructors) != 1:
+            raise ValueError("exactly one instructor owns the course")
+        return self
+
+
+class CourseDuplicateInput(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: Title
+    include_question_bank: bool = False
+
+
 class AuthoringCourse(ApiModel):
     id: uuid.UUID
     slug: str
@@ -157,6 +195,8 @@ class AuthoringCourse(ApiModel):
     exams: list[CourseExamRef]
     issues_certificate: bool
     certificate_validity_months: int | None
-    instructors: list[CourseInstructorRef]
+    instructors: list[AuthoringInstructor]
+    can_manage_instructors: bool
+    approved_question_count: int
     learner_count: int
     can_delete: bool

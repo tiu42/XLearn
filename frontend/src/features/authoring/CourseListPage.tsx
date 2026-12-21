@@ -1,20 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronDown, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 
 import { EmptyState } from '@/components/app/EmptyState'
+import { FilterMenu } from '@/components/app/FilterMenu'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Pagination } from '@/components/app/Pagination'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
+import { StatCards } from '@/components/app/StatCards'
 import { SearchBox } from '@/components/app/course/Toolbar'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { categoriesQuery } from '@/features/catalog/api'
 import { useCursorPager } from '@/lib/use-cursor-pager'
 
@@ -55,54 +50,7 @@ function Stats({ stats }: { stats: AuthoringCoursesPage['stats'] | undefined }) 
       caption: 'Trung bình các khóa đã xuất bản',
     },
   ]
-  return (
-    <dl className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map((card) => (
-        <div key={card.label} className="flex flex-col gap-1 rounded-2xl border bg-card p-4">
-          <dt className="text-[13px] leading-5 text-muted-foreground">{card.label}</dt>
-          <dd className="text-[26px] leading-[34px] font-bold">{card.value ?? '…'}</dd>
-          <dd className="min-h-[18px] text-xs leading-[18px] font-medium text-muted-foreground">
-            {stats ? card.caption : null}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-function CategoryFilter({
-  value,
-  onChange,
-}: {
-  value: string | undefined
-  onChange: (value: string | undefined) => void
-}) {
-  const options = categoryOptions(useQuery(categoriesQuery).data ?? [])
-  const current = options.find((o) => o.value === value)?.label.replace(/^– /, '')
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="s" className="border-input bg-surface font-medium">
-          <span className="max-w-56 truncate">
-            Danh mục: {value ? (current ?? 'Đang chọn') : 'Tất cả'}
-          </span>
-          <ChevronDown aria-hidden className="text-muted-foreground" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuRadioGroup
-          value={value ?? ''}
-          onValueChange={(next) => onChange(next || undefined)}
-        >
-          {[{ value: '', label: 'Tất cả' }, ...options].map((option) => (
-            <DropdownMenuRadioItem key={option.value} value={option.value} className="py-2 pl-2.5">
-              {option.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  return <StatCards cards={cards} />
 }
 
 type CourseListPageProps = {
@@ -125,6 +73,7 @@ export function CourseListPage({ search, onSearchChange }: CourseListPageProps) 
       cursor: pager.cursor,
     }),
   )
+  const categories = useQuery(categoriesQuery)
   const courses = query.data?.items
   const createButton = (
     <Button asChild size="m">
@@ -251,7 +200,9 @@ export function CourseListPage({ search, onSearchChange }: CourseListPageProps) 
             itemClassName="gap-2 px-3 text-sm font-medium aria-pressed:font-semibold"
           />
           <div className="ml-auto">
-            <CategoryFilter
+            <FilterMenu
+              label="Danh mục"
+              options={categoryOptions(categories.data ?? [])}
               value={search.category}
               onChange={(category) => onSearchChange({ category })}
             />

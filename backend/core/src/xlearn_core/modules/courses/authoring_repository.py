@@ -7,16 +7,16 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, delete, func, literal, or_, select
+from sqlalchemy import ColumnElement, case, delete, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.course_queries import CourseSearch, plain_search
+from xlearn_core.common.db.models.bank import Question, QuestionStatus
 from xlearn_core.common.db.models.content import (
     Category,
     ContentStatus,
     Course,
     CourseDepartment,
-    CourseInstructor,
     CourseStatus,
     Lesson,
     Module,
@@ -56,18 +56,6 @@ class AuthoringRow:
     course: Course
     category_name: str
     cursor: Cursor
-
-
-def managed_by(user_id: uuid.UUID, *, is_admin: bool) -> ColumnElement[bool]:
-    """Courses the user may manage: the ones they teach, or all for an admin (2.1)."""
-    if is_admin:
-        return Course.deleted_at.is_(None)
-    return and_(
-        Course.deleted_at.is_(None),
-        Course.id.in_(
-            select(CourseInstructor.course_id).where(CourseInstructor.user_id == user_id)
-        ),
-    )
 
 
 async def list_courses(
@@ -181,14 +169,20 @@ async def count_active(db: AsyncSession, course_ids: Collection[uuid.UUID]) -> t
     return row[0], row[1]
 
 
-async def get_course(
-    db: AsyncSession, managed: ColumnElement[bool], course_id: uuid.UUID, *, lock: bool = False
-) -> Course | None:
-    query = select(Course).where(Course.id == course_id, managed)
-    if lock:
-        # FOR UPDATE also holds back a learner joining at the same time (foreign key).
-        query = query.with_for_update(of=Course)
-    return await db.scalar(query)
+async def count_approved_questions(
+    db: AsyncSession, course_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """What duplicating a course can copy of its question bank (UC-15 1b)."""
+    rows = await db.execute(
+        select(Question.course_id, func.count())
+        .where(
+            Question.course_id.in_(course_ids),
+            Question.status == QuestionStatus.APPROVED,
+            Question.current_version_id.is_not(None),
+        )
+        .group_by(Question.course_id)
+    )
+    return {course_id: count for course_id, count in rows}
 
 
 async def list_department_ids(db: AsyncSession, course_id: uuid.UUID) -> list[uuid.UUID]:

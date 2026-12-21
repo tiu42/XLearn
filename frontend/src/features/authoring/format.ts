@@ -9,6 +9,13 @@ export const STATUS_LABEL: Record<CourseStatus, string> = {
   ARCHIVED: 'Lưu trữ',
 }
 
+/** What the page being previewed is to learners now. */
+export const PREVIEW_NOTICE: Record<CourseStatus, string> = {
+  DRAFT: 'Khóa là bản nháp, người học chưa thấy trang này.',
+  PUBLISHED: 'Đây là trang người học thấy trước khi tham gia.',
+  ARCHIVED: 'Khóa đang lưu trữ, không còn hiện trong danh mục.',
+}
+
 export const STATUS_TONE = {
   PUBLISHED: 'success',
   DRAFT: 'warning',

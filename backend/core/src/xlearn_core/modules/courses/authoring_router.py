@@ -15,13 +15,15 @@ from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.content import CourseStatus
 from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
-from xlearn_core.modules.courses import authoring
+from xlearn_core.modules.courses import authoring, duplication, instructors
 from xlearn_core.modules.courses.authoring_repository import AuthoringFilter
 from xlearn_core.modules.courses.authoring_schemas import (
     AuthoringCourse,
     AuthoringCoursesPage,
+    CourseDuplicateInput,
     CourseInput,
     CoursePatch,
+    InstructorsInput,
 )
 from xlearn_core.modules.courses.schemas import CourseDetail
 from xlearn_shared.problem import ProblemError
@@ -145,3 +147,32 @@ async def unarchive_course(
     user: Instructor, db: Db, response: Response, course_id: CourseId
 ) -> AuthoringCourse:
     return _tagged(response, await authoring.unarchive_course(db, user, course_id))
+
+
+@router.post(
+    "/courses/{courseId}/duplicate",
+    operation_id="duplicateCourse",
+    response_model=AuthoringCourse,
+    status_code=201,
+)
+async def duplicate_course(
+    user: Instructor, db: Db, response: Response, course_id: CourseId, data: CourseDuplicateInput
+) -> AuthoringCourse:
+    return _tagged(response, await duplication.duplicate_course(db, user, course_id, data))
+
+
+@router.put(
+    "/courses/{courseId}/instructors",
+    operation_id="setCourseInstructors",
+    response_model=AuthoringCourse,
+)
+async def set_course_instructors(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    course_id: CourseId,
+    data: InstructorsInput,
+    if_match: Annotated[str, Header()],
+) -> AuthoringCourse:
+    course = await instructors.set_instructors(db, user, course_id, data, if_match)
+    return _tagged(response, course)

@@ -208,7 +208,7 @@ async def _detail(
         quiz_count=sum(lesson.type == LessonType.QUIZ for lesson in lessons),
         instructors=[
             CourseInstructorRef(id=user.id, full_name=user.full_name, department_name=department)
-            for user, department in await repository.list_instructors(db, course.id)
+            for user, department, _ in await repository.list_instructors(db, course.id)
         ],
         modules=modules,
         enrollment=CourseDetailEnrollment(

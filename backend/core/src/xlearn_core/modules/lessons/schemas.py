@@ -7,7 +7,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from xlearn_core.common.db.models.content import LessonType
+from xlearn_core.common.db.models.content import LessonType, QuizGradingMethod
 from xlearn_core.common.db.models.learning import ProgressStatus
 from xlearn_core.common.schemas import ApiModel
 from xlearn_core.common.video_checkpoints import CheckpointMarker
@@ -51,3 +51,22 @@ class SlideLearnerView(ApiModel):
 class SlideDeckLearnerView(ApiModel):
     lesson_id: uuid.UUID
     slides: list[SlideLearnerView]
+
+
+class QuizPreview(ApiModel):
+    """The settings of a quiz as its page tells learners; the questions are not shown."""
+
+    question_count: int
+    total_points: float
+    pass_score: float
+    time_limit_minutes: int | None
+    max_attempts: int | None
+    grading_method: QuizGradingMethod
+    opens_at: datetime | None
+    closes_at: datetime | None
+
+
+class LessonPreview(ApiModel):
+    lesson: LessonLearnerView
+    slides: list[SlideLearnerView]
+    quiz: QuizPreview | None

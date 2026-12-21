@@ -37,7 +37,44 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    lessonPreview:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      get:
+        tags: [Lessons]
+        operationId: previewLesson
+        summary: 'Xem trước một bài của khóa mình phụ trách (UC-15 bước 5)'
+        description: 'Bản nháp nếu có, không thì bản đã xuất bản; mở được mọi bài chưa lưu trữ, không theo thứ tự mở khóa, không ghi tiến độ. Bài QUIZ chỉ có thông tin thiết lập.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.lessons, content.lesson_revisions, content.slides, content.quizzes
+        responses:
+          '200': { description: Nội dung bài, content: { application/json: { schema: { $ref: '#/components/schemas/LessonPreview' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
   schemas:
+    LessonPreview:
+      type: object
+      required: [lesson, slides, quiz]
+      properties:
+        lesson: { $ref: '#/components/schemas/LessonLearnerView' }
+        slides: { type: array, items: { $ref: '#/components/schemas/SlideLearnerView' } }
+        quiz: { oneOf: [ { $ref: '#/components/schemas/QuizPreview' }, { type: 'null' } ] }
+    QuizPreview:
+      type: object
+      x-db-table: content.quizzes, content.quiz_slots
+      required: [questionCount, totalPoints, passScore, timeLimitMinutes, maxAttempts, gradingMethod, opensAt, closesAt]
+      properties:
+        questionCount: { type: integer }
+        totalPoints: { type: number }
+        passScore: { type: number }
+        timeLimitMinutes: { type: [integer, 'null'] }
+        maxAttempts: { type: [integer, 'null'], description: null = không giới hạn }
+        gradingMethod: { $ref: './quizzes.yaml#/components/schemas/GradingMethod' }
+        opensAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        closesAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
     SlideDeckLearnerView:
       type: object
       x-db-table: content.slide_decks, content.slides

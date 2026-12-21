@@ -3,7 +3,7 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { Check, ChevronDown } from 'lucide-react'
 
 import { spacesOf, type Space } from '@/components/app/spaces'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { PersonAvatar } from '@/components/app/Person'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,16 +15,6 @@ import {
 import { cn } from '@/lib/utils'
 
 import { logout, type Me } from './api'
-
-/** Vietnamese names end with the given name: "Nguyễn Minh Anh" → "MA" (as in Figma). */
-function initials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('')
-}
 
 /** Line under the name, by space (Figma 318:17170, 346:18053, 356:20400). */
 function subtitle(me: Me, space: Space): string {
@@ -58,11 +48,7 @@ export function UserMenu({ me, space, collapsed }: UserMenuProps) {
           collapsed ? 'p-1' : 'w-full border bg-surface p-3',
         )}
       >
-        <Avatar className="size-9 after:hidden">
-          <AvatarFallback className="bg-brand-subtle text-[13px] font-semibold text-primary-700">
-            {initials(me.displayName)}
-          </AvatarFallback>
-        </Avatar>
+        <PersonAvatar name={me.displayName} />
         {collapsed ? null : (
           <>
             <span className="min-w-0 flex-1 leading-normal">

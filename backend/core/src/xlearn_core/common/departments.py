@@ -24,3 +24,14 @@ def own_and_above(user_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
         select(Department.id, Department.parent_id).join(own, Department.id == own.c.parent_id)
     )
     return select(tree.c.id)
+
+
+def with_below(department_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
+    """Ids of the department and every one below it."""
+    root = (
+        select(Department.id)
+        .where(Department.id == department_id)
+        .cte("with_below", recursive=True)
+    )
+    tree = root.union(select(Department.id).join(root, Department.parent_id == root.c.id))
+    return select(tree.c.id)

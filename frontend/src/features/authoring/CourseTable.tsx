@@ -95,6 +95,7 @@ function Row({ course }: { course: AuthoringCourseRow }) {
         <CourseActionsMenu
           course={course}
           canDelete={course.learnerCount === 0}
+          withPreview
           className="relative z-10"
         />
       </td>

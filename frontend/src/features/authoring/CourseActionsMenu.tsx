@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Archive, ArchiveRestore, Ellipsis, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Archive, ArchiveRestore, Copy, Ellipsis, Eye, Trash2 } from 'lucide-react'
 
 import {
   AlertDialog,
@@ -19,6 +19,8 @@ import {
 import { errorMessage } from '@/lib/problem'
 
 import { useCourseAction, type CourseAction, type CourseStatus, type LoadedCourse } from './api'
+import { SavedCoursePreview } from './CoursePreview'
+import { DuplicateDialog, type DuplicableCourse } from './DuplicateDialog'
 
 const TEXT: Record<
   CourseAction,
@@ -48,15 +50,20 @@ const TEXT: Record<
 
 const ITEM = 'gap-2.5 px-2.5 py-2'
 
-/** "⋯": archive, restore or delete, each asked about first (UC-15 6c). */
+/** "⋯": preview and duplicate, then archive, restore or delete, each asked about first (UC-15). */
 export function CourseActionsMenu({
   course,
   canDelete,
+  withPreview = false,
+  hasUnsavedChanges,
   onDone,
   className,
 }: {
-  course: { id: string; title: string; status: CourseStatus }
+  course: DuplicableCourse & { status: CourseStatus }
   canDelete: boolean
+  /** The edit page has its own button, for what is in the form. */
+  withPreview?: boolean
+  hasUnsavedChanges?: boolean
   /** With the course as it is now, or null once deleted. */
   onDone?: (result: LoadedCourse | null) => void
   className?: string
@@ -66,6 +73,11 @@ export function CourseActionsMenu({
   // Kept while the dialog closes, so that its text does not jump.
   const [action, setAction] = useState<CourseAction>('archive')
   const text = TEXT[action]
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [previewing, setPreviewing] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
+  /** A new form each time it opens. */
+  const [copies, setCopies] = useState(0)
 
   function ask(next: CourseAction) {
     mutation.reset()
@@ -78,6 +90,7 @@ export function CourseActionsMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
+            ref={trigger}
             variant="ghost"
             size="icon-lg"
             aria-label={`Thao tác với khóa ${course.title}`}
@@ -87,6 +100,22 @@ export function CourseActionsMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
+          {withPreview ? (
+            <DropdownMenuItem className={ITEM} onSelect={() => setPreviewing(true)}>
+              <Eye />
+              Xem trước
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem
+            className={ITEM}
+            onSelect={() => {
+              setCopies(copies + 1)
+              setDuplicating(true)
+            }}
+          >
+            <Copy />
+            Nhân bản
+          </DropdownMenuItem>
           {course.status === 'PUBLISHED' ? (
             <DropdownMenuItem className={ITEM} onSelect={() => ask('archive')}>
               <Archive />
@@ -111,6 +140,22 @@ export function CourseActionsMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
+      {previewing ? (
+        <SavedCoursePreview
+          course={course}
+          onBack={() => {
+            setPreviewing(false)
+            setTimeout(() => trigger.current?.focus({ preventScroll: true }))
+          }}
+        />
+      ) : null}
+      <DuplicateDialog
+        key={copies}
+        course={course}
+        hasUnsavedChanges={hasUnsavedChanges}
+        open={duplicating}
+        onOpenChange={setDuplicating}
+      />
       <AlertDialog open={open} onOpenChange={(next) => !mutation.isPending && setOpen(next)}>
         <AlertDialogContent>
           <AlertDialogTitle>{text.title}</AlertDialogTitle>

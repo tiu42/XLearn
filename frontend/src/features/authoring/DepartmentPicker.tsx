@@ -2,40 +2,40 @@ import type { Ref } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { Checkbox } from '@/components/ui/checkbox'
+import { cn } from '@/lib/utils'
 
-import { departmentsQuery, type Department } from './api'
+import { departmentsQuery } from './api'
+import { departmentTree, plain, type DepartmentNode } from './departments'
 
-type Node = { department: Department; depth: number; ancestors: string[] }
-
-/** The tree, flattened top down. Closed departments only when already chosen. */
-function flatten(departments: Department[], chosen: string[]): Node[] {
-  const known = new Set(departments.map((d) => d.id))
-  const walk = (parentId: string | null, depth: number, ancestors: string[]): Node[] =>
-    departments
-      .filter((d) => (d.parentId && known.has(d.parentId) ? d.parentId : null) === parentId)
-      .flatMap((department) => [
-        { department, depth, ancestors },
-        ...walk(department.id, depth + 1, [...ancestors, department.id]),
-      ])
-  return walk(null, 0, []).filter(
-    ({ department }) => department.isActive || chosen.includes(department.id),
-  )
-}
-
-/** Choosing a department covers the ones below it (Q-13), shown ticked and locked. */
+/**
+ * Choosing a department covers the ones below it (Q-13), shown ticked and locked, unless
+ * `includeSub` is false.
+ */
 export function DepartmentPicker({
   ref,
+  label,
   value,
   onChange,
+  includeSub = true,
+  q = '',
+  showUsers = false,
   invalid,
   describedBy,
+  className,
 }: {
   /** Focused when the form is sent without a department. */
   ref?: Ref<HTMLDivElement>
+  label: string
   value: string[]
   onChange: (value: string[]) => void
+  includeSub?: boolean
+  /** Shows only the departments whose name matches. */
+  q?: string
+  /** With how many people each has, the ones below included when they are covered. */
+  showUsers?: boolean
   invalid?: boolean
   describedBy?: string
+  className?: string
 }) {
   const query = useQuery(departmentsQuery)
   if (!query.data) {
@@ -45,12 +45,21 @@ export function DepartmentPicker({
       </p>
     )
   }
-  const nodes = flatten(query.data, value)
+  const nodes = departmentTree(query.data, value)
+  const wanted = plain(q.trim())
+  const shown = wanted ? nodes.filter((n) => plain(n.department.name).includes(wanted)) : nodes
+  const users = ({ department: { id, userCount } }: DepartmentNode) =>
+    includeSub
+      ? nodes.reduce(
+          (sum, n) => sum + (n.ancestors.includes(id) ? n.department.userCount : 0),
+          userCount,
+        )
+      : userCount
 
-  function toggle({ department }: Node, checked: boolean) {
+  function toggle({ department }: DepartmentNode, checked: boolean) {
     if (!checked) return onChange(value.filter((id) => id !== department.id))
     const covered = new Set(
-      nodes.filter((n) => n.ancestors.includes(department.id)).map((n) => n.department.id),
+      nodes.filter((n) => includeSub && n.ancestors.includes(department.id)).map((n) => n.department.id),
     )
     onChange([...value.filter((id) => !covered.has(id)), department.id])
   }
@@ -60,14 +69,22 @@ export function DepartmentPicker({
       ref={ref}
       tabIndex={-1}
       role="group"
-      aria-label="Phòng ban được tự đăng ký"
+      aria-label={label}
       aria-describedby={describedBy}
       data-invalid={invalid || undefined}
-      className="flex max-h-64 flex-col overflow-y-auto rounded-[10px] border border-input p-1.5 outline-none focus:ring-3 focus:ring-ring/50 data-invalid:border-destructive"
+      className={cn(
+        'flex max-h-64 flex-col overflow-y-auto rounded-[10px] border border-input p-1.5 outline-none focus:ring-3 focus:ring-ring/50 data-invalid:border-destructive',
+        className,
+      )}
     >
-      {nodes.map((node) => {
+      {shown.length === 0 ? (
+        <p className="px-2 py-6 text-center text-[13px] leading-5 text-muted-foreground">
+          Không có phòng ban phù hợp.
+        </p>
+      ) : null}
+      {shown.map((node) => {
         const { id, name, isActive } = node.department
-        const covered = node.ancestors.some((ancestor) => value.includes(ancestor))
+        const covered = includeSub && node.ancestors.some((ancestor) => value.includes(ancestor))
         return (
           <label
             key={id}
@@ -83,6 +100,11 @@ export function DepartmentPicker({
               {name}
               {isActive ? null : ' (ngừng hoạt động)'}
             </span>
+            {showUsers ? (
+              <span className="ml-auto text-[13px] whitespace-nowrap text-muted-foreground">
+                {users(node)} người
+              </span>
+            ) : null}
           </label>
         )
       })}

@@ -18,6 +18,8 @@ type OutlineListProps = {
   /** The side panel of the lesson page (Figma 318:18455): no borders, one line per title. */
   compact?: boolean
   onNavigate?: () => void
+  /** Opens any lesson through this instead of a link (preview of the course). */
+  onOpenLesson?: (lessonId: string) => void
 }
 
 /** Modules and lessons of a course, on its page and beside a lesson. */
@@ -27,6 +29,7 @@ export function OutlineList({
   initiallyOpenId = currentId,
   compact = false,
   onNavigate,
+  onOpenLesson,
 }: OutlineListProps) {
   const { modules } = course
   const moduleOf = (id: string | null) => modules.find((m) => m.lessons.some((l) => l.id === id))?.id
@@ -57,6 +60,7 @@ export function OutlineList({
         currentId={currentId}
         compact={compact}
         onNavigate={onNavigate}
+        onOpenLesson={onOpenLesson}
       />
     )
     return isFlat(course) ? (
@@ -153,12 +157,14 @@ function Lessons({
   currentId,
   compact,
   onNavigate,
+  onOpenLesson,
 }: {
   course: CourseDetail
   module: ModuleOutline
   currentId: string | null
   compact: boolean
   onNavigate: (() => void) | undefined
+  onOpenLesson: ((lessonId: string) => void) | undefined
 }) {
   const member = membership(course)
   const labels = lessonLabels(course)
@@ -184,9 +190,10 @@ function Lessons({
             prerequisite={
               lesson.prerequisiteLessonId ? titles.get(lesson.prerequisiteLessonId) : undefined
             }
-            canOpen={member !== null && !lesson.locked}
+            canOpen={onOpenLesson !== undefined || (member !== null && !lesson.locked)}
             compact={compact}
             onNavigate={onNavigate}
+            onOpen={onOpenLesson && (() => onOpenLesson(lesson.id))}
           />
         </li>
       ))}
@@ -211,6 +218,7 @@ function LessonRow({
   canOpen,
   compact,
   onNavigate,
+  onOpen,
 }: {
   slug: string
   lesson: LessonOutline
@@ -220,6 +228,7 @@ function LessonRow({
   canOpen: boolean
   compact: boolean
   onNavigate: (() => void) | undefined
+  onOpen: (() => void) | undefined
 }) {
   const { Icon, className } = ICON[state]
   const row = cn(
@@ -267,17 +276,25 @@ function LessonRow({
     </>
   )
   if (!canOpen) return <div className={row}>{content}</div>
+  const openable = cn(
+    row,
+    'outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+    state !== 'current' && (compact ? 'hover:bg-subtle' : 'hover:bg-background'),
+  )
+  if (onOpen) {
+    return (
+      <button type="button" onClick={onOpen} className={cn(openable, 'w-full text-left')}>
+        {content}
+      </button>
+    )
+  }
   return (
     <Link
       to="/learn/$slug/lessons/$lessonId"
       params={{ slug, lessonId: lesson.id }}
       onClick={onNavigate}
       aria-current={compact && state === 'current' ? 'page' : undefined}
-      className={cn(
-        row,
-        'outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-        state !== 'current' && (compact ? 'hover:bg-subtle' : 'hover:bg-background'),
-      )}
+      className={openable}
     >
       {content}
     </Link>

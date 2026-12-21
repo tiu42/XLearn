@@ -6,6 +6,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 
+import { categoriesQuery } from '@/features/catalog/api'
 import { api } from '@/lib/api'
 import type { components, paths } from '@/lib/api-client/client'
 import { ApiError, toApiError } from '@/lib/problem'
@@ -16,6 +17,10 @@ export type AuthoringCoursesPage = components['schemas']['AuthoringCoursesPage']
 export type CourseInput = components['schemas']['CourseInput']
 export type CoursePatch = components['schemas']['CoursePatch']
 export type CourseStatus = components['schemas']['CourseStatus']
+export type AuthoringInstructor = components['schemas']['AuthoringInstructor']
+export type DuplicateInput = components['schemas']['CourseDuplicateInput']
+export type InstructorsInput = components['schemas']['InstructorsInput']
+export type LessonPreview = components['schemas']['LessonPreview']
 export type Department = components['schemas']['Department']
 export type AuthoringCoursesParams = NonNullable<
   paths['/authoring/courses']['get']['parameters']['query']
@@ -42,7 +47,7 @@ export const authoringCoursesQuery = (params: AuthoringCoursesParams) =>
     placeholderData: keepPreviousData,
   })
 
-/** Read again each time the form opens, and never behind the back of someone typing in it. */
+/** Read by the route before the form opens, and never behind the back of someone typing in it. */
 export const authoringCourseQuery = (courseId: string) =>
   queryOptions({
     queryKey: ['authoring', 'course', courseId],
@@ -54,12 +59,27 @@ export const authoringCourseQuery = (courseId: string) =>
       if (!data) throw toApiError(response, error)
       return loaded(data, response)
     },
-    gcTime: 0,
+    gcTime: 60_000,
+    refetchOnMount: false,
+    retryOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: (failures, error) =>
       failures < 1 && !(error instanceof ApiError && error.status < 500),
   })
+
+/**
+ * Before the form opens: the course as it is now (a hover just before counts), so that a save does
+ * not meet a conflict. Leaves an open form alone: new data would start it again. Never throws.
+ */
+export async function loadCourseForm(queryClient: QueryClient, courseId: string) {
+  const options = authoringCourseQuery(courseId)
+  if (queryClient.getQueryCache().find({ queryKey: options.queryKey })?.isActive()) return
+  await Promise.all([
+    queryClient.prefetchQuery({ ...options, staleTime: 5_000 }),
+    queryClient.prefetchQuery(categoriesQuery),
+  ])
+}
 
 /** Closed ones too: a course may still name one. */
 export const departmentsQuery = queryOptions({
@@ -74,16 +94,18 @@ export const departmentsQuery = queryOptions({
   staleTime: 5 * 60_000,
 })
 
-/** The lists, and what learners see of the course. Not the form's own query. */
-function refreshLists(queryClient: QueryClient) {
+/** The lists, and what learners see of the course. An open form keeps what it has. */
+export function refreshLists(queryClient: QueryClient) {
   for (const queryKey of [
     ['authoring', 'courses'],
+    ['authoring', 'course-summary'],
     ['catalog'],
     ['course'],
     ['me', 'enrollments'],
   ]) {
     void queryClient.invalidateQueries({ queryKey })
   }
+  void queryClient.invalidateQueries({ queryKey: ['authoring', 'course'], refetchType: 'none' })
 }
 
 export async function uploadCover(courseId: string, file: File): Promise<LoadedCourse> {
@@ -197,6 +219,73 @@ export const coursePreviewQuery = (courseId: string) =>
     retry: (failures, error) =>
       failures < 1 && !(error instanceof ApiError && error.status < 500),
   })
+
+/** UC-15 step 5: any lesson of the course, drafts too. */
+export const lessonPreviewQuery = (lessonId: string) =>
+  queryOptions({
+    queryKey: ['authoring', 'lesson-preview', lessonId],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/authoring/lessons/{lessonId}/preview', {
+        params: { path: { lessonId } },
+        signal,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    // Reading again would restart the video: its address changes each time.
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: (failures, error) =>
+      failures < 1 && !(error instanceof ApiError && error.status < 500),
+  })
+
+/** UC-15 1b. Resolves to the new draft. */
+export function useDuplicateCourse(courseId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: DuplicateInput): Promise<AuthoringCourse> => {
+      const { data, error, response } = await api.POST('/courses/{courseId}/duplicate', {
+        params: { path: { courseId } },
+        body: input,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    onSuccess: () => refreshLists(queryClient),
+  })
+}
+
+/** People who may teach a course. */
+export const instructorsQuery = (q: string) =>
+  queryOptions({
+    queryKey: ['instructors', q],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/instructors', {
+        params: { query: { q: q || undefined, limit: 20 } },
+        signal,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+  })
+
+export function useSetInstructors(courseId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      instructors,
+      etag,
+    }: InstructorsInput & { etag: string }): Promise<LoadedCourse> => {
+      const { data, error, response } = await api.PUT('/courses/{courseId}/instructors', {
+        params: { path: { courseId }, header: { 'If-Match': etag } },
+        body: { instructors },
+      })
+      if (!data) throw toApiError(response, error)
+      return loaded(data, response)
+    },
+    onSuccess: () => refreshLists(queryClient),
+  })
+}
 
 export type CourseAction = 'archive' | 'unarchive' | 'delete'
 

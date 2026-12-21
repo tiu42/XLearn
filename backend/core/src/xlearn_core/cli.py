@@ -31,6 +31,16 @@ DEV_USERS: list[tuple[str, str, list[AppRole], bool]] = [
     ("multi@x.internal", "Lê Đa Vai Trò", [AppRole.INSTRUCTOR, AppRole.ADMIN], False),
     # Must change the password at first login (UC-01 6a).
     ("newbie@x.internal", "Phạm Nhân Viên Mới", [], True),
+    # People to assign to courses (UC-15 step 7), and one more to share a course with.
+    ("instructor2@x.internal", "Hoàng Thu Trang", [AppRole.INSTRUCTOR], False),
+    ("an.le@x.internal", "Lê Hoài An", [], False),
+    ("binh.vu@x.internal", "Vũ Thanh Bình", [], False),
+    ("chi.do@x.internal", "Đỗ Kim Chi", [], False),
+    ("dung.bui@x.internal", "Bùi Tiến Dũng", [], False),
+    ("ha.dang@x.internal", "Đặng Thu Hà", [], False),
+    ("khoa.ngo@x.internal", "Ngô Đăng Khoa", [], False),
+    ("linh.pham@x.internal", "Phạm Khánh Linh", [], False),
+    ("nam.tran@x.internal", "Trần Hải Nam", [], False),
 ]
 
 

@@ -1,20 +1,25 @@
-"""A lesson as learners see it (UC-05 step 2, UC-06 step 2)."""
+"""A lesson as learners see it (UC-05 step 2, UC-06 step 2), and previewed by who teaches it
+(UC-15 step 5)."""
 
 from __future__ import annotations
 
 import uuid
 
+from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.db.models.content import LessonType
+from xlearn_core.common.auth.deps import CurrentUser
+from xlearn_core.common.db.models.content import LessonType, Slide
 from xlearn_core.common.db.models.learning import ProgressStatus
 from xlearn_core.common.lesson_access import open_lesson
 from xlearn_core.common.lesson_video import main_video
 from xlearn_core.common.storage import signed_url
-from xlearn_core.common.video_checkpoints import markers
+from xlearn_core.common.video_checkpoints import CheckpointState, markers
 from xlearn_core.modules.lessons import repository
 from xlearn_core.modules.lessons.schemas import (
     LessonLearnerView,
+    LessonPreview,
+    QuizPreview,
     SlideDeckLearnerView,
     SlideLearnerView,
     VideoFormat,
@@ -71,13 +76,75 @@ async def get_lesson_slides(
         raise ProblemError(404, "NOT_FOUND", "Bài học này không có slide")
     return SlideDeckLearnerView(
         lesson_id=lesson_id,
-        slides=[
-            SlideLearnerView(
-                position=slide.position,
-                image_url=signed_url(image_key),
-                title=slide.title,
-                text_content=slide.text_content or "",
+        slides=[_slide(row) for row in await repository.list_accepted_slides(db, lesson_id)],
+    )
+
+
+def _slide(row: Row[Slide, str]) -> SlideLearnerView:
+    slide, image_key = row
+    return SlideLearnerView(
+        position=slide.position,
+        image_url=signed_url(image_key),
+        title=slide.title,
+        text_content=slide.text_content or "",
+    )
+
+
+async def preview_lesson(
+    db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID
+) -> LessonPreview:
+    """UC-15 step 5: any lesson of a course the user manages, its draft when it has one.
+    Nothing is written, no order of lessons is kept and the video can be moved freely."""
+    lesson = await repository.find_managed_lesson(db, user, lesson_id)
+    if lesson is None:
+        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy bài học")
+    revision_id = lesson.draft_revision_id or lesson.published_revision_id
+    revision = await repository.find_revision(db, revision_id) if revision_id else None
+    video = await main_video(db, lesson.id) if lesson.type == LessonType.VIDEO else None
+    slides = (
+        await repository.list_preview_slides(db, lesson.id)
+        if lesson.type == LessonType.SLIDES
+        else []
+    )
+    quiz = await repository.find_quiz(db, lesson.id) if lesson.type == LessonType.QUIZ else None
+    return LessonPreview(
+        lesson=LessonLearnerView(
+            id=lesson.id,
+            course_id=lesson.course_id,
+            title=lesson.title,
+            type=lesson.type,
+            body=revision.body if revision else None,
+            updated_at=(revision.published_at or revision.created_at) if revision else None,
+            progress_status=ProgressStatus.NOT_STARTED,
+            resume_block_index=None,
+            resume_slide_no=None,
+            resume_position_ms=None,
+            video=VideoLearnerView(
+                url=signed_url(video.storage_key),
+                format=VideoFormat.MP4,
+                duration_ms=video.duration_ms or 0,
+                max_position_ms=0,
+                allow_seek_forward=True,
+                # What the instructor may have answered as a learner is not theirs to see here.
+                checkpoints=[
+                    marker.model_copy(update={"state": CheckpointState.PENDING})
+                    for marker in await markers(db, user.user_id, lesson.id)
+                ],
             )
-            for slide, image_key in await repository.list_accepted_slides(db, lesson_id)
-        ],
+            if video
+            else None,
+        ),
+        slides=[_slide(row) for row in slides],
+        quiz=QuizPreview(
+            question_count=quiz[1],
+            total_points=float(quiz[2]),
+            pass_score=float(quiz[0].pass_score),
+            time_limit_minutes=quiz[0].time_limit_minutes,
+            max_attempts=quiz[0].max_attempts,
+            grading_method=quiz[0].grading_method,
+            opens_at=quiz[0].opens_at,
+            closes_at=quiz[0].closes_at,
+        )
+        if quiz
+        else None,
     )
