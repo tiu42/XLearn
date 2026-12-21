@@ -5,12 +5,13 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Header, Path, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.auth.deps import AuthenticatedUser, CurrentUser, require_roles
 from xlearn_core.common.db.session import get_session
-from xlearn_core.modules.lessons import service
+from xlearn_core.modules.lessons import authoring, service
+from xlearn_core.modules.lessons.authoring_schemas import AuthoringLesson, LessonPatch
 from xlearn_core.modules.lessons.schemas import (
     LessonLearnerView,
     LessonPreview,
@@ -20,6 +21,7 @@ from xlearn_core.modules.lessons.schemas import (
 router = APIRouter(tags=["Lessons"])
 
 Db = Annotated[AsyncSession, Depends(get_session)]
+Instructor = Annotated[CurrentUser, Depends(require_roles("INSTRUCTOR"))]
 
 
 @router.get("/lessons/{lessonId}", operation_id="getLesson", response_model=LessonLearnerView)
@@ -46,8 +48,39 @@ async def get_lesson_slides(
     response_model=LessonPreview,
 )
 async def preview_lesson(
-    user: Annotated[CurrentUser, Depends(require_roles("INSTRUCTOR"))],
+    user: Instructor,
     db: Db,
     lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
 ) -> LessonPreview:
     return await service.preview_lesson(db, user, lesson_id)
+
+
+def _tagged(response: Response, lesson: AuthoringLesson) -> AuthoringLesson:
+    response.headers["ETag"] = authoring.etag(lesson.updated_at)
+    return lesson
+
+
+@router.get(
+    "/authoring/lessons/{lessonId}",
+    operation_id="getAuthoringLesson",
+    response_model=AuthoringLesson,
+)
+async def get_authoring_lesson(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+) -> AuthoringLesson:
+    return _tagged(response, await authoring.get_lesson(db, user, lesson_id))
+
+
+@router.patch("/lessons/{lessonId}", operation_id="updateLesson", response_model=AuthoringLesson)
+async def update_lesson(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+    patch: LessonPatch,
+    if_match: Annotated[str, Header()],
+) -> AuthoringLesson:
+    return _tagged(response, await authoring.update_lesson(db, user, lesson_id, patch, if_match))
