@@ -8,12 +8,18 @@ from collections.abc import Collection
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import certificates
 from xlearn_core.common.course_queries import visible_lesson
-from xlearn_core.common.db.models.content import CompletionRule, Lesson, Module
+from xlearn_core.common.db.models.content import (
+    CompletionRule,
+    Course,
+    CourseStatus,
+    Lesson,
+    Module,
+)
 from xlearn_core.common.db.models.learning import (
     Enrollment,
     EnrollmentStatus,
@@ -75,24 +81,26 @@ async def complete(
 async def count_for_completion(db: AsyncSession, enrollment: Enrollment) -> tuple[int, int]:
     """(finished, total) lessons that count: the required ones, or all of them in a course
     where every lesson is optional."""
-    done = func.count().filter(LessonProgress.status == ProgressStatus.COMPLETED)
-    required = Lesson.is_required
-    row = (
+    lessons = await _counted_lessons(db, enrollment.course_id)
+    done = await db.scalar(_count_done(lessons).where(LessonProgress.user_id == enrollment.user_id))
+    return done or 0, len(lessons)
+
+
+async def _counted_lessons(db: AsyncSession, course_id: uuid.UUID) -> list[uuid.UUID]:
+    rows = (
         await db.execute(
-            select(done.filter(required), func.count().filter(required), done, func.count())
-            .select_from(Lesson)
+            select(Lesson.id, Lesson.is_required)
             .join(Module, Module.id == Lesson.module_id)
-            .outerjoin(
-                LessonProgress,
-                and_(
-                    LessonProgress.lesson_id == Lesson.id,
-                    LessonProgress.user_id == enrollment.user_id,
-                ),
-            )
-            .where(Lesson.course_id == enrollment.course_id, visible_lesson())
+            .where(Lesson.course_id == course_id, visible_lesson())
         )
-    ).one()
-    return (row[0], row[1]) if row[1] else (row[2], row[3])
+    ).all()
+    return [id_ for id_, required in rows if required] or [id_ for id_, _ in rows]
+
+
+def _count_done(lessons: Collection[uuid.UUID]) -> Select[int]:
+    return select(func.count()).where(
+        LessonProgress.lesson_id.in_(lessons), LessonProgress.status == ProgressStatus.COMPLETED
+    )
 
 
 async def _update_course_progress(db: AsyncSession, opened: OpenLesson, now: datetime) -> None:
@@ -102,8 +110,43 @@ async def _update_course_progress(db: AsyncSession, opened: OpenLesson, now: dat
     if enrollment.status == EnrollmentStatus.COMPLETED:
         return
     done, total = await count_for_completion(db, enrollment)
+    await _set_course_progress(db, enrollment, opened.course, done, total, now)
+
+
+async def recount_course(db: AsyncSession, course: Course, now: datetime) -> None:
+    """After the lessons that count have changed (UC-16): progress is otherwise only worked out
+    when a lesson is finished, so whoever had done all the others would never reach 100 %.
+    Finished courses stay finished."""
+    if course.status == CourseStatus.DRAFT:
+        return
+    await db.flush()
+    enrollments = (
+        await db.scalars(
+            select(Enrollment)
+            .where(Enrollment.course_id == course.id, Enrollment.status == EnrollmentStatus.ACTIVE)
+            .order_by(Enrollment.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).all()
+    lessons = await _counted_lessons(db, course.id)
+    if not lessons:
+        return
+    counts = await db.execute(
+        _count_done(lessons).add_columns(LessonProgress.user_id).group_by(LessonProgress.user_id)
+    )
+    done = {user_id: count for count, user_id in counts}
+    for enrollment in enrollments:
+        await _set_course_progress(
+            db, enrollment, course, done.get(enrollment.user_id, 0), len(lessons), now
+        )
+
+
+async def _set_course_progress(
+    db: AsyncSession, enrollment: Enrollment, course: Course, done: int, total: int, now: datetime
+) -> None:
     enrollment.progress_pct = round(Decimal(100 * done) / total, 2)
-    if done == total and opened.course.completion_rule == CompletionRule.ALL_LESSONS:
+    if done == total and course.completion_rule == CompletionRule.ALL_LESSONS:
         enrollment.status = EnrollmentStatus.COMPLETED
         enrollment.completed_at = now
-        await certificates.issue_for_course(db, enrollment.user_id, opened.course, now)
+        await certificates.issue_for_course(db, enrollment.user_id, course, now)
