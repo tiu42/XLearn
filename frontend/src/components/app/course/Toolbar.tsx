@@ -24,10 +24,12 @@ export function Toolbar({ left, children }: { left: ReactNode; children: ReactNo
 export function SearchBox({
   value,
   placeholder,
+  className,
   onChange,
 }: {
   value: string
   placeholder: string
+  className?: string
   onChange: (value: string) => void
 }) {
   const [draft, setDraft] = useState(value)
@@ -49,9 +51,10 @@ export function SearchBox({
   return (
     <form
       role="search"
-      className="relative w-full sm:w-[300px]"
+      className={cn('relative w-full sm:w-[300px]', className)}
       onSubmit={(e) => {
         e.preventDefault()
+        e.stopPropagation() // in a dialog over a form, React would send that form too
         commit(draft, 0)
       }}
     >
