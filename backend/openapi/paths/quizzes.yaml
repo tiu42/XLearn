@@ -162,6 +162,79 @@ components:
       description: Thứ tự câu trong lượt, từ 1
       schema: { type: integer, minimum: 1, maximum: 1000 }
   schemas:
+    QuizSettings:
+      type: object
+      x-db-table: content.lessons, content.quizzes
+      additionalProperties: false
+      required: [opensAt, closesAt, timeLimitMinutes, maxAttempts, gradingMethod, passScore, shuffleQuestions, shuffleOptions, reviewPolicy, reviewShowCorrectness, reviewShowAnswer, reviewShowExplanation]
+      properties:
+        opensAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        closesAt: { description: Sau opensAt, oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        timeLimitMinutes: { type: [integer, 'null'], minimum: 1, maximum: 1440 }
+        maxAttempts: { type: [integer, 'null'], minimum: 1, maximum: 100, description: null = không giới hạn }
+        gradingMethod: { $ref: '#/components/schemas/GradingMethod' }
+        passScore: { type: number, minimum: 0, description: Không quá tổng điểm các câu }
+        shuffleQuestions: { type: boolean }
+        shuffleOptions: { type: boolean }
+        reviewPolicy: { $ref: '#/components/schemas/ReviewPolicy' }
+        reviewShowCorrectness: { type: boolean }
+        reviewShowAnswer: { type: boolean }
+        reviewShowExplanation: { type: boolean }
+    QuizSlotInput:
+      type: object
+      description: 'Đúng một trong hai: câu cố định (questionId) hoặc một câu ngẫu nhiên của topic (topicId)'
+      additionalProperties: false
+      required: [questionId, topicId, points]
+      properties:
+        questionId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        topicId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        points: { type: number, exclusiveMinimum: 0, maximum: 1000 }
+    QuizDraft:
+      type: object
+      description: 'Chỉ bài QUIZ; cả thiết lập và danh sách câu theo thứ tự, lưu nháp. Câu cố định phải APPROVED, usage PRACTICE hoặc BOTH, không phải SHORT_TEXT, thuộc khóa (422 QUESTION_NOT_ELIGIBLE), mỗi câu một lần (422 QUESTION_ALREADY_USED). Quiz đã có lượt làm: slots phải giữ nguyên (409 QUIZ_HAS_ATTEMPTS)'
+      additionalProperties: false
+      required: [settings, slots]
+      properties:
+        settings: { $ref: '#/components/schemas/QuizSettings' }
+        slots: { type: array, maxItems: 200, items: { $ref: '#/components/schemas/QuizSlotInput' } }
+    AuthoringQuiz:
+      type: object
+      required: [settings, slots, totalPoints, attemptCount, attemptUserCount, shortTopics]
+      properties:
+        settings: { $ref: '#/components/schemas/QuizSettings' }
+        slots:
+          type: array
+          items:
+            type: object
+            required: [questionId, topicId, points, question, topicName, isUsable]
+            properties:
+              questionId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+              topicId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+              points: { type: number }
+              question:
+                oneOf:
+                  - type: object
+                    required: [type, stem]
+                    properties:
+                      type: { $ref: '#/components/schemas/QuestionType' }
+                      stem: { type: string }
+                  - { type: 'null' }
+              topicName: { type: [string, 'null'] }
+              isUsable: { type: boolean, description: 'false: câu đã ngưng dùng, lượt làm sẽ thiếu câu này' }
+        totalPoints: { type: number }
+        attemptCount: { type: integer, description: 'Có lượt làm thì câu hỏi bị khóa, thiết lập vẫn sửa được' }
+        attemptUserCount: { type: integer }
+        shortTopics:
+          type: array
+          description: Topic có ít câu Đã duyệt hơn số câu ngẫu nhiên cần lấy (UC-16 3c)
+          items:
+            type: object
+            required: [topicId, topicName, needed, available]
+            properties:
+              topicId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              topicName: { type: string }
+              needed: { type: integer }
+              available: { type: integer }
     QuestionType:
       type: string
       enum: [SINGLE, MULTI, TRUE_FALSE, FILL, SHORT_TEXT]

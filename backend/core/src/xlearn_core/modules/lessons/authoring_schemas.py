@@ -10,8 +10,10 @@ from pydantic import ConfigDict, Field, model_validator
 
 from xlearn_core.common.db.models.content import ContentStatus, LessonType
 from xlearn_core.common.draft_checkpoints import CheckpointContent, DraftCheckpoint
+from xlearn_core.common.draft_quiz import QuizDraft
 from xlearn_core.common.media import MediaAssetView
 from xlearn_core.common.schemas import ApiModel, ContentTitle
+from xlearn_core.modules.quizzes.authoring_schemas import AuthoringQuiz
 
 
 class AuthoringCheckpoint(ApiModel):
@@ -62,6 +64,7 @@ class AuthoringLesson(ApiModel):
     video: MediaAssetView | None
     published_video: MediaAssetView | None
     checkpoints: list[AuthoringCheckpoint]
+    quiz: AuthoringQuiz | None
     updated_at: datetime
 
 
@@ -83,6 +86,7 @@ class LessonPatch(ApiModel):
     body: dict[str, Any] | None = None
     allow_seek_forward: bool | None = None
     checkpoints: list[DraftCheckpoint] | None = None  # the whole list
+    quiz: QuizDraft | None = None  # settings and questions
 
     @model_validator(mode="after")
     def _null_only_where_allowed(self) -> Self:

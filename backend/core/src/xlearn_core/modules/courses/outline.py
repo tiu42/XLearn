@@ -18,7 +18,7 @@ from datetime import datetime
 from sqlalchemy import and_, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit
+from xlearn_core.common import audit, draft_quiz
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import (
     CheckpointStatus,
@@ -41,6 +41,7 @@ from xlearn_core.common.db.models.content import (
     VideoCheckpoint,
 )
 from xlearn_core.common.db.models.learning import LessonProgress
+from xlearn_core.common.draft_quiz import QuizSettings
 from xlearn_core.common.lesson_completion import recount_course
 from xlearn_core.common.managed_courses import (
     content_changed,
@@ -182,9 +183,15 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringOutline:
             .group_by(QuizSlot.lesson_id)
         )
     }
-    quizzes = {
+    quizzes: dict[uuid.UUID, Quiz | QuizSettings] = {
         q.lesson_id: q for q in await db.scalars(select(Quiz).where(Quiz.lesson_id.in_(ids)))
     }
+    attempted = await draft_quiz.attempted(db, quizzes)
+    for lesson in [*tree.lessons, *(lesson for lesson, _ in archived)]:
+        if draft := draft_quiz.load(lesson):
+            quizzes[lesson.id] = draft.settings
+            if lesson.id not in attempted:
+                slots[lesson.id] = len(draft.slots)
     changed = set(
         await db.scalars(select(Lesson.id).where(Lesson.id.in_(ids), has_unpublished_changes()))
     )

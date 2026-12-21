@@ -1,9 +1,9 @@
 """Editing one lesson (UC-16 steps 2, 4 and 5). Adding, moving and deleting lessons is in the
 Courses module (outline.py).
 
-The text of a lesson, its video, the questions in it and whether learners may skip ahead have a
-draft: learners keep the published ones until the next publishing. Its title and settings have
-none and reach them at once (21/12/2026).
+The text of a lesson, its video, the questions in it, whether learners may skip ahead and its quiz
+have a draft: learners keep the published ones until the next publishing. Its title and settings
+have none and reach them at once (21/12/2026).
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from xlearn_core.common.managed_courses import content_changed, lock_content, ma
 from xlearn_core.common.media import media_view
 from xlearn_core.modules.lessons import checkpoint_authoring, repository, rich_text
 from xlearn_core.modules.lessons.authoring_schemas import AuthoringLesson, LessonPatch
+from xlearn_core.modules.quizzes import authoring as quiz_authoring
 from xlearn_shared.ids import uuid7
 from xlearn_shared.problem import FieldError, ProblemError
 
@@ -86,6 +87,7 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
         checkpoints=(
             await checkpoint_authoring.view(db, lesson) if lesson.type == LessonType.VIDEO else []
         ),
+        quiz=await quiz_authoring.view(db, lesson) if lesson.type == LessonType.QUIZ else None,
         updated_at=lesson.updated_at,
     )
 
@@ -125,6 +127,8 @@ async def update_lesson(
     if patch.checkpoints is not None:
         _require_video(lesson, "checkpoints")
         await checkpoint_authoring.save(db, lesson, patch.checkpoints)
+    if patch.quiz is not None:
+        await quiz_authoring.save(db, lesson, patch.quiz)
 
     now = await content_changed(db, course)
     lesson.updated_at = now

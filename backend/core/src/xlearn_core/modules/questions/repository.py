@@ -22,7 +22,7 @@ from xlearn_core.common.db.models.bank import (
     QuestionUsage,
     QuestionVersion,
 )
-from xlearn_core.common.db.models.content import QuizSlot, Topic
+from xlearn_core.common.db.models.content import Lesson, QuizSlot, Topic
 from xlearn_core.common.db.models.core import User
 from xlearn_core.common.db.models.exam import ExamAnswer, ExamAttemptQuestion, ExamRule
 from xlearn_core.common.db.models.learning import AttemptOutcome, QuestionAttempt
@@ -221,6 +221,10 @@ async def topic_in_use(db: AsyncSession, topic: Topic) -> bool:
     places: list[ColumnElement[Any]] = [
         exists().where(QuestionTopic.topic_id == topic.id),
         exists().where(QuizSlot.topic_id == topic.id),
+        exists().where(
+            Lesson.course_id == topic.course_id,
+            Lesson.draft_quiz.contains({"slots": [{"topic_id": str(topic.id)}]}),
+        ),
         exists().where(ExamRule.topic_id == topic.id),
     ]
     return bool(await db.scalar(select(or_(*places))))

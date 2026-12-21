@@ -57,6 +57,16 @@ async def uses_of(
         .order_by(Lesson.id)
     ):
         add(question_id, QuestionUseKind.QUIZ, id_, title)
+    for id_, title, draft in await db.execute(
+        select(Lesson.id, Lesson.title, Lesson.draft_quiz).where(
+            Lesson.course_id == course_id,
+            Lesson.status != ContentStatus.ARCHIVED,
+            Lesson.draft_quiz.is_not(None),
+        )
+    ):
+        for slot in (draft or {}).get("slots", ()):
+            if slot["question_id"]:
+                add(uuid.UUID(slot["question_id"]), QuestionUseKind.QUIZ, id_, title)
     for question_id, id_, title in await db.execute(
         select(VideoCheckpoint.question_id, Lesson.id, Lesson.title)
         .join(Lesson, Lesson.id == VideoCheckpoint.lesson_id)

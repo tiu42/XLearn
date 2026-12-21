@@ -4,16 +4,13 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from decimal import Decimal
 
-from sqlalchemy import Row, func, select
+from sqlalchemy import Row, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.db.models.content import (
     LessonRevision,
     MediaAsset,
-    Quiz,
-    QuizSlot,
     Slide,
     SlideDeck,
     SlideDeckStatus,
@@ -53,18 +50,3 @@ async def _list_slides(db: AsyncSession, deck_id: uuid.UUID | None) -> Sequence[
         .order_by(Slide.position)
     )
     return rows.all()
-
-
-async def find_quiz(db: AsyncSession, lesson_id: uuid.UUID) -> tuple[Quiz, int, Decimal] | None:
-    """The quiz of a lesson with its question count and total points."""
-    quiz = await db.get(Quiz, lesson_id)
-    if quiz is None:
-        return None
-    count, points = (
-        await db.execute(
-            select(func.count(), func.coalesce(func.sum(QuizSlot.points), 0)).where(
-                QuizSlot.lesson_id == lesson_id
-            )
-        )
-    ).one()
-    return quiz, count, Decimal(points)

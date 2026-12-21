@@ -2016,6 +2016,58 @@ export interface components {
             /** @description Số bài và kỳ thi khác đang dùng câu này */
             otherUses: number;
         };
+        /** @enum {string} */
+        GradingMethod: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST";
+        /** @enum {string} */
+        ReviewPolicy: "AFTER_SUBMIT" | "AFTER_CLOSE" | "NEVER";
+        QuizSettings: {
+            opensAt: components["schemas"]["Timestamp"] | null;
+            /** @description Sau opensAt */
+            closesAt: components["schemas"]["Timestamp"] | null;
+            timeLimitMinutes: number | null;
+            /** @description null = không giới hạn */
+            maxAttempts: number | null;
+            gradingMethod: components["schemas"]["GradingMethod"];
+            /** @description Không quá tổng điểm các câu */
+            passScore: number;
+            shuffleQuestions: boolean;
+            shuffleOptions: boolean;
+            reviewPolicy: components["schemas"]["ReviewPolicy"];
+            reviewShowCorrectness: boolean;
+            reviewShowAnswer: boolean;
+            reviewShowExplanation: boolean;
+        };
+        /**
+         * @description Quiz chỉ dùng SINGLE, MULTI, TRUE_FALSE, FILL; SHORT_TEXT dành cho kỳ thi
+         * @enum {string}
+         */
+        QuestionType: "SINGLE" | "MULTI" | "TRUE_FALSE" | "FILL" | "SHORT_TEXT";
+        AuthoringQuiz: {
+            settings: components["schemas"]["QuizSettings"];
+            slots: {
+                questionId: components["schemas"]["Uuid"] | null;
+                topicId: components["schemas"]["Uuid"] | null;
+                points: number;
+                question: {
+                    type: components["schemas"]["QuestionType"];
+                    stem: string;
+                } | null;
+                topicName: string | null;
+                /** @description false: câu đã ngưng dùng, lượt làm sẽ thiếu câu này */
+                isUsable: boolean;
+            }[];
+            totalPoints: number;
+            /** @description Có lượt làm thì câu hỏi bị khóa, thiết lập vẫn sửa được */
+            attemptCount: number;
+            attemptUserCount: number;
+            /** @description Topic có ít câu Đã duyệt hơn số câu ngẫu nhiên cần lấy (UC-16 3c) */
+            shortTopics: {
+                topicId: components["schemas"]["Uuid"];
+                topicName: string;
+                needed: number;
+                available: number;
+            }[];
+        };
         AuthoringLesson: {
             id: components["schemas"]["Uuid"];
             courseId: components["schemas"]["Uuid"];
@@ -2041,6 +2093,8 @@ export interface components {
             publishedVideo: components["schemas"]["MediaAsset"] | null;
             /** @description Bài VIDEO: các mốc câu hỏi theo thời gian, bản nháp, không có thì bản đã xuất bản */
             checkpoints: components["schemas"]["AuthoringCheckpoint"][];
+            /** @description Bài QUIZ: bản nháp, không có thì bản đã xuất bản */
+            quiz: components["schemas"]["AuthoringQuiz"] | null;
             updatedAt: components["schemas"]["Timestamp"];
         };
         /** @description Mốc hiển thị trên thanh tiến trình cho Learner — không kèm đề (8.5) */
@@ -2103,8 +2157,6 @@ export interface components {
             /** @description Chữ thuần của trang cho trình đọc màn hình */
             textContent: string;
         };
-        /** @enum {string} */
-        GradingMethod: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST";
         QuizPreview: {
             questionCount: number;
             totalPoints: number;
@@ -2152,6 +2204,17 @@ export interface components {
             /** @description null: hỏi đúng như câu trong ngân hàng */
             question: components["schemas"]["CheckpointContent"] | null;
         };
+        /** @description Đúng một trong hai: câu cố định (questionId) hoặc một câu ngẫu nhiên của topic (topicId) */
+        QuizSlotInput: {
+            questionId: components["schemas"]["Uuid"] | null;
+            topicId: components["schemas"]["Uuid"] | null;
+            points: number;
+        };
+        /** @description Chỉ bài QUIZ; cả thiết lập và danh sách câu theo thứ tự, lưu nháp. Câu cố định phải APPROVED, usage PRACTICE hoặc BOTH, không phải SHORT_TEXT, thuộc khóa (422 QUESTION_NOT_ELIGIBLE), mỗi câu một lần (422 QUESTION_ALREADY_USED). Quiz đã có lượt làm: slots phải giữ nguyên (409 QUIZ_HAS_ATTEMPTS) */
+        QuizDraft: {
+            settings: components["schemas"]["QuizSettings"];
+            slots: components["schemas"]["QuizSlotInput"][];
+        };
         LessonPatch: {
             title?: string;
             isRequired?: boolean;
@@ -2163,6 +2226,7 @@ export interface components {
             allowSeekForward?: boolean;
             /** @description Chỉ bài VIDEO; cả danh sách mốc, lưu nháp */
             checkpoints?: components["schemas"]["CheckpointInput"][];
+            quiz?: components["schemas"]["QuizDraft"];
         };
         CheckpointQuestionChoices: {
             items: {
@@ -2360,11 +2424,6 @@ export interface components {
         TopicInput: {
             name: string;
         };
-        /**
-         * @description Quiz chỉ dùng SINGLE, MULTI, TRUE_FALSE, FILL; SHORT_TEXT dành cho kỳ thi
-         * @enum {string}
-         */
-        QuestionType: "SINGLE" | "MULTI" | "TRUE_FALSE" | "FILL" | "SHORT_TEXT";
         /** @enum {string} */
         QuestionDifficulty: "EASY" | "MEDIUM" | "HARD";
         /** @enum {string} */
@@ -2490,8 +2549,6 @@ export interface components {
             createdByName: string | null;
             createdAt: components["schemas"]["Timestamp"];
         };
-        /** @enum {string} */
-        ReviewPolicy: "AFTER_SUBMIT" | "AFTER_CLOSE" | "NEVER";
         /** @enum {string} */
         QuizAttemptStatus: "IN_PROGRESS" | "SUBMITTED";
         QuizAttemptRow: {
