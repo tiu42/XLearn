@@ -10,6 +10,8 @@ export function toVnInput(timestamp: string | null): string {
 
 /** Back to a timestamp; null for an empty or unfinished field. */
 export function fromVnInput(value: string): string | null {
+  // Not left to Date.parse alone: browsers read ":00Z", an empty field, as the year 2000.
+  if (!/^\d{4,6}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null
   const time = Date.parse(`${value}:00Z`)
   return Number.isNaN(time) ? null : new Date(time - OFFSET_MS).toISOString()
 }
