@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import video_checkpoints
+from xlearn_core.common.course_covers import cover_urls
 from xlearn_core.common.course_queries import count_lessons, instructor_names
 from xlearn_core.common.db.models.content import CourseStatus, LessonType
 from xlearn_core.common.db.models.learning import EnrollmentStatus, ProgressStatus
@@ -53,6 +54,7 @@ async def list_catalog(
     ids = [r.course.id for r in rows]
     lessons = await count_lessons(db, ids)
     instructors = await instructor_names(db, ids)
+    covers = await cover_urls(db, [r.course for r in rows])
     today = today_in_vietnam()
     return CatalogPage(
         items=[
@@ -61,7 +63,7 @@ async def list_catalog(
                 slug=r.course.slug,
                 title=r.course.title,
                 short_description=r.course.short_description,
-                cover_url=None,  # until the Media module can sign URLs (UC-15)
+                cover_url=covers.get(r.course.id),
                 category_id=r.course.category_id,
                 level=r.course.level,
                 estimated_minutes=r.course.estimated_minutes,
@@ -155,7 +157,7 @@ async def get_course_by_slug(db: AsyncSession, user_id: uuid.UUID, slug: str) ->
         title=course.title,
         short_description=course.short_description,
         description=course.description,
-        cover_url=None,  # until the Media module can sign URLs (UC-15)
+        cover_url=(await cover_urls(db, [course])).get(course.id),
         level=course.level,
         estimated_minutes=course.estimated_minutes,
         published_at=course.published_at,

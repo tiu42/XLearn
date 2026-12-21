@@ -6,6 +6,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common.course_covers import cover_urls
 from xlearn_core.common.course_queries import count_lessons, instructor_names
 from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus, ProgressStatus
 from xlearn_core.common.due import due_state, today_in_vietnam
@@ -44,6 +45,7 @@ async def list_my_enrollments(
     lessons = await count_lessons(db, course_ids)
     instructors = await instructor_names(db, course_ids)
     completed = await repository.count_completed_lessons(db, [r.enrollment.id for r in rows])
+    covers = await cover_urls(db, [r.course for r in rows])
     total = sum(counts.values())
     return MyEnrollmentsPage(
         items=[
@@ -52,7 +54,7 @@ async def list_my_enrollments(
                 course_id=r.course.id,
                 course_slug=r.course.slug,
                 course_title=r.course.title,
-                cover_url=None,  # until the Media module can sign URLs (UC-15)
+                cover_url=covers.get(r.course.id),
                 level=r.course.level,
                 instructor_names=instructors.get(r.course.id, []),
                 type=r.enrollment.type,
