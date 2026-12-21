@@ -163,13 +163,15 @@ async def count_quiz_questions(db: AsyncSession, course_id: uuid.UUID) -> dict[u
     return {lesson_id: count for lesson_id, count in rows}
 
 
-async def list_instructors(db: AsyncSession, course_id: uuid.UUID) -> list[tuple[User, str | None]]:
-    """With department names, the owner first."""
+async def list_instructors(
+    db: AsyncSession, course_id: uuid.UUID
+) -> list[tuple[User, str | None, bool]]:
+    """With department names and whether they own the course, the owner first."""
     rows = await db.execute(
-        select(User, Department.name)
+        select(User, Department.name, CourseInstructor.is_owner)
         .join(CourseInstructor, CourseInstructor.user_id == User.id)
         .outerjoin(Department, Department.id == User.department_id)
         .where(CourseInstructor.course_id == course_id)
         .order_by(CourseInstructor.is_owner.desc(), CourseInstructor.assigned_at, User.id)
     )
-    return [(user, department) for user, department in rows]
+    return [(user, department, is_owner) for user, department, is_owner in rows]

@@ -15,11 +15,12 @@ from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.content import CourseStatus
 from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
-from xlearn_core.modules.courses import authoring
+from xlearn_core.modules.courses import authoring, duplication
 from xlearn_core.modules.courses.authoring_repository import AuthoringFilter
 from xlearn_core.modules.courses.authoring_schemas import (
     AuthoringCourse,
     AuthoringCoursesPage,
+    CourseDuplicateInput,
     CourseInput,
     CoursePatch,
 )
@@ -145,3 +146,15 @@ async def unarchive_course(
     user: Instructor, db: Db, response: Response, course_id: CourseId
 ) -> AuthoringCourse:
     return _tagged(response, await authoring.unarchive_course(db, user, course_id))
+
+
+@router.post(
+    "/courses/{courseId}/duplicate",
+    operation_id="duplicateCourse",
+    response_model=AuthoringCourse,
+    status_code=201,
+)
+async def duplicate_course(
+    user: Instructor, db: Db, response: Response, course_id: CourseId, data: CourseDuplicateInput
+) -> AuthoringCourse:
+    return _tagged(response, await duplication.duplicate_course(db, user, course_id, data))

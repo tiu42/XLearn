@@ -17,7 +17,6 @@ from xlearn_core.common.db.models.content import (
 from xlearn_core.common.db.models.exam import ExamStatus
 from xlearn_core.common.pagination import PageInfo
 from xlearn_core.common.schemas import ApiModel
-from xlearn_core.modules.courses.schemas import CourseInstructorRef
 
 
 def _no_nul(value: str) -> str:
@@ -101,6 +100,7 @@ class AuthoringCourseRow(ApiModel):
     learner_count: int
     assigned_count: int
     completed_pct: float | None = Field(ge=0, le=100)
+    approved_question_count: int
     updated_at: datetime
 
 
@@ -134,6 +134,21 @@ class CourseExamRef(ApiModel):
     status: ExamStatus
 
 
+class AuthoringInstructor(ApiModel):
+    id: uuid.UUID
+    full_name: str
+    email: str
+    department_name: str | None
+    is_owner: bool
+
+
+class CourseDuplicateInput(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: Title
+    include_question_bank: bool = False
+
+
 class AuthoringCourse(ApiModel):
     id: uuid.UUID
     slug: str
@@ -157,6 +172,8 @@ class AuthoringCourse(ApiModel):
     exams: list[CourseExamRef]
     issues_certificate: bool
     certificate_validity_months: int | None
-    instructors: list[CourseInstructorRef]
+    instructors: list[AuthoringInstructor]
+    can_manage_instructors: bool
+    approved_question_count: int
     learner_count: int
     can_delete: bool

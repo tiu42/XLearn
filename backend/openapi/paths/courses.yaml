@@ -243,7 +243,42 @@ components:
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
           '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    courseDuplicate:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      post:
+        tags: [Courses]
+        operationId: duplicateCourse
+        summary: 'Nhân bản khóa học thành khóa nháp mới (UC-15 1b)'
+        description: 'Người gọi là người phụ trách của khóa mới. Sao chép thông tin, chương và bài (thành nháp), chủ đề, cấu hình quiz (bỏ thời gian mở/đóng), mốc câu hỏi giữa video và học liệu; không sao chép người học, lượt làm, kỳ thi, chứng chỉ. includeQuestionBank=false thì bỏ câu hỏi cố định của quiz và mốc giữa video. Điều kiện hoàn thành cần kỳ thi đổi về ALL_LESSONS.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.*, bank.questions, bank.question_versions
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CourseDuplicateInput' } } } }
+        responses:
+          '201': { description: Khóa mới, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
   schemas:
+    CourseDuplicateInput:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 250 }
+        includeQuestionBank: { type: boolean, default: false, description: Kèm các câu hỏi APPROVED của khóa }
+    AuthoringInstructor:
+      type: object
+      x-db-table: content.course_instructors
+      required: [id, fullName, email, departmentName, isOwner]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        fullName: { type: string }
+        email: { type: string }
+        departmentName: { type: [string, 'null'] }
+        isOwner: { type: boolean }
     CourseStatus: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
     CourseInput:
       type: object
@@ -285,7 +320,7 @@ components:
     AuthoringCourseRow:
       type: object
       x-db-table: content.courses
-      required: [id, code, title, coverUrl, categoryName, lessonCount, status, hasUnpublishedChanges, selfEnrollEnabled, learnerCount, assignedCount, completedPct, updatedAt]
+      required: [id, code, title, coverUrl, categoryName, lessonCount, status, hasUnpublishedChanges, selfEnrollEnabled, learnerCount, assignedCount, completedPct, approvedQuestionCount, updatedAt]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         code: { type: string }
@@ -299,6 +334,7 @@ components:
         learnerCount: { type: integer, description: Enrollment ACTIVE + COMPLETED }
         assignedCount: { type: integer, description: Trong đó loại ASSIGNED }
         completedPct: { type: [number, 'null'], minimum: 0, maximum: 100, description: Tỉ lệ người học đã hoàn thành; null khi chưa có người học }
+        approvedQuestionCount: { type: integer, description: Câu hỏi APPROVED của khóa }
         updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
     AuthoringCoursesPage:
       type: object
@@ -336,7 +372,7 @@ components:
     AuthoringCourse:
       type: object
       x-db-table: content.courses
-      required: [id, slug, code, title, shortDescription, description, coverUrl, categoryId, level, estimatedMinutes, status, hasUnpublishedChanges, publishedAt, updatedAt, selfEnrollEnabled, selfEnrollScope, departmentIds, completionRule, finalExamId, exams, issuesCertificate, certificateValidityMonths, instructors, learnerCount, canDelete]
+      required: [id, slug, code, title, shortDescription, description, coverUrl, categoryId, level, estimatedMinutes, status, hasUnpublishedChanges, publishedAt, updatedAt, selfEnrollEnabled, selfEnrollScope, departmentIds, completionRule, finalExamId, exams, issuesCertificate, certificateValidityMonths, instructors, canManageInstructors, learnerCount, approvedQuestionCount, canDelete]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         slug: { type: string }
@@ -360,8 +396,10 @@ components:
         exams: { type: array, items: { $ref: '#/components/schemas/CourseExamRef' }, description: Kỳ thi của khóa có thể chọn làm kỳ thi cuối khóa }
         issuesCertificate: { type: boolean }
         certificateValidityMonths: { type: [integer, 'null'] }
-        instructors: { type: array, items: { $ref: '#/components/schemas/CourseInstructorRef' }, description: Người phụ trách chính đứng đầu }
+        instructors: { type: array, items: { $ref: '#/components/schemas/AuthoringInstructor' }, description: Người phụ trách chính đứng đầu }
+        canManageInstructors: { type: boolean, description: Người gọi là người phụ trách chính hoặc Admin }
         learnerCount: { type: integer, description: Enrollment ACTIVE + COMPLETED }
+        approvedQuestionCount: { type: integer, description: Câu hỏi APPROVED của khóa }
         canDelete: { type: boolean, description: 'false khi đã từng có người học hoặc có kỳ thi (UC-15 6c)' }
     CourseLevel: { type: string, enum: [BASIC, INTERMEDIATE, ADVANCED] }
     EnrollmentType: { type: string, enum: [SELF, ASSIGNED] }

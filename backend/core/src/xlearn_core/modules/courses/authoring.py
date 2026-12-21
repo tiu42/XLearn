@@ -1,5 +1,6 @@
-"""Managing courses (UC-15 steps 1, 2 and 4, 6c). Lessons (UC-16), publishing and learners
-come later.
+"""Managing courses (UC-15 steps 1, 2 and 4, 6c). Copying one is in duplication.py.
+Lessons (UC-16) and
+publishing come later.
 
 Changes to the information of a published course reach learners at once: only lessons have a
 draft (21/12/2026, replaces UC-15 6b for these fields).
@@ -29,6 +30,7 @@ from xlearn_core.common.db.models.content import (
     MediaStatus,
     SelfEnrollScope,
 )
+from xlearn_core.common.managed_courses import managed_by, managed_course
 from xlearn_core.common.pagination import Cursor, PageInfo
 from xlearn_core.modules.courses import authoring_repository as repository
 from xlearn_core.modules.courses.authoring_repository import AuthoringFilter, LearnerCounts
@@ -37,13 +39,14 @@ from xlearn_core.modules.courses.authoring_schemas import (
     AuthoringCourseRow,
     AuthoringCoursesPage,
     AuthoringCourseStats,
+    AuthoringInstructor,
     CourseExamRef,
     CourseInput,
     CoursePatch,
     CourseStatusCounts,
 )
 from xlearn_core.modules.courses.repository import list_instructors
-from xlearn_core.modules.courses.schemas import CourseDetail, CourseInstructorRef
+from xlearn_core.modules.courses.schemas import CourseDetail
 from xlearn_core.modules.courses.service import preview_course
 from xlearn_shared.ids import uuid7
 from xlearn_shared.problem import FieldError, ProblemError
@@ -58,8 +61,9 @@ def etag(updated_at: datetime) -> str:
     return f'"{updated_at.astimezone(UTC).isoformat()}"'
 
 
-def _not_found() -> ProblemError:
-    return ProblemError(404, "NOT_FOUND", "Không tìm thấy khóa học")
+def check_version(course: Course, if_match: str) -> None:
+    if if_match.removeprefix("W/") != etag(course.updated_at):
+        raise ProblemError(412, "PRECONDITION_FAILED", "Khóa học vừa được sửa ở nơi khác")
 
 
 def _invalid(field: str, code: str) -> ProblemError:
@@ -71,26 +75,13 @@ def _invalid(field: str, code: str) -> ProblemError:
     )
 
 
-def _managed(user: CurrentUser) -> ColumnElement[bool]:
-    return repository.managed_by(user.user_id, is_admin="ADMIN" in user.roles)
-
-
-async def _open(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> Course:
-    """Locked until commit. A course the user does not manage answers 404, like one that does
-    not exist."""
-    course = await repository.get_course(db, _managed(user), course_id, lock=True)
-    if course is None:
-        raise _not_found()
-    return course
-
-
 # ---------- Reading
 
 
 async def list_courses(
     db: AsyncSession, user: CurrentUser, flt: AuthoringFilter, *, cursor: str | None, limit: int
 ) -> AuthoringCoursesPage:
-    managed = _managed(user)
+    managed = managed_by(user)
     rows, counts = await repository.list_courses(
         db,
         managed,
@@ -103,6 +94,7 @@ async def list_courses(
     ids = [r.course.id for r in rows]
     lessons = await repository.count_lessons(db, ids)
     learners = await repository.count_learners(db, ids)
+    questions = await repository.count_approved_questions(db, ids)
     covers = await course_covers.cover_urls(db, [r.course for r in rows])
     items = []
     for r in rows:
@@ -121,6 +113,7 @@ async def list_courses(
                 learner_count=learning.total,
                 assigned_count=learning.assigned,
                 completed_pct=learning.completed_pct,
+                approved_question_count=questions.get(course.id, 0),
                 updated_at=course.updated_at,
             )
         )
@@ -161,8 +154,11 @@ async def _stats(db: AsyncSession, managed: ColumnElement[bool]) -> AuthoringCou
     )
 
 
-async def _view(db: AsyncSession, course: Course) -> AuthoringCourse:
+async def view_of(db: AsyncSession, user: CurrentUser, course: Course) -> AuthoringCourse:
     learners = await repository.count_learners(db, [course.id])
+    questions = await repository.count_approved_questions(db, [course.id])
+    instructors = await list_instructors(db, course.id)
+    owner_id = next((user_.id for user_, _, is_owner in instructors if is_owner), None)
     return AuthoringCourse(
         id=course.id,
         slug=course.slug,
@@ -190,38 +186,41 @@ async def _view(db: AsyncSession, course: Course) -> AuthoringCourse:
         issues_certificate=course.issues_certificate,
         certificate_validity_months=course.certificate_validity_months,
         instructors=[
-            CourseInstructorRef(id=u.id, full_name=u.full_name, department_name=department)
-            for u, department in await list_instructors(db, course.id)
+            AuthoringInstructor(
+                id=u.id,
+                full_name=u.full_name,
+                email=u.email,
+                department_name=department,
+                is_owner=is_owner,
+            )
+            for u, department, is_owner in instructors
         ],
+        can_manage_instructors="ADMIN" in user.roles or user.user_id == owner_id,
+        approved_question_count=questions.get(course.id, 0),
         learner_count=learners.get(course.id, LearnerCounts()).total,
         can_delete=not await repository.is_used(db, course.id),
     )
 
 
 async def get_course(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> AuthoringCourse:
-    course = await repository.get_course(db, _managed(user), course_id)
-    if course is None:
-        raise _not_found()
-    return await _view(db, course)
+    return await view_of(db, user, await managed_course(db, user, course_id))
 
 
 async def preview(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> CourseDetail:
     """UC-15 step 5, whatever the status of the course. Nothing is written."""
-    course = await repository.get_course(db, _managed(user), course_id)
-    if course is None:
-        raise _not_found()
+    course = await managed_course(db, user, course_id)
     return await preview_course(db, course, user.user_id)
 
 
 # ---------- Creating and editing
 
 
-async def _save(db: AsyncSession, course: Course) -> AuthoringCourse:
+async def save(db: AsyncSession, user: CurrentUser, course: Course) -> AuthoringCourse:
     # Set explicitly: a change of departments alone must count as well, and the ETag needs the
     # value. By the database's clock, like every other write to the row.
     course.updated_at = (await db.scalars(select(func.clock_timestamp()))).one()
     await db.flush()
-    view = await _view(db, course)
+    view = await view_of(db, user, course)
     await db.commit()
     return view
 
@@ -234,7 +233,7 @@ def slugify(title: str) -> str:
     return slug if len(slug) >= 3 else "khoa-hoc"
 
 
-async def _new_slug(db: AsyncSession, title: str) -> str:
+async def new_slug(db: AsyncSession, title: str) -> str:
     """Kept for good: renaming the course does not break links to it."""
     base = slugify(title)
     taken = await repository.slugs_like(db, base)
@@ -245,7 +244,7 @@ async def _new_slug(db: AsyncSession, title: str) -> str:
     return slug
 
 
-async def _new_code(db: AsyncSession) -> str:
+async def new_code(db: AsyncSession) -> str:
     """The next K0001, K0002… (as given to the courses that had no code)."""
     taken = await repository.generated_codes(db)
     n = len(taken) + 1
@@ -307,8 +306,8 @@ async def create_course(db: AsyncSession, user: CurrentUser, data: CourseInput) 
         await _check_code(db, data.code)
     course = Course(
         id=uuid7(),
-        slug=await _new_slug(db, data.title),
-        code=data.code or await _new_code(db),
+        slug=await new_slug(db, data.title),
+        code=data.code or await new_code(db),
         status=CourseStatus.DRAFT,
         created_by=user.user_id,
     )
@@ -322,7 +321,7 @@ async def create_course(db: AsyncSession, user: CurrentUser, data: CourseInput) 
         )
     )
     await _apply_departments(db, course, data)
-    return await _save(db, course)
+    return await save(db, user, course)
 
 
 async def update_course(
@@ -330,15 +329,14 @@ async def update_course(
 ) -> AuthoringCourse:
     if patch.code:
         await repository.lock_names(db)  # before the row, in the same order everywhere
-    course = await _open(db, user, course_id)
-    if if_match.removeprefix("W/") != etag(course.updated_at):
-        raise ProblemError(412, "PRECONDITION_FAILED", "Khóa học vừa được sửa ở nơi khác")
+    course = await managed_course(db, user, course_id, lock=True)
+    check_version(course, if_match)
     if patch.code and patch.code != course.code:
         await _check_code(db, patch.code)
         course.code = patch.code
     await _apply(db, course, patch)
     await _apply_departments(db, course, patch)
-    return await _save(db, course)
+    return await save(db, user, course)
 
 
 # ---------- Cover
@@ -348,8 +346,7 @@ async def set_cover(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: bytes
 ) -> AuthoringCourse:
     # Asked first without a lock: preparing an image is slow and must not hold the row.
-    if await repository.get_course(db, _managed(user), course_id) is None:
-        raise _not_found()
+    await managed_course(db, user, course_id)
     await db.rollback()
     try:
         image = await run_in_threadpool(course_covers.prepare, data)
@@ -359,7 +356,7 @@ async def set_cover(
     key = f"covers/{course_id}/{digest[:16]}.webp"
     await run_in_threadpool(storage.upload, key, image, course_covers.MIME_TYPE)
 
-    course = await _open(db, user, course_id)
+    course = await managed_course(db, user, course_id, lock=True)
     asset = await db.scalar(select(MediaAsset).where(MediaAsset.storage_key == key))
     if asset is None:
         asset = MediaAsset(
@@ -375,16 +372,16 @@ async def set_cover(
         db.add(asset)
         await db.flush()
     course.cover_image_id = asset.id
-    return await _save(db, course)
+    return await save(db, user, course)
 
 
 async def remove_cover(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID
 ) -> AuthoringCourse:
     """The file stays in storage, so the links given out keep working until they expire."""
-    course = await _open(db, user, course_id)
+    course = await managed_course(db, user, course_id, lock=True)
     course.cover_image_id = None
-    return await _save(db, course)
+    return await save(db, user, course)
 
 
 # ---------- Archiving and deleting
@@ -394,32 +391,32 @@ async def archive_course(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID
 ) -> AuthoringCourse:
     """Out of the catalog and closed to study; learners keep their history (UC-15 6c)."""
-    course = await _open(db, user, course_id)
+    course = await managed_course(db, user, course_id, lock=True)
     if course.status == CourseStatus.DRAFT:
         raise ProblemError(409, "COURSE_NOT_PUBLISHED", "Khóa học chưa xuất bản")
     if course.status == CourseStatus.ARCHIVED:
-        return await _view(db, course)
+        return await view_of(db, user, course)
     course.status = CourseStatus.ARCHIVED
     course.archived_at = datetime.now(UTC)
-    return await _save(db, course)
+    return await save(db, user, course)
 
 
 async def unarchive_course(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID
 ) -> AuthoringCourse:
     """Back to published: only published courses are ever archived (21/12/2026)."""
-    course = await _open(db, user, course_id)
+    course = await managed_course(db, user, course_id, lock=True)
     if course.status == CourseStatus.DRAFT:
         raise ProblemError(409, "COURSE_NOT_PUBLISHED", "Khóa học chưa xuất bản")
     if course.status == CourseStatus.PUBLISHED:
-        return await _view(db, course)
+        return await view_of(db, user, course)
     course.status = CourseStatus.PUBLISHED
     course.archived_at = None
-    return await _save(db, course)
+    return await save(db, user, course)
 
 
 async def delete_course(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> None:
-    course = await _open(db, user, course_id)
+    course = await managed_course(db, user, course_id, lock=True)
     if await repository.is_used(db, course.id):
         raise ProblemError(
             409, "COURSE_IN_USE", "Khóa học đã có người học hoặc kỳ thi, chỉ lưu trữ được"
