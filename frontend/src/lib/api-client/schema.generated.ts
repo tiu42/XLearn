@@ -368,6 +368,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/authoring/courses/{courseId}/outline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /** Chương và bài của khóa để soạn, gồm cả bài nháp */
+        get: operations["getAuthoringOutline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/outline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sắp xếp cả cây chương và bài (kéo thả)
+         * @description Gửi đủ mọi chương và bài chưa lưu trữ, mỗi mục một lần; bài có thể sang chương khác. Thiếu hoặc thừa mục (người khác vừa sửa) trả 409 OUTLINE_CHANGED. Bài bị đặt trước bài điều kiện của nó trả 409 PREREQUISITE_ORDER kèm lessonTitle và prerequisiteTitle.
+         */
+        put: operations["reorderOutline"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thêm chương vào cuối khóa */
+        post: operations["createModule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/modules/{moduleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleId: components["parameters"]["ModuleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Xóa chương cùng các bài trong đó
+         * @description Mỗi bài theo quy tắc của deleteLesson. Chương còn bài lưu trữ thì được lưu trữ theo.
+         */
+        delete: operations["deleteModule"];
+        options?: never;
+        head?: never;
+        /** Đổi tên chương */
+        patch: operations["updateModule"];
+        trace?: never;
+    };
+    "/modules/{moduleId}/lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleId: components["parameters"]["ModuleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thêm bài nháp vào cuối chương
+         * @description Bài QUIZ được tạo kèm thiết lập mặc định. Loại bài không đổi được về sau.
+         */
+        post: operations["createLesson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/courses/{courseId}/duplicate": {
         parameters: {
             query?: never;
@@ -538,6 +643,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/authoring/lessons/{lessonId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        /** Một bài để soạn: cài đặt và bản nháp mới nhất */
+        get: operations["getAuthoringLesson"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/authoring/lessons/{lessonId}/preview": {
         parameters: {
             query?: never;
@@ -598,6 +722,36 @@ export interface paths {
         get: operations["getLesson"];
         put?: never;
         post?: never;
+        /**
+         * Xóa bài; bài đã có người học thì lưu trữ (UC-16 6a)
+         * @description Bài khác đang cần bài này sẽ không còn bài điều kiện. Tiến độ của người học được tính lại.
+         */
+        delete: operations["deleteLesson"];
+        options?: never;
+        head?: never;
+        /**
+         * Sửa cài đặt và nội dung bài
+         * @description Chỉ đổi các trường được gửi. Tên và cài đặt có hiệu lực ngay; body (chỉ bài TEXT) được lưu thành phiên bản nháp mới, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này.
+         */
+        patch: operations["updateLesson"];
+        trace?: never;
+    };
+    "/lessons/{lessonId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đưa bài lưu trữ trở lại cuối chương của nó
+         * @description Chương đã lưu trữ được đưa trở lại cùng bài, ở cuối khóa.
+         */
+        post: operations["restoreLesson"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1451,6 +1605,71 @@ export interface components {
             /** @description null = vô thời hạn */
             certificateValidityMonths?: number | null;
         };
+        /** @enum {string} */
+        ContentStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+        /**
+         * @description EMPTY: chưa có văn bản, video hoặc slide; PROCESSING/FAILED: video đang xử lý hoặc lỗi; NO_QUESTIONS: quiz chưa có câu
+         * @enum {string}
+         */
+        LessonContentState: "READY" | "EMPTY" | "PROCESSING" | "FAILED" | "NO_QUESTIONS";
+        AuthoringOutlineLesson: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            type: components["schemas"]["LessonType"];
+            status: components["schemas"]["ContentStatus"];
+            isRequired: boolean;
+            estimatedMinutes: number | null;
+            prerequisiteLessonId: components["schemas"]["Uuid"] | null;
+            contentState: components["schemas"]["LessonContentState"];
+            /** @description Chưa xuất bản hoặc có bản nháp mới hơn bản người học thấy */
+            hasUnpublishedChanges: boolean;
+            /** @description QUIZ: số câu; VIDEO: số mốc câu hỏi; loại khác null */
+            questionCount: number | null;
+            /** @description Chỉ bài SLIDES */
+            slideCount: number | null;
+            /** @description Chỉ bài QUIZ */
+            timeLimitMinutes: number | null;
+            /** @description Chỉ bài QUIZ */
+            maxAttempts: number | null;
+            /** @description Đã có người mở bài: xóa sẽ thành lưu trữ */
+            hasLearners: boolean;
+        };
+        AuthoringModule: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            /** @description Người học không thấy tên chương khi khóa chỉ có chương này (Q-19); đổi tên thì thành chương thường */
+            isDefault: boolean;
+            lessons: components["schemas"]["AuthoringOutlineLesson"][];
+        };
+        ArchivedLesson: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            type: components["schemas"]["LessonType"];
+            moduleTitle: string;
+        };
+        AuthoringOutline: {
+            courseId: components["schemas"]["Uuid"];
+            courseTitle: string;
+            courseStatus: components["schemas"]["CourseStatus"];
+            modules: components["schemas"]["AuthoringModule"][];
+            archivedLessons: components["schemas"]["ArchivedLesson"][];
+        };
+        OutlineOrder: {
+            modules: {
+                id: components["schemas"]["Uuid"];
+                lessonIds: components["schemas"]["Uuid"][];
+            }[];
+        };
+        ModuleInput: {
+            title: string;
+        };
+        LessonInput: {
+            title: string;
+            type: components["schemas"]["LessonType"];
+        };
+        CreatedLesson: {
+            id: components["schemas"]["Uuid"];
+        };
         CourseDuplicateInput: {
             title: string;
             /**
@@ -1554,6 +1773,25 @@ export interface components {
         RemoveLearnerInput: {
             reason: string;
         };
+        AuthoringLesson: {
+            id: components["schemas"]["Uuid"];
+            courseId: components["schemas"]["Uuid"];
+            moduleId: components["schemas"]["Uuid"];
+            title: string;
+            type: components["schemas"]["LessonType"];
+            status: components["schemas"]["ContentStatus"];
+            isRequired: boolean;
+            estimatedMinutes: number | null;
+            prerequisiteLessonId: components["schemas"]["Uuid"] | null;
+            /** @description Rich text JSON (ProseMirror): bản nháp, không có thì bản đã xuất bản */
+            body: Record<string, never> | null;
+            /** @description Phiên bản của body */
+            revisionNo: number | null;
+            savedAt: components["schemas"]["Timestamp"] | null;
+            publishedRevisionNo: number | null;
+            publishedAt: components["schemas"]["Timestamp"] | null;
+            updatedAt: components["schemas"]["Timestamp"];
+        };
         /** @description Mốc hiển thị trên thanh tiến trình cho Learner — không kèm đề (8.5) */
         CheckpointMarker: {
             id: components["schemas"]["Uuid"];
@@ -1644,6 +1882,14 @@ export interface components {
             lastLessonId: components["schemas"]["Uuid"] | null;
             enrolledAt: components["schemas"]["Timestamp"];
             completedAt: components["schemas"]["Timestamp"] | null;
+        };
+        LessonPatch: {
+            title?: string;
+            isRequired?: boolean;
+            estimatedMinutes?: number | null;
+            prerequisiteLessonId?: components["schemas"]["Uuid"] | null;
+            /** @description Chỉ bài TEXT; khối và nhãn lạ bị từ chối, thuộc tính lạ bị bỏ, mỗi khối ngoài cùng có attrs.id */
+            body?: Record<string, never>;
         };
         SlideDeckLearnerView: {
             lessonId: components["schemas"]["Uuid"];
@@ -2225,6 +2471,7 @@ export interface components {
         CourseId: components["schemas"]["Uuid"];
         /** @description ETag nhận từ lần đọc hoặc ghi gần nhất; sai thì 412 (8.1 khóa lạc quan) */
         IfMatch: string;
+        ModuleId: components["schemas"]["Uuid"];
         EnrollmentId: components["schemas"]["Uuid"];
         LessonId: components["schemas"]["Uuid"];
         CertificateId: components["schemas"]["Uuid"];
@@ -2838,6 +3085,179 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getAuthoringOutline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cây chương và bài */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringOutline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    reorderOutline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OutlineOrder"];
+            };
+        };
+        responses: {
+            /** @description Cây sau khi sắp xếp */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringOutline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    createModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModuleInput"];
+            };
+        };
+        responses: {
+            /** @description Cây sau khi thêm */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringOutline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleId: components["parameters"]["ModuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cây sau khi xóa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringOutline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateModule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleId: components["parameters"]["ModuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModuleInput"];
+            };
+        };
+        responses: {
+            /** @description Cây sau khi sửa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringOutline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createLesson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                moduleId: components["parameters"]["ModuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonInput"];
+            };
+        };
+        responses: {
+            /** @description Bài mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     duplicateCourse: {
         parameters: {
             query?: never;
@@ -3094,6 +3514,33 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    getAuthoringLesson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bài học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     previewLesson: {
         parameters: {
             query?: never;
@@ -3173,6 +3620,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LessonLearnerView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteLesson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cây sau khi xóa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringOutline"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateLesson: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag nhận từ lần đọc hoặc ghi gần nhất; sai thì 412 (8.1 khóa lạc quan) */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonPatch"];
+            };
+        };
+        responses: {
+            /** @description Đã sửa */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    restoreLesson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cây sau khi khôi phục */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringOutline"];
                 };
             };
             400: components["responses"]["BadRequest"];
