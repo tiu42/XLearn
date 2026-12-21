@@ -1,6 +1,5 @@
 """Managing courses (UC-15 steps 1, 2 and 4, 6c). Copying one is in duplication.py, who
-teaches it in instructors.py, its learners in the Learning module. Lessons (UC-16) and
-publishing come later.
+teaches it in instructors.py, publishing in publishing.py, its learners in the Learning module.
 
 Changes to the information of a published course reach learners at once: only lessons have a
 draft (21/12/2026, replaces UC-15 6b for these fields).

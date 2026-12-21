@@ -302,6 +302,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/authoring/courses/{courseId}/publish-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Kiểm tra trước khi xuất bản (UC-15 6a)
+         * @description Bổ sung ngoài 8.9: cùng cách kiểm tra với publishCourse, trên bản mới nhất của từng bài (bản nháp nếu có), kèm chi tiết để hiển thị. issues chặn xuất bản; skipped là lỗi của bài tùy chọn, không chặn: bài đó giữ nguyên trạng thái, bản nháp của nó chưa đến người học.
+         */
+        get: operations["checkCoursePublishing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xuất bản hoặc xuất bản lại khóa (UC-15 bước 6, 6a, 6b)
+         * @description Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.
+         */
+        post: operations["publishCourse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/courses/{courseId}/archive": {
         parameters: {
             query?: never;
@@ -1832,6 +1876,30 @@ export interface components {
             issuesCertificate?: boolean;
             /** @description null = vô thời hạn */
             certificateValidityMonths?: number | null;
+        };
+        PublishIssue: {
+            /** @enum {string} */
+            code: "NO_REQUIRED_LESSON" | "FINAL_EXAM_MISSING" | "TEXT_EMPTY" | "VIDEO_MISSING" | "VIDEO_PROCESSING" | "VIDEO_FAILED" | "CHECKPOINT_OUT_OF_RANGE" | "CHECKPOINT_QUESTION_UNUSABLE" | "SLIDES_MISSING" | "SLIDES_PROCESSING" | "SLIDES_FAILED" | "QUIZ_NO_QUESTIONS" | "QUIZ_QUESTION_UNUSABLE" | "QUIZ_TOPIC_SHORT" | "QUIZ_PASS_SCORE_TOO_HIGH";
+            /**
+             * Format: uuid
+             * @description null khi là lỗi của cả khóa
+             */
+            lessonId: string | null;
+            lessonTitle: string | null;
+            /** @description null khi là lỗi của cả khóa */
+            lessonType: components["schemas"]["LessonType"] | null;
+            /** @description VIDEO_PROCESSING, SLIDES_PROCESSING */
+            processingPct: number | null;
+            /** @description QUIZ_TOPIC_SHORT, cùng needed và available */
+            topicName: string | null;
+            needed: number | null;
+            available: number | null;
+        };
+        PublishCheck: {
+            canPublish: boolean;
+            issues: components["schemas"]["PublishIssue"][];
+            /** @description Của bài tùy chọn: không chặn xuất bản */
+            skipped: components["schemas"]["PublishIssue"][];
         };
         /** @enum {string} */
         ContentStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED";
@@ -3557,6 +3625,61 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    checkCoursePublishing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả kiểm tra */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishCheck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    publishCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xuất bản */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringCourse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     archiveCourse: {

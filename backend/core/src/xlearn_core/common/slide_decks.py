@@ -31,6 +31,14 @@ newest_first = (case((uploaded_draft, 0), (accepted, 1), else_=2), SlideDeck.ver
 has_slides = exists().where(Slide.deck_id == SlideDeck.id).correlate(SlideDeck)
 
 
+def is_uploaded_draft(deck: SlideDeck) -> bool:
+    return deck.status == SlideDeckStatus.DRAFT and deck.source_media_asset_id is not None
+
+
+def is_publishable(deck: SlideDeck) -> bool:
+    return deck.status == SlideDeckStatus.ACCEPTED or is_uploaded_draft(deck)
+
+
 async def current_deck(db: AsyncSession, lesson_id: uuid.UUID) -> SlideDeck | None:
     """The one being edited, with pages or without."""
     deck: SlideDeck | None = await db.scalar(

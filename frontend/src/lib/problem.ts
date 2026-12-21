@@ -74,6 +74,7 @@ const MESSAGES: Record<string, string> = {
   COURSE_CODE_TAKEN: 'Mã khóa này đã được dùng cho khóa khác.',
   COURSE_IN_USE: 'Khóa đã có người học hoặc kỳ thi nên không xóa được. Hãy lưu trữ khóa.',
   COURSE_NOT_PUBLISHED: 'Khóa chưa xuất bản nên không lưu trữ hay khôi phục được.',
+  COURSE_ARCHIVED: 'Khóa đang lưu trữ. Khôi phục khóa trước khi xuất bản.',
   NOT_COURSE_OWNER: 'Chỉ người phụ trách chính hoặc quản trị viên đổi được giảng viên của khóa.',
   ASSIGN_NOT_PUBLISHED: 'Khóa cần ở trạng thái Đã xuất bản để chỉ định người học.',
   DUE_DATE_NOT_ALLOWED: 'Chỉ đổi được hạn của người được chỉ định và đang học.',

@@ -15,7 +15,7 @@ from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.content import CourseStatus
 from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
-from xlearn_core.modules.courses import authoring, duplication, instructors
+from xlearn_core.modules.courses import authoring, duplication, instructors, publishing
 from xlearn_core.modules.courses.authoring_repository import AuthoringFilter
 from xlearn_core.modules.courses.authoring_schemas import (
     AuthoringCourse,
@@ -25,6 +25,7 @@ from xlearn_core.modules.courses.authoring_schemas import (
     CoursePatch,
     InstructorsInput,
 )
+from xlearn_core.modules.courses.publishing_schemas import PublishCheck
 from xlearn_core.modules.courses.schemas import CourseDetail
 from xlearn_shared.problem import ProblemError
 
@@ -129,6 +130,24 @@ async def remove_course_cover(
     user: Instructor, db: Db, response: Response, course_id: CourseId
 ) -> AuthoringCourse:
     return _tagged(response, await authoring.remove_cover(db, user, course_id))
+
+
+@router.get(
+    "/authoring/courses/{courseId}/publish-check",
+    operation_id="checkCoursePublishing",
+    response_model=PublishCheck,
+)
+async def check_course_publishing(user: Instructor, db: Db, course_id: CourseId) -> PublishCheck:
+    return await publishing.get_check(db, user, course_id)
+
+
+@router.post(
+    "/courses/{courseId}/publish", operation_id="publishCourse", response_model=AuthoringCourse
+)
+async def publish_course(
+    user: Instructor, db: Db, response: Response, course_id: CourseId
+) -> AuthoringCourse:
+    return _tagged(response, await publishing.publish_course(db, user, course_id))
 
 
 @router.post(

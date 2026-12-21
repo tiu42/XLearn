@@ -207,6 +207,42 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    coursePublishCheck:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      get:
+        tags: [Courses]
+        operationId: checkCoursePublishing
+        summary: 'Kiểm tra trước khi xuất bản (UC-15 6a)'
+        description: 'Bổ sung ngoài 8.9: cùng cách kiểm tra với publishCourse, trên bản mới nhất của từng bài (bản nháp nếu có), kèm chi tiết để hiển thị. issues chặn xuất bản; skipped là lỗi của bài tùy chọn, không chặn: bài đó giữ nguyên trạng thái, bản nháp của nó chưa đến người học.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses, content.lessons, content.quiz_slots, content.video_checkpoints, content.slide_decks
+        responses:
+          '200': { description: Kết quả kiểm tra, content: { application/json: { schema: { $ref: '#/components/schemas/PublishCheck' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    coursePublish:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      post:
+        tags: [Courses]
+        operationId: publishCourse
+        summary: 'Xuất bản hoặc xuất bản lại khóa (UC-15 bước 6, 6a, 6b)'
+        description: 'Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.courses, content.modules, content.lessons, content.resources, content.slide_decks, content.quizzes, content.quiz_slots, content.video_checkpoints, bank.questions, bank.question_versions, learning.lesson_progress, learning.enrollments, ops.audit_logs
+        responses:
+          '200': { description: Đã xuất bản, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
     courseArchive:
       parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
       post:
@@ -325,6 +361,31 @@ components:
       type: string
       enum: [READY, EMPTY, PROCESSING, FAILED, NO_QUESTIONS]
       description: 'EMPTY: chưa có văn bản, video hoặc slide; PROCESSING/FAILED: video đang xử lý hoặc lỗi; NO_QUESTIONS: quiz chưa có câu'
+    PublishCheck:
+      type: object
+      x-db-table: content.courses, content.lessons
+      required: [canPublish, issues, skipped]
+      properties:
+        canPublish: { type: boolean }
+        issues: { type: array, items: { $ref: '#/components/schemas/PublishIssue' } }
+        skipped: { type: array, items: { $ref: '#/components/schemas/PublishIssue' }, description: 'Của bài tùy chọn: không chặn xuất bản' }
+    PublishIssue:
+      type: object
+      x-db-table: content.lessons
+      required: [code, lessonId, lessonTitle, lessonType, processingPct, topicName, needed, available]
+      properties:
+        code:
+          type: string
+          enum: [NO_REQUIRED_LESSON, FINAL_EXAM_MISSING, TEXT_EMPTY, VIDEO_MISSING, VIDEO_PROCESSING, VIDEO_FAILED, CHECKPOINT_OUT_OF_RANGE, CHECKPOINT_QUESTION_UNUSABLE, SLIDES_MISSING, SLIDES_PROCESSING, SLIDES_FAILED, QUIZ_NO_QUESTIONS, QUIZ_QUESTION_UNUSABLE, QUIZ_TOPIC_SHORT, QUIZ_PASS_SCORE_TOO_HIGH]
+        lessonId: { type: [string, 'null'], format: uuid, description: 'null khi là lỗi của cả khóa' }
+        lessonTitle: { type: [string, 'null'] }
+        lessonType:
+          description: 'null khi là lỗi của cả khóa'
+          anyOf: [ { $ref: '#/components/schemas/LessonType' }, { type: 'null' } ]
+        processingPct: { type: [integer, 'null'], description: 'VIDEO_PROCESSING, SLIDES_PROCESSING' }
+        topicName: { type: [string, 'null'], description: 'QUIZ_TOPIC_SHORT, cùng needed và available' }
+        needed: { type: [integer, 'null'] }
+        available: { type: [integer, 'null'] }
     AuthoringOutline:
       type: object
       x-db-table: content.courses, content.modules, content.lessons

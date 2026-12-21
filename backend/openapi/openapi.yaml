@@ -53,6 +53,8 @@ paths:
   /courses: { $ref: './paths/courses.yaml#/components/pathItems/courses' }
   /courses/{courseId}: { $ref: './paths/courses.yaml#/components/pathItems/courseById' }
   /courses/{courseId}/cover: { $ref: './paths/courses.yaml#/components/pathItems/courseCover' }
+  /authoring/courses/{courseId}/publish-check: { $ref: './paths/courses.yaml#/components/pathItems/coursePublishCheck' }
+  /courses/{courseId}/publish: { $ref: './paths/courses.yaml#/components/pathItems/coursePublish' }
   /courses/{courseId}/archive: { $ref: './paths/courses.yaml#/components/pathItems/courseArchive' }
   /courses/{courseId}/unarchive: { $ref: './paths/courses.yaml#/components/pathItems/courseUnarchive' }
   /course-slugs/{slug}: { $ref: './paths/courses.yaml#/components/pathItems/courseBySlug' }
