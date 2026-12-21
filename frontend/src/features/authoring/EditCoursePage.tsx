@@ -16,6 +16,7 @@ import { CourseActionsMenu } from './CourseActionsMenu'
 import { CourseForm } from './CourseForm'
 import { CoursePreview } from './CoursePreview'
 import { CourseHeader } from './CourseHeader'
+import { CourseTabs } from './CourseTabs'
 import { CoverField } from './CoverField'
 import { courseSchema, showServerErrors, toPatch, toValues, type CourseValues } from './form'
 import { PREVIEW_NOTICE } from './format'
@@ -244,6 +245,8 @@ function Editor({
           {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
         </Button>
       </CourseHeader>
+
+      <CourseTabs courseId={course.id} learnerCount={course.learnerCount} />
 
       {created === 'cover-failed' && !course.coverUrl && !cover.isDirty ? (
         <Alert variant="warning" className="mb-5">

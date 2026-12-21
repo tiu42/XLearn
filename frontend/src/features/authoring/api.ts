@@ -79,9 +79,10 @@ export const departmentsQuery = queryOptions({
 })
 
 /** The lists, and what learners see of the course. Not the form's own query. */
-function refreshLists(queryClient: QueryClient) {
+export function refreshLists(queryClient: QueryClient) {
   for (const queryKey of [
     ['authoring', 'courses'],
+    ['authoring', 'course-summary'],
     ['catalog'],
     ['course'],
     ['me', 'enrollments'],

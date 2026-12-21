@@ -30,6 +30,7 @@ import { Route as TeachCoursesIndexRouteImport } from './routes/teach/courses.in
 import { Route as TeachCoursesNewRouteImport } from './routes/teach/courses.new'
 import { Route as LearnerExamsExamIdIndexRouteImport } from './routes/_learner/exams.$examId.index'
 import { Route as TeachCoursesCourseIdEditRouteImport } from './routes/teach/courses.$courseId.edit'
+import { Route as TeachCoursesCourseIdLearnersRouteImport } from './routes/teach/courses.$courseId.learners'
 import { Route as ExamExamsExamIdAttemptsAttemptIdRouteImport } from './routes/_exam/exams.$examId.attempts.$attemptId'
 import { Route as StudyLearnSlugLessonsLessonIdRouteImport } from './routes/_study/learn.$slug.lessons.$lessonId'
 import { Route as LearnerExamsExamIdAttemptsAttemptIdReviewRouteImport } from './routes/_learner/exams.$examId.attempts.$attemptId_.review'
@@ -142,6 +143,12 @@ const TeachCoursesCourseIdEditRoute =
     path: '/courses/$courseId/edit',
     getParentRoute: () => TeachRouteRoute,
   } as any)
+const TeachCoursesCourseIdLearnersRoute =
+  TeachCoursesCourseIdLearnersRouteImport.update({
+    id: '/courses/$courseId/learners',
+    path: '/courses/$courseId/learners',
+    getParentRoute: () => TeachRouteRoute,
+  } as any)
 const ExamExamsExamIdAttemptsAttemptIdRoute =
   ExamExamsExamIdAttemptsAttemptIdRouteImport.update({
     id: '/exams/$examId/attempts/$attemptId',
@@ -191,6 +198,7 @@ export interface FileRoutesByFullPath {
   '/exams/': typeof LearnerExamsIndexRoute
   '/teach/courses/': typeof TeachCoursesIndexRoute
   '/teach/courses/$courseId/edit': typeof TeachCoursesCourseIdEditRoute
+  '/teach/courses/$courseId/learners': typeof TeachCoursesCourseIdLearnersRoute
   '/exams/$examId/': typeof LearnerExamsExamIdIndexRoute
   '/exams/$examId/attempts/$attemptId': typeof ExamExamsExamIdAttemptsAttemptIdRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
@@ -214,6 +222,7 @@ export interface FileRoutesByTo {
   '/exams': typeof LearnerExamsIndexRoute
   '/teach/courses': typeof TeachCoursesIndexRoute
   '/teach/courses/$courseId/edit': typeof TeachCoursesCourseIdEditRoute
+  '/teach/courses/$courseId/learners': typeof TeachCoursesCourseIdLearnersRoute
   '/exams/$examId': typeof LearnerExamsExamIdIndexRoute
   '/exams/$examId/attempts/$attemptId': typeof ExamExamsExamIdAttemptsAttemptIdRoute
   '/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
@@ -243,6 +252,7 @@ export interface FileRoutesById {
   '/_learner/exams/': typeof LearnerExamsIndexRoute
   '/teach/courses/': typeof TeachCoursesIndexRoute
   '/teach/courses/$courseId/edit': typeof TeachCoursesCourseIdEditRoute
+  '/teach/courses/$courseId/learners': typeof TeachCoursesCourseIdLearnersRoute
   '/_learner/exams/$examId/': typeof LearnerExamsExamIdIndexRoute
   '/_exam/exams/$examId/attempts/$attemptId': typeof ExamExamsExamIdAttemptsAttemptIdRoute
   '/_study/learn/$slug/lessons/$lessonId': typeof StudyLearnSlugLessonsLessonIdRoute
@@ -270,6 +280,7 @@ export interface FileRouteTypes {
     | '/exams/'
     | '/teach/courses/'
     | '/teach/courses/$courseId/edit'
+    | '/teach/courses/$courseId/learners'
     | '/exams/$examId/'
     | '/exams/$examId/attempts/$attemptId'
     | '/learn/$slug/lessons/$lessonId'
@@ -293,6 +304,7 @@ export interface FileRouteTypes {
     | '/exams'
     | '/teach/courses'
     | '/teach/courses/$courseId/edit'
+    | '/teach/courses/$courseId/learners'
     | '/exams/$examId'
     | '/exams/$examId/attempts/$attemptId'
     | '/learn/$slug/lessons/$lessonId'
@@ -321,6 +333,7 @@ export interface FileRouteTypes {
     | '/_learner/exams/'
     | '/teach/courses/'
     | '/teach/courses/$courseId/edit'
+    | '/teach/courses/$courseId/learners'
     | '/_learner/exams/$examId/'
     | '/_exam/exams/$examId/attempts/$attemptId'
     | '/_study/learn/$slug/lessons/$lessonId'
@@ -488,6 +501,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TeachCoursesCourseIdEditRouteImport
       parentRoute: typeof TeachRouteRoute
     }
+    '/teach/courses/$courseId/learners': {
+      id: '/teach/courses/$courseId/learners'
+      path: '/courses/$courseId/learners'
+      fullPath: '/teach/courses/$courseId/learners'
+      preLoaderRoute: typeof TeachCoursesCourseIdLearnersRouteImport
+      parentRoute: typeof TeachRouteRoute
+    }
     '/_exam/exams/$examId/attempts/$attemptId': {
       id: '/_exam/exams/$examId/attempts/$attemptId'
       path: '/exams/$examId/attempts/$attemptId'
@@ -604,6 +624,7 @@ interface TeachRouteRouteChildren {
   TeachCoursesNewRoute: typeof TeachCoursesNewRoute
   TeachCoursesIndexRoute: typeof TeachCoursesIndexRoute
   TeachCoursesCourseIdEditRoute: typeof TeachCoursesCourseIdEditRoute
+  TeachCoursesCourseIdLearnersRoute: typeof TeachCoursesCourseIdLearnersRoute
 }
 
 const TeachRouteRouteChildren: TeachRouteRouteChildren = {
@@ -611,6 +632,7 @@ const TeachRouteRouteChildren: TeachRouteRouteChildren = {
   TeachCoursesNewRoute: TeachCoursesNewRoute,
   TeachCoursesIndexRoute: TeachCoursesIndexRoute,
   TeachCoursesCourseIdEditRoute: TeachCoursesCourseIdEditRoute,
+  TeachCoursesCourseIdLearnersRoute: TeachCoursesCourseIdLearnersRoute,
 }
 
 const TeachRouteRouteWithChildren = TeachRouteRoute._addFileChildren(

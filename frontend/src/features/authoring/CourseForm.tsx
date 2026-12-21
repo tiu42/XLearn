@@ -349,6 +349,7 @@ export function CourseForm({
                     <div className="flex flex-col gap-1.5">
                       <DepartmentPicker
                         ref={field.ref}
+                        label="Phòng ban được tự đăng ký"
                         value={field.value}
                         onChange={field.onChange}
                         invalid={Boolean(errors.departmentIds)}
