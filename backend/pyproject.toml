@@ -82,5 +82,7 @@ forbidden_modules = [
     "xlearn_core.modules.courses",
     "xlearn_core.modules.learning",
     "xlearn_core.modules.lessons",
+    "xlearn_core.modules.media",
+    "xlearn_core.modules.questions",
     "xlearn_core.modules.quizzes",
 ]

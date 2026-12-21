@@ -31,6 +31,8 @@ tags:
     description: Tải video lên object storage và theo dõi xử lý (UC-16 2a)
   - name: Enrollment & Progress
     description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04), sự kiện học (UC-06), chứng chỉ của tôi (UC-13)
+  - name: Question Bank
+    description: Ngân hàng câu hỏi của khóa, topic, nhập Excel/CSV (UC-19)
   - name: Quizzes
     description: Làm quiz kiểu Moodle (UC-08) và câu hỏi giữa video (UC-05). Không gọi AI
   - name: Exams
@@ -81,6 +83,14 @@ paths:
   /certificates/{certificateId}: { $ref: './paths/learning.yaml#/components/pathItems/certificateById' }
   /certificates/{certificateId}/pdf: { $ref: './paths/learning.yaml#/components/pathItems/certificatePdf' }
   /certificate-verifications/{code}: { $ref: './paths/learning.yaml#/components/pathItems/certificateVerify' }
+  /courses/{courseId}/topics: { $ref: './paths/question-bank.yaml#/components/pathItems/courseTopics' }
+  /topics/{topicId}: { $ref: './paths/question-bank.yaml#/components/pathItems/topicById' }
+  /courses/{courseId}/questions: { $ref: './paths/question-bank.yaml#/components/pathItems/courseQuestions' }
+  /courses/{courseId}/question-imports: { $ref: './paths/question-bank.yaml#/components/pathItems/questionImports' }
+  /courses/{courseId}/question-imports/preview: { $ref: './paths/question-bank.yaml#/components/pathItems/questionImportPreview' }
+  /questions/{questionId}: { $ref: './paths/question-bank.yaml#/components/pathItems/questionById' }
+  /questions/{questionId}/status: { $ref: './paths/question-bank.yaml#/components/pathItems/questionStatus' }
+  /questions/{questionId}/versions: { $ref: './paths/question-bank.yaml#/components/pathItems/questionVersions' }
   /lessons/{lessonId}/quiz/intro: { $ref: './paths/quizzes.yaml#/components/pathItems/quizIntro' }
   /lessons/{lessonId}/quiz/attempts: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptsByLesson' }
   /quiz-attempts/{attemptId}: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptById' }

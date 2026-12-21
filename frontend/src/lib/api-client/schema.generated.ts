@@ -949,6 +949,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/courses/{courseId}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /** Topic của khóa kèm số câu hỏi */
+        get: operations["listTopics"];
+        put?: never;
+        /** Thêm topic; tên trùng (không phân biệt hoa thường, dấu) trả 409 TOPIC_NAME_TAKEN */
+        post: operations["createTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Xóa topic chưa dùng ở đâu; đang có câu hỏi, quiz hoặc kỳ thi dùng thì 409 TOPIC_IN_USE */
+        delete: operations["deleteTopic"];
+        options?: never;
+        head?: never;
+        /** Đổi tên topic */
+        patch: operations["renameTopic"];
+        trace?: never;
+    };
+    "/courses/{courseId}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /** Ngân hàng câu hỏi của khóa, mới nhất trước (UC-19 bước 2, 2a) */
+        get: operations["listQuestions"];
+        put?: never;
+        /** Soạn câu hỏi; DRAFT, hoặc APPROVED khi approve = true (UC-19 bước 3–5) */
+        post: operations["createQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/question-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhập các dòng hợp lệ của file (UC-19 3a); dòng lỗi bị bỏ qua
+         * @description Trình duyệt đọc file Excel/CSV và gửi nội dung từng dòng dưới dạng chữ. Câu có source = IMPORT.
+         */
+        post: operations["importQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/question-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Kiểm tra các dòng trước khi nhập; không ghi gì */
+        post: operations["previewQuestionImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/questions/{questionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        /** Câu hỏi: phiên bản hiện tại, nơi đang dùng, thống kê */
+        get: operations["getQuestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa câu hỏi; nội dung khác bản hiện tại thì tạo phiên bản mới (UC-19 5a)
+         * @description Lượt làm đã có giữ phiên bản cũ. Loại câu không đổi được.
+         */
+        patch: operations["updateQuestion"];
+        trace?: never;
+    };
+    "/questions/{questionId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Duyệt, chuyển về nháp hoặc ngưng dùng (UC-19 bước 5, 5b) */
+        put: operations["setQuestionStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/questions/{questionId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        /** Các phiên bản, mới nhất trước */
+        get: operations["listQuestionVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lessons/{lessonId}/quiz/intro": {
         parameters: {
             query?: never;
@@ -2189,6 +2351,145 @@ export interface components {
             issuedAt: components["schemas"]["Timestamp"];
             expiresAt: components["schemas"]["Timestamp"] | null;
         };
+        Topic: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            questionCount: number;
+            approvedCount: number;
+        };
+        TopicInput: {
+            name: string;
+        };
+        /**
+         * @description Quiz chỉ dùng SINGLE, MULTI, TRUE_FALSE, FILL; SHORT_TEXT dành cho kỳ thi
+         * @enum {string}
+         */
+        QuestionType: "SINGLE" | "MULTI" | "TRUE_FALSE" | "FILL" | "SHORT_TEXT";
+        /** @enum {string} */
+        QuestionDifficulty: "EASY" | "MEDIUM" | "HARD";
+        /** @enum {string} */
+        QuestionStatus: "DRAFT" | "APPROVED" | "REJECTED" | "RETIRED";
+        /** @enum {string} */
+        QuestionSource: "MANUAL" | "AI" | "IMPORT";
+        /** @enum {string} */
+        QuestionUsage: "PRACTICE" | "EXAM" | "BOTH";
+        TopicRef: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+        };
+        QuestionRow: {
+            id: components["schemas"]["Uuid"];
+            type: components["schemas"]["QuestionType"];
+            status: components["schemas"]["QuestionStatus"];
+            source: components["schemas"]["QuestionSource"];
+            usage: components["schemas"]["QuestionUsage"];
+            difficulty: components["schemas"]["QuestionDifficulty"];
+            stem: string;
+            topics: components["schemas"]["TopicRef"][];
+            /** @description Số lần được trả lời ở video, quiz và kỳ thi, mọi phiên bản */
+            answerCount: number;
+            /** @description null = chưa ai trả lời */
+            correctPct: number | null;
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        QuestionStatusCounts: {
+            all: number;
+            draft: number;
+            approved: number;
+            rejected: number;
+            retired: number;
+        };
+        QuestionsPage: {
+            items: components["schemas"]["QuestionRow"][];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+            counts: components["schemas"]["QuestionStatusCounts"];
+        };
+        QuestionOptionContent: {
+            /** @description Giữ nguyên khi sửa */
+            id: string;
+            text: string;
+            isCorrect: boolean;
+        };
+        /** @description SINGLE và TRUE_FALSE: đúng 1 phương án đúng; MULTI: từ 2; FILL: ít nhất 1 đáp án chấp nhận; SHORT_TEXT: đáp án không bắt buộc, câu không khớp chờ chấm tay */
+        QuestionContent: {
+            stem: string;
+            options: components["schemas"]["QuestionOptionContent"][];
+            acceptedAnswers: string[];
+            explanation: string | null;
+        };
+        QuestionInput: {
+            type: components["schemas"]["QuestionType"];
+            usage: components["schemas"]["QuestionUsage"];
+            difficulty: components["schemas"]["QuestionDifficulty"];
+            topicIds?: components["schemas"]["Uuid"][];
+            content: components["schemas"]["QuestionContent"];
+            approve?: boolean;
+        };
+        QuestionUse: {
+            /** @enum {string} */
+            kind: "QUIZ" | "VIDEO" | "EXAM";
+            id: components["schemas"]["Uuid"];
+            title: string;
+        };
+        QuestionDetail: components["schemas"]["QuestionRow"] & {
+            courseId: components["schemas"]["Uuid"];
+            content: components["schemas"]["QuestionContent"];
+            versionNo: number;
+            /** @description Bài học và kỳ thi chỉ định câu này, kể cả bản nháp */
+            uses: components["schemas"]["QuestionUse"][];
+        };
+        QuestionImportRow: {
+            /** @description Số dòng trong file */
+            row: number;
+            /** @description 1 đáp án | Nhiều đáp án | Đúng/Sai | Điền từ | Tự luận ngắn */
+            type?: string;
+            stem?: string;
+            /** @description Cột A đến H, ô trống để chuỗi rỗng */
+            options?: string[];
+            /** @description Chữ cái phương án đúng (A, C); câu điền từ: các đáp án cách nhau bằng dấu ; */
+            answer?: string;
+            explanation?: string;
+            /** @description Tên topic có trong khóa, cách nhau bằng dấu ; */
+            topic?: string;
+            /** @description Dễ | Trung bình | Khó; trống = Trung bình */
+            difficulty?: string;
+            /** @description Luyện tập | Kỳ thi | Cả hai; trống = Luyện tập */
+            usage?: string;
+        };
+        QuestionImportInput: {
+            rows: components["schemas"]["QuestionImportRow"][];
+            /** @description true: các câu vào thẳng APPROVED */
+            approve?: boolean;
+        };
+        QuestionImportResult: {
+            validCount: number;
+            errorCount: number;
+            errors: {
+                row: number;
+                field: string;
+                code: string;
+                value?: string | null;
+            }[];
+            createdCount: number;
+        };
+        QuestionPatch: {
+            usage?: components["schemas"]["QuestionUsage"];
+            difficulty?: components["schemas"]["QuestionDifficulty"];
+            topicIds?: components["schemas"]["Uuid"][];
+            content?: components["schemas"]["QuestionContent"];
+        };
+        QuestionStatusInput: {
+            /** @enum {string} */
+            status: "DRAFT" | "APPROVED" | "RETIRED";
+        };
+        QuestionVersion: {
+            id: components["schemas"]["Uuid"];
+            versionNo: number;
+            content: components["schemas"]["QuestionContent"];
+            createdByName: string | null;
+            createdAt: components["schemas"]["Timestamp"];
+        };
         /** @enum {string} */
         ReviewPolicy: "AFTER_SUBMIT" | "AFTER_CLOSE" | "NEVER";
         /** @enum {string} */
@@ -2232,11 +2533,6 @@ export interface components {
             cannotStartReason: ("NO_QUESTIONS" | "NOT_OPEN_YET" | "CLOSED" | "NO_ATTEMPTS_LEFT") | null;
             attempts: components["schemas"]["QuizAttemptRow"][];
         };
-        /**
-         * @description Quiz chỉ dùng SINGLE, MULTI, TRUE_FALSE, FILL; SHORT_TEXT dành cho kỳ thi
-         * @enum {string}
-         */
-        QuestionType: "SINGLE" | "MULTI" | "TRUE_FALSE" | "FILL" | "SHORT_TEXT";
         QuestionOption: {
             /** @description Khóa theo thứ tự hiển thị của lượt (sau xáo trộn) */
             key: string;
@@ -2621,6 +2917,8 @@ export interface components {
         LessonId: components["schemas"]["Uuid"];
         MediaId: components["schemas"]["Uuid"];
         CertificateId: components["schemas"]["Uuid"];
+        TopicId: components["schemas"]["Uuid"];
+        QuestionId: components["schemas"]["Uuid"];
         AttemptId: components["schemas"]["Uuid"];
         /** @description Thứ tự câu trong lượt, từ 1 */
         Position: number;
@@ -4154,6 +4452,364 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Topic theo thứ tự tạo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicInput"];
+            };
+        };
+        responses: {
+            /** @description Topic mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    renameTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicInput"];
+            };
+        };
+        responses: {
+            /** @description Topic */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listQuestions: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Tìm trong đề bài */
+                q?: string;
+                topicId?: components["schemas"]["Uuid"];
+                type?: components["schemas"]["QuestionType"];
+                difficulty?: components["schemas"]["QuestionDifficulty"];
+                status?: components["schemas"]["QuestionStatus"];
+                source?: components["schemas"]["QuestionSource"];
+                usage?: components["schemas"]["QuestionUsage"];
+            };
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang câu hỏi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionsPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionInput"];
+            };
+        };
+        responses: {
+            /** @description Câu hỏi mới */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionImportInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả nhập */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionImportResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    previewQuestionImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionImportInput"];
+            };
+        };
+        responses: {
+            /** @description Số dòng hợp lệ và lỗi theo dòng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionImportResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Câu hỏi */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag nhận từ lần đọc hoặc ghi gần nhất; sai thì 412 (8.1 khóa lạc quan) */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionPatch"];
+            };
+        };
+        responses: {
+            /** @description Câu hỏi */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    setQuestionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionStatusInput"];
+            };
+        };
+        responses: {
+            /** @description Câu hỏi */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listQuestionVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phiên bản */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionVersion"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
