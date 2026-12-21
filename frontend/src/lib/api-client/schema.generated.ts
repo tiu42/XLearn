@@ -663,9 +663,31 @@ export interface paths {
         head?: never;
         /**
          * Sửa cài đặt và nội dung bài
-         * @description Chỉ đổi các trường được gửi. Tên và cài đặt chung có hiệu lực ngay; body (chỉ bài TEXT) và allowSeekForward (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này.
+         * @description Chỉ đổi các trường được gửi. Tên và cài đặt chung có hiệu lực ngay; body (chỉ bài TEXT), allowSeekForward và checkpoints (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này. checkpoints là cả danh sách mốc (UC-16 2b): video đã xử lý xong (409 VIDEO_NOT_READY), các mốc cách nhau ≥ 10 giây và nằm trong độ dài video (422 CHECKPOINT_TOO_CLOSE / CHECKPOINT_OUT_OF_RANGE), mỗi câu một mốc (422 QUESTION_ALREADY_USED), câu của khóa, APPROVED, không chỉ dành cho kỳ thi (422 QUESTION_NOT_ELIGIBLE).
          */
         patch: operations["updateLesson"];
+        trace?: never;
+    };
+    "/courses/{courseId}/checkpoint-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Câu hỏi của khóa có thể gắn vào mốc video (UC-16 2b)
+         * @description Câu APPROVED, dùng để luyện tập, loại SINGLE / MULTI / TRUE_FALSE; mới nhất trước, tối đa 50 câu.
+         */
+        get: operations["listCheckpointQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/lessons/{lessonId}/video": {
@@ -1806,6 +1828,32 @@ export interface components {
             url: string | null;
             createdAt: components["schemas"]["Timestamp"];
         };
+        CheckpointContent: {
+            /** @enum {string} */
+            type: "SINGLE" | "MULTI" | "TRUE_FALSE";
+            stem: string;
+            options: {
+                /** @description Giữ nguyên khi sửa câu */
+                id: string;
+                text: string;
+                isCorrect: boolean;
+            }[];
+            explanation: string | null;
+        };
+        AuthoringCheckpoint: {
+            id: components["schemas"]["Uuid"];
+            atMs: number;
+            showExplanation: boolean;
+            allowSkip: boolean;
+            questionId: components["schemas"]["Uuid"] | null;
+            question: components["schemas"]["CheckpointContent"];
+            /** @description Nội dung câu khác bản trong ngân hàng, chờ xuất bản */
+            isEdited: boolean;
+            /** @description false: câu đã ngưng dùng hoặc chỉ dành cho kỳ thi, người học không gặp */
+            isUsable: boolean;
+            /** @description Số bài và kỳ thi khác đang dùng câu này */
+            otherUses: number;
+        };
         AuthoringLesson: {
             id: components["schemas"]["Uuid"];
             courseId: components["schemas"]["Uuid"];
@@ -1829,6 +1877,8 @@ export interface components {
             video: components["schemas"]["MediaAsset"] | null;
             /** @description Bài VIDEO: video của bản xuất bản */
             publishedVideo: components["schemas"]["MediaAsset"] | null;
+            /** @description Bài VIDEO: các mốc câu hỏi theo thời gian, bản nháp, không có thì bản đã xuất bản */
+            checkpoints: components["schemas"]["AuthoringCheckpoint"][];
             updatedAt: components["schemas"]["Timestamp"];
         };
         /** @description Mốc hiển thị trên thanh tiến trình cho Learner — không kèm đề (8.5) */
@@ -1922,6 +1972,16 @@ export interface components {
             enrolledAt: components["schemas"]["Timestamp"];
             completedAt: components["schemas"]["Timestamp"] | null;
         };
+        CheckpointInput: {
+            id: components["schemas"]["Uuid"];
+            atMs: number;
+            showExplanation: boolean;
+            allowSkip: boolean;
+            /** @description null: câu soạn mới, chưa có trong ngân hàng */
+            questionId: components["schemas"]["Uuid"] | null;
+            /** @description null: hỏi đúng như câu trong ngân hàng */
+            question: components["schemas"]["CheckpointContent"] | null;
+        };
         LessonPatch: {
             title?: string;
             isRequired?: boolean;
@@ -1931,6 +1991,21 @@ export interface components {
             body?: Record<string, never>;
             /** @description Chỉ bài VIDEO; lưu nháp, chờ lần xuất bản sau */
             allowSeekForward?: boolean;
+            /** @description Chỉ bài VIDEO; cả danh sách mốc, lưu nháp */
+            checkpoints?: components["schemas"]["CheckpointInput"][];
+        };
+        CheckpointQuestionChoices: {
+            items: {
+                questionId: components["schemas"]["Uuid"];
+                question: components["schemas"]["CheckpointContent"];
+                /** @description Số bài và kỳ thi đang dùng câu này */
+                uses: number;
+            }[];
+            totalCount: number;
+            topics: {
+                id: components["schemas"]["Uuid"];
+                name: string;
+            }[];
         };
         LessonVideoInput: {
             mediaId: components["schemas"]["Uuid"];
@@ -3613,7 +3688,39 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listCheckpointQuestions: {
+        parameters: {
+            query?: {
+                /** @description Tìm trong đề bài */
+                q?: string;
+                topicId?: components["schemas"]["Uuid"];
+            };
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Câu hỏi và topic của khóa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckpointQuestionChoices"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     setLessonVideo: {

@@ -18,10 +18,13 @@ export function LessonSettings({
   form,
   lesson,
   outline,
+  hidden,
 }: {
   form: UseFormReturn<LessonValues>
   lesson: AuthoringLesson
   outline: Outline
+  /** A question is being written in its place. */
+  hidden: boolean
 }) {
   const uid = useId()
   const { errors } = form.formState
@@ -39,7 +42,8 @@ export function LessonSettings({
   return (
     <aside
       aria-label="Cài đặt bài học"
-      className="flex flex-col gap-4 rounded-2xl border bg-card p-5"
+      hidden={hidden}
+      className="[&[hidden]]:hidden flex flex-col gap-4 rounded-2xl border bg-card p-5"
     >
       <h2 className="text-base leading-6 font-semibold">Cài đặt bài học</h2>
       <FormField
@@ -203,7 +207,7 @@ function Version({
           {isText
             ? '; nội dung chờ lần xuất bản tới.'
             : lesson.type === 'VIDEO'
-              ? '; video và “Cho phép tua tới” chờ lần xuất bản tới.'
+              ? '; video, câu hỏi giữa video và “Cho phép tua tới” chờ lần xuất bản tới.'
               : '.'}
         </p>
       ) : null}

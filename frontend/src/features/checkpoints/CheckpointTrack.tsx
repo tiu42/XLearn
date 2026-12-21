@@ -10,9 +10,12 @@ import type { CheckpointMarker } from './api'
 export function CheckpointTrack({
   markers,
   durationMs,
+  activeId,
 }: {
   markers: CheckpointMarker[]
   durationMs: number
+  /** The one being edited (UC-16 2b). */
+  activeId?: string
 }) {
   if (durationMs <= 0) return null
   return (
@@ -25,6 +28,7 @@ export function CheckpointTrack({
             className={cn(
               'absolute top-1/2 size-2 -translate-1/2 rounded-full ring-[1.5px] ring-[#3a404d]',
               m.state === 'PENDING' ? 'bg-white' : 'bg-[#8a8f99]',
+              m.id === activeId && 'size-3 bg-primary ring-white',
             )}
             style={{ left: `${((m.atMs / durationMs) * 100).toFixed(3)}%` }}
           />

@@ -85,6 +85,11 @@ const MESSAGES: Record<string, string> = {
   UNSUPPORTED_MEDIA_TYPE: 'Chọn video MP4, MOV, WebM hoặc MKV.',
   UPLOAD_CLOSED: 'Lần tải lên này đã kết thúc. Hãy tải video lên lại.',
   UPLOAD_INCOMPLETE: 'Tệp chưa được tải lên đủ. Hãy tải video lên lại.',
+  VIDEO_NOT_READY: 'Video chưa xử lý xong nên chưa lưu được các mốc câu hỏi.',
+  CHECKPOINT_TOO_CLOSE: 'Hai mốc câu hỏi phải cách nhau ít nhất 10 giây.',
+  CHECKPOINT_OUT_OF_RANGE: 'Có mốc câu hỏi nằm ngoài độ dài video. Dời hoặc xóa mốc đó.',
+  QUESTION_ALREADY_USED: 'Một câu hỏi chỉ gắn được vào một mốc của video.',
+  QUESTION_NOT_ELIGIBLE: 'Có câu hỏi vừa ngưng dùng. Chọn câu khác cho mốc đó.',
   NETWORK_ERROR: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
 }
 
