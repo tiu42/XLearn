@@ -1,5 +1,5 @@
-"""Managing courses (UC-15 steps 1, 2 and 4, 6c). Copying one is in duplication.py.
-Lessons (UC-16) and
+"""Managing courses (UC-15 steps 1, 2 and 4, 6c). Copying one is in duplication.py, who
+teaches it in instructors.py, its learners in the Learning module. Lessons (UC-16) and
 publishing come later.
 
 Changes to the information of a published course reach learners at once: only lessons have a

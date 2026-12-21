@@ -261,6 +261,27 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    courseInstructors:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      put:
+        tags: [Courses]
+        operationId: setCourseInstructors
+        summary: 'Đặt lại danh sách giảng viên phụ trách'
+        description: 'Chỉ người phụ trách chính hoặc Admin, người khác trả 403 NOT_COURSE_OWNER. Đúng một người isOwner. Người được thêm phải đang hoạt động và có vai trò Instructor hoặc Admin (400, field instructors, mã NOT_INSTRUCTOR).'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.course_instructors, ops.audit_logs
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/IfMatch' }
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InstructorsInput' } } } }
+        responses:
+          '200': { description: Đã đổi, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '412': { $ref: '../common.yaml#/components/responses/PreconditionFailed' }
   schemas:
     CourseDuplicateInput:
       type: object
@@ -269,6 +290,22 @@ components:
       properties:
         title: { type: string, minLength: 3, maxLength: 250 }
         includeQuestionBank: { type: boolean, default: false, description: Kèm các câu hỏi APPROVED của khóa }
+    InstructorsInput:
+      type: object
+      additionalProperties: false
+      required: [instructors]
+      properties:
+        instructors:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [userId, isOwner]
+            properties:
+              userId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              isOwner: { type: boolean, description: Đúng một người là phụ trách chính }
     AuthoringInstructor:
       type: object
       x-db-table: content.course_instructors

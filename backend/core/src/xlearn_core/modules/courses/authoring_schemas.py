@@ -142,6 +142,29 @@ class AuthoringInstructor(ApiModel):
     is_owner: bool
 
 
+class InstructorInput(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: uuid.UUID
+    is_owner: bool
+
+
+class InstructorsInput(ApiModel):
+    """Everyone who teaches the course from now on, exactly one of them the owner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    instructors: list[InstructorInput] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def _one_owner(self) -> Self:
+        if len({i.user_id for i in self.instructors}) != len(self.instructors):
+            raise ValueError("an instructor must not repeat")
+        if sum(i.is_owner for i in self.instructors) != 1:
+            raise ValueError("exactly one instructor owns the course")
+        return self
+
+
 class CourseDuplicateInput(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
