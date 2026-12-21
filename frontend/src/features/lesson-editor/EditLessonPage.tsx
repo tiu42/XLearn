@@ -1,0 +1,337 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
+import { useEditor, type JSONContent } from '@tiptap/react'
+import { CircleAlert, CircleCheck, Eye } from 'lucide-react'
+import { useForm } from 'react-hook-form'
+
+import { Breadcrumb } from '@/components/app/Breadcrumb'
+import { EmptyState } from '@/components/app/EmptyState'
+import { PageHeader } from '@/components/app/PageHeader'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { FormField } from '@/features/auth/FormField'
+import { coursePreviewQuery, lessonPreviewQuery } from '@/features/authoring/api'
+import { PreviewOverlay } from '@/features/authoring/CoursePreview'
+import { updatedLabel } from '@/features/authoring/format'
+import { LeaveGuard } from '@/features/authoring/LeaveGuard'
+import { LessonContent, LessonPreview } from '@/features/authoring/LessonPreview'
+import { outlineQuery, type Outline } from '@/features/authoring/outline/api'
+import { LESSON_TYPES, lessonNumbers } from '@/features/authoring/outline/format'
+import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
+import { usePreview } from '@/features/authoring/use-preview'
+import { useSaveFailure } from '@/features/authoring/use-save-failure'
+import { ContentSkeleton, LoadFailed } from '@/features/lesson/LessonStates'
+import { ApiError } from '@/lib/problem'
+
+import { authoringLessonQuery, useSaveLesson, type LessonPatch, type LoadedLesson } from './api'
+import { bodyOf, extensions, fingerprint, toEditorContent } from './extensions'
+import { lessonSchema, toPatch, toValues, type LessonValues } from './form'
+import { LessonSettings } from './LessonSettings'
+import { LessonTree } from './LessonTree'
+import { TextEditor } from './TextEditor'
+
+/** Someone else saved the lesson first. */
+const isConflict = (error: Error | null) =>
+  error instanceof ApiError && error.code === 'PRECONDITION_FAILED'
+
+/** SCR-I04 Soạn bài (UC-16 steps 2 and 4). Figma 318:19455; other types than text 336:14671. */
+export function EditLessonPage({ lessonId }: { lessonId: string }) {
+  const query = useQuery(authoringLessonQuery(lessonId))
+  const courseId = query.data?.lesson.courseId
+  const outline = useQuery({ ...outlineQuery(courseId ?? ''), enabled: courseId !== undefined })
+  if (query.data && outline.data) {
+    return (
+      <Editor
+        // A new reading (after a conflict) starts the form again.
+        key={query.dataUpdatedAt}
+        initial={query.data}
+        outline={outline.data}
+        reload={() => void query.refetch()}
+        reloading={query.isFetching}
+      />
+    )
+  }
+  const error = query.error ?? outline.error
+  if (!error) return <ContentSkeleton />
+  return error instanceof ApiError && [400, 404].includes(error.status) ? (
+    <EmptyState
+      title="Không tìm thấy bài học"
+      description="Bài học không tồn tại, đã bị xóa, đang lưu trữ hoặc bạn không phụ trách khóa này."
+      action={
+        <Button asChild size="m">
+          <Link to="/teach/courses">Khóa học của tôi</Link>
+        </Button>
+      }
+    />
+  ) : (
+    <LoadFailed onRetry={() => void (query.data ? outline.refetch() : query.refetch())} />
+  )
+}
+
+function Editor({
+  initial,
+  outline,
+  reload,
+  reloading,
+}: {
+  initial: LoadedLesson
+  outline: Outline
+  reload: () => void
+  reloading: boolean
+}) {
+  const uid = useId()
+  const [{ lesson, etag }, setLoaded] = useState(initial)
+  const isText = lesson.type === 'TEXT'
+  const save = useSaveLesson(lesson)
+  const form = useForm<LessonValues>({
+    resolver: zodResolver(lessonSchema),
+    defaultValues: toValues(lesson),
+  })
+  /** Fingerprints of the text now and as last saved. */
+  const [text, setText] = useState('')
+  const [savedText, setSavedText] = useState('')
+  const editor = useEditor({
+    extensions,
+    content: toEditorContent(lesson.body),
+    editorProps: { attributes: { class: 'lesson-editor', 'aria-label': 'Nội dung bài học' } },
+    onCreate: ({ editor: e }) => {
+      setText(fingerprint(bodyOf(e)))
+      setSavedText(fingerprint(bodyOf(e)))
+    },
+    onUpdate: ({ editor: e }) => setText(fingerprint(bodyOf(e))),
+  })
+  const textChanged = isText && text !== savedText
+  const isDirty = form.formState.isDirty || textChanged
+  const preview = usePreview()
+  const { failure, clear, showInvalid, showError } = useSaveFailure()
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const submit = form.handleSubmit((values) => {
+    if (save.isPending) return
+    setNotice(null)
+    clear()
+    const body = textChanged ? bodyOf(editor) : undefined
+    const sent = form.getValues()
+    const patch = { ...toPatch(lesson, values), ...(body && { body: body as LessonPatch['body'] }) }
+    if (Object.keys(patch).length === 0) {
+      form.reset(toValues(lesson)) // only spaces, say
+      return
+    }
+    save.mutate(
+      { patch, etag },
+      {
+        onSuccess: (next) => {
+          setLoaded(next)
+          const typed = form.getValues()
+          form.reset(toValues(next.lesson))
+          // What was typed while saving stays, still to save.
+          for (const name of Object.keys(typed) as (keyof LessonValues)[]) {
+            if (typed[name] !== sent[name]) form.setValue(name, typed[name], { shouldDirty: true })
+          }
+          if (body) setSavedText(fingerprint(body))
+          setNotice(isText ? 'Đã lưu nháp.' : 'Đã lưu thay đổi.')
+        },
+        onError: (error) => {
+          preview.close()
+          // A conflict has its own notice, at the top, with the way out of it.
+          if (isConflict(error)) return window.scrollTo({ top: 0 })
+          if (error instanceof ApiError && error.fieldErrors('prerequisiteLessonId').length) {
+            form.setError('prerequisiteLessonId', {
+              message: 'Bài điều kiện phải đứng trước bài này.',
+            })
+          }
+          if (error instanceof ApiError && error.fieldErrors('body').length) {
+            return showError(error, 'Nội dung quá dài hoặc có định dạng không được hỗ trợ.')
+          }
+          showError(error)
+        },
+      },
+    )
+  }, showInvalid)
+
+  // Ctrl+S from anywhere on the page.
+  const latest = useRef({ submit, isDirty })
+  useEffect(() => {
+    latest.current = { submit, isDirty }
+  })
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
+      event.preventDefault()
+      if (latest.current.isDirty) void latest.current.submit()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const chapter = outline.modules.findIndex((m) => m.lessons.some((l) => l.id === lesson.id))
+  const number = lessonNumbers(outline).get(lesson.id)
+  const { title: titleError } = form.formState.errors
+  const saveText = isText ? 'Lưu nháp' : 'Lưu thay đổi'
+
+  return (
+    <form noValidate onSubmit={(e) => void submit(e)}>
+      <SaveFailedToast failure={failure} title="Chưa lưu được bài học" onClose={clear} />
+      <LeaveGuard isDirty={() => isDirty} of="bài học" />
+      {preview.isOpen ? (
+        <LessonPreviewOverlay
+          courseId={lesson.courseId}
+          lessonId={lesson.id}
+          title={form.getValues('title')}
+          body={isText ? bodyOf(editor) : undefined}
+          notice={
+            isDirty ? 'Có thay đổi chưa lưu, người học chưa thấy.' : 'Đây là bài như đã lưu.'
+          }
+          onBack={preview.back}
+        />
+      ) : null}
+      <Breadcrumb
+        parent={[
+          <Link to="/teach/courses">Khóa học của tôi</Link>,
+          <Link to="/teach/courses/$courseId/content" params={{ courseId: lesson.courseId }}>
+            {outline.courseTitle}
+          </Link>,
+        ]}
+        current="Soạn bài"
+      />
+      <div className="flex flex-wrap items-start justify-between gap-x-4">
+        <PageHeader
+          title={number ? `Bài ${number} · ${lesson.title}` : lesson.title}
+          description={[
+            LESSON_TYPES[lesson.type].label,
+            chapter >= 0 && `Chương ${chapter + 1}: ${outline.modules[chapter].title}`,
+            lesson.savedAt && `Lưu nội dung ${updatedLabel(lesson.savedAt)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        />
+        <div className="mb-6 flex items-center gap-3">
+          <p role="status" className="flex items-center gap-1.5 text-[13px] text-success">
+            {notice && !isDirty ? (
+              <>
+                <CircleCheck aria-hidden className="size-4" />
+                {notice}
+              </>
+            ) : null}
+          </p>
+          <Button
+            id={preview.buttonId}
+            type="button"
+            variant="outline"
+            size="m"
+            className="border-input bg-surface"
+            onClick={preview.open}
+          >
+            <Eye aria-hidden />
+            Xem trước
+          </Button>
+          <Button type="submit" size="m" title="Ctrl+S" disabled={save.isPending || !isDirty}>
+            {save.isPending ? 'Đang lưu…' : saveText}
+          </Button>
+        </div>
+      </div>
+      {isConflict(save.error) ? (
+        <Alert variant="warning" className="mb-5">
+          <CircleAlert />
+          <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5">
+            Bài học vừa được sửa ở nơi khác nên chưa lưu được. Tải bản mới nhất sẽ bỏ những gì bạn
+            vừa sửa; hãy sao chép lại trước nếu cần.
+            <Button
+              type="button"
+              variant="outline"
+              size="s"
+              className="bg-surface"
+              disabled={reloading}
+              onClick={reload}
+            >
+              Tải bản mới nhất
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[250px_minmax(0,1fr)_290px]">
+        <LessonTree outline={outline} />
+        <section
+          aria-label="Nội dung"
+          className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-6"
+        >
+          <FormField id={`${uid}-title`} label="Tên bài học" error={titleError?.message}>
+            <Input
+              id={`${uid}-title`}
+              aria-invalid={Boolean(titleError)}
+              aria-describedby={titleError ? `${uid}-title-error` : undefined}
+              {...form.register('title')}
+            />
+          </FormField>
+          {isText ? <TextEditor editor={editor} /> : <SavedContent lessonId={lesson.id} />}
+        </section>
+        <LessonSettings form={form} lesson={lesson} outline={outline} />
+      </div>
+    </form>
+  )
+}
+
+/** Video, slides and quizzes: what is there, to look at only for now. */
+function SavedContent({ lessonId }: { lessonId: string }) {
+  const query = useQuery(lessonPreviewQuery(lessonId))
+  if (query.isError) return <LoadFailed onRetry={() => void query.refetch()} />
+  if (!query.data) return <ContentSkeleton />
+  return (
+    <>
+      <p className="text-[13px] leading-5 text-muted-foreground">
+        Nội dung của loại bài này chưa sửa được ở đây; bạn đổi được tên và cài đặt của bài.
+      </p>
+      <LessonContent preview={query.data} onReload={() => query.refetch()} />
+    </>
+  )
+}
+
+/** The learner's view with what is in the form now, saved or not; other lessons as saved. */
+function LessonPreviewOverlay({
+  courseId,
+  lessonId,
+  title,
+  body,
+  notice,
+  onBack,
+}: {
+  courseId: string
+  lessonId: string
+  title: string
+  body: JSONContent | undefined
+  notice: string
+  onBack: () => void
+}) {
+  const query = useQuery(coursePreviewQuery(courseId))
+  const [shownId, setShownId] = useState(lessonId)
+  return (
+    <PreviewOverlay notice={notice} onBack={onBack} action={null}>
+      {query.data ? (
+        <LessonPreview
+          course={query.data}
+          lessonId={shownId}
+          onOpen={setShownId}
+          change={(preview) =>
+            shownId === lessonId
+              ? {
+                  ...preview,
+                  lesson: {
+                    ...preview.lesson,
+                    title: title.trim() || preview.lesson.title,
+                    body: body ? (body.content?.length ? body : null) : preview.lesson.body,
+                  },
+                }
+              : preview
+          }
+        />
+      ) : query.isError ? (
+        <LoadFailed onRetry={() => void query.refetch()} />
+      ) : (
+        <ContentSkeleton />
+      )}
+    </PreviewOverlay>
+  )
+}

@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet } from '@tanstack/react-router'
+import { createFileRoute, Outlet, useLocation } from '@tanstack/react-router'
 
 import { AppShell, type NavItem } from '@/components/app/AppShell'
 import { requireRole } from '@/features/auth/guards'
@@ -22,8 +22,15 @@ export const Route = createFileRoute('/teach')({
 
 function TeachLayout() {
   const { me } = Route.useRouteContext()
+  // A lesson's address does not name its course.
+  const inLesson = useLocation({ select: (l) => l.pathname.startsWith('/teach/lessons/') })
   return (
-    <AppShell space="teach" nav={NAV} me={me}>
+    <AppShell
+      space="teach"
+      nav={NAV}
+      activeTo={inLesson ? '/teach/courses' : undefined}
+      me={me}
+    >
       <Outlet />
     </AppShell>
   )
