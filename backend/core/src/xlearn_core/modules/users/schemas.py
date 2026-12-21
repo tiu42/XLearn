@@ -13,3 +13,11 @@ class DepartmentOut(ApiModel):
     code: str
     name: str
     is_active: bool
+    user_count: int  # active, in this department itself
+
+
+class InstructorOut(ApiModel):
+    id: uuid.UUID
+    full_name: str
+    email: str
+    department_name: str | None

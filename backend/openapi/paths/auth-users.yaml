@@ -105,17 +105,44 @@ components:
           '200': { description: Cây phòng ban phẳng (parentId), content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Department' } } } } }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+    instructors:
+      get:
+        tags: [Users]
+        operationId: listInstructors
+        summary: 'Người có thể phụ trách khóa học, theo tên'
+        description: 'Tài khoản đang hoạt động có vai trò Instructor hoặc Admin.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-db-table: core.users, core.user_roles
+        parameters:
+          - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: 'Tên, email hoặc mã nhân viên' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+        responses:
+          '200': { description: Danh sách khớp q, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Instructor' } } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
   schemas:
+    Instructor:
+      type: object
+      x-db-table: core.users
+      required: [id, fullName, email, departmentName]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        fullName: { type: string }
+        email: { type: string }
+        departmentName: { type: [string, 'null'] }
     Department:
       type: object
       x-db-table: core.departments
-      required: [id, parentId, code, name, isActive]
+      required: [id, parentId, code, name, isActive, userCount]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         parentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
         code: { type: string }
         name: { type: string }
         isActive: { type: boolean }
+        userCount: { type: integer, description: 'Tài khoản đang hoạt động thuộc chính phòng ban này, không tính phòng ban con' }
     LoginRequest:
       type: object
       additionalProperties: false

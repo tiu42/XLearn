@@ -42,6 +42,7 @@ paths:
   /catalog/courses: { $ref: './paths/courses.yaml#/components/pathItems/catalogCourses' }
   /categories: { $ref: './paths/courses.yaml#/components/pathItems/categories' }
   /departments: { $ref: './paths/auth-users.yaml#/components/pathItems/departments' }
+  /instructors: { $ref: './paths/auth-users.yaml#/components/pathItems/instructors' }
   /authoring/courses: { $ref: './paths/courses.yaml#/components/pathItems/authoringCourses' }
   /authoring/courses/{courseId}: { $ref: './paths/courses.yaml#/components/pathItems/authoringCourseById' }
   /authoring/courses/{courseId}/preview: { $ref: './paths/courses.yaml#/components/pathItems/authoringCoursePreview' }
