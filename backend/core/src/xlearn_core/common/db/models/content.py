@@ -280,6 +280,8 @@ class Lesson(Base):
     # for the next publishing; null when nothing is (UC-16 2a).
     draft_video_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.media_assets.id"))
     draft_allow_seek_forward: Mapped[bool | None] = mapped_column(Boolean)
+    # The whole list of in-video questions as edited (common/draft_checkpoints.py).
+    draft_checkpoints: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     # Soft delete (UC-16 6a); what is deleted is ARCHIVED too.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
