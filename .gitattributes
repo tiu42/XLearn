@@ -2,3 +2,5 @@
 # checks them out as CRLF and git shows them as modified after every regeneration.
 frontend/src/routeTree.gen.ts text eol=lf
 frontend/src/lib/api-client/schema.generated.ts text eol=lf
+# Safe Exam Browser files are kept byte for byte: their Config Key is tested as it is.
+*.seb binary
