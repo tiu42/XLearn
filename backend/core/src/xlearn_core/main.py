@@ -14,6 +14,7 @@ from xlearn_core.modules.exams.router import router as exams_router
 from xlearn_core.modules.learning.router import router as learning_router
 from xlearn_core.modules.lessons.router import router as lessons_router
 from xlearn_core.modules.quizzes.router import router as quizzes_router
+from xlearn_core.modules.users.router import router as users_router
 from xlearn_shared.problem import ProblemError, install_problem_handlers
 
 
@@ -27,6 +28,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="XLearn Core API", lifespan=lifespan)
 install_problem_handlers(app)
 app.include_router(auth_router)
+app.include_router(users_router)
 app.include_router(courses_router)
 app.include_router(lessons_router)
 app.include_router(learning_router)

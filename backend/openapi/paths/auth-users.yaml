@@ -91,7 +91,31 @@ components:
         responses:
           '200': { description: Người dùng hiện tại, content: { application/json: { schema: { $ref: '#/components/schemas/Me' } } } }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    departments:
+      get:
+        tags: [Users]
+        operationId: listDepartments
+        summary: Cây phòng ban, theo tên
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-15, UC-22]
+        x-db-table: core.departments
+        parameters:
+          - { name: includeInactive, in: query, schema: { type: boolean, default: false } }
+        responses:
+          '200': { description: Cây phòng ban phẳng (parentId), content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Department' } } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
   schemas:
+    Department:
+      type: object
+      x-db-table: core.departments
+      required: [id, parentId, code, name, isActive]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        parentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        code: { type: string }
+        name: { type: string }
+        isActive: { type: boolean }
     LoginRequest:
       type: object
       additionalProperties: false

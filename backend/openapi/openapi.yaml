@@ -21,6 +21,8 @@ security:
 tags:
   - name: Auth
     description: Đăng nhập email + mật khẩu, phiên, đổi mật khẩu, thông tin người dùng hiện tại (UC-01)
+  - name: Users
+    description: Phòng ban (chỉ đọc; quản lý ở UC-22)
   - name: Courses
     description: Danh mục khóa học, cây danh mục (UC-02) và chi tiết khóa học (UC-03)
   - name: Lessons
@@ -39,6 +41,7 @@ paths:
   /me: { $ref: './paths/auth-users.yaml#/components/pathItems/me' }
   /catalog/courses: { $ref: './paths/courses.yaml#/components/pathItems/catalogCourses' }
   /categories: { $ref: './paths/courses.yaml#/components/pathItems/categories' }
+  /departments: { $ref: './paths/auth-users.yaml#/components/pathItems/departments' }
   /course-slugs/{slug}: { $ref: './paths/courses.yaml#/components/pathItems/courseBySlug' }
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
