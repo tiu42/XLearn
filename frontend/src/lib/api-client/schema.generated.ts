@@ -1954,10 +1954,18 @@ export interface components {
             opensAt: components["schemas"]["Timestamp"] | null;
             closesAt: components["schemas"]["Timestamp"] | null;
         };
+        /** @description Có đáp án đúng, chỉ dành cho người phụ trách khóa */
+        CheckpointQuestionPreview: {
+            checkpointId: components["schemas"]["Uuid"];
+            showExplanation: boolean;
+            question: components["schemas"]["CheckpointContent"];
+        };
         LessonPreview: {
             lesson: components["schemas"]["LessonLearnerView"];
             slides: components["schemas"]["SlideLearnerView"][];
             quiz: components["schemas"]["QuizPreview"] | null;
+            /** @description Câu hỏi của từng mốc trong lesson.video.checkpoints; trình duyệt tự hỏi và chấm, không ghi lại */
+            checkpointQuestions: components["schemas"]["CheckpointQuestionPreview"][];
         };
         Enrollment: {
             id: components["schemas"]["Uuid"];

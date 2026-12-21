@@ -475,6 +475,7 @@ function LessonPreviewOverlay({
 }) {
   const query = useQuery(coursePreviewQuery(courseId))
   const [shownId, setShownId] = useState(lessonId)
+  const asked = (checkpoints ?? []).filter((c) => c.isUsable)
   return (
     <PreviewOverlay notice={notice} onBack={onBack} action={null}>
       {query.data ? (
@@ -486,14 +487,19 @@ function LessonPreviewOverlay({
             shownId === lessonId
               ? {
                   ...preview,
+                  checkpointQuestions: asked.map(({ id, showExplanation, question }) => ({
+                    checkpointId: id,
+                    showExplanation,
+                    question,
+                  })),
                   lesson: {
                     ...preview.lesson,
                     title: title.trim() || preview.lesson.title,
                     body: body ? (body.content?.length ? body : null) : preview.lesson.body,
                     video: preview.lesson.video && {
                       ...preview.lesson.video,
-                      checkpoints: (checkpoints ?? [])
-                        .filter((c) => c.isUsable && c.atMs < preview.lesson.video!.durationMs)
+                      checkpoints: asked
+                        .filter((c) => c.atMs < preview.lesson.video!.durationMs)
                         .map(({ id, atMs, allowSkip }) => ({
                           id,
                           atMs,

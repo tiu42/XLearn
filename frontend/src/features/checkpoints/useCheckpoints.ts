@@ -9,6 +9,7 @@ import {
   answerCheckpoint,
   fetchCheckpointQuestion,
   type AttemptFeedback,
+  type AttemptSubmit,
   type CheckpointMarker,
   type CheckpointQuestion,
   type CheckpointState,
@@ -42,6 +43,17 @@ export type Asking = {
   stage: Stage
 }
 
+/** Where questions come from and answers go. */
+export type CheckpointSource = {
+  fetchQuestion: (checkpointId: string) => Promise<CheckpointQuestion>
+  answer: (checkpointId: string, body: AttemptSubmit) => Promise<AttemptFeedback>
+}
+
+const SERVER: CheckpointSource = {
+  fetchQuestion: fetchCheckpointQuestion,
+  answer: answerCheckpoint,
+}
+
 /**
  * UC-05 steps 4–6, 2c, 4a: stops the video at a checkpoint not yet answered, fetches its
  * question once the server knows the video got there, sends the answer and goes on.
@@ -53,12 +65,15 @@ export function useCheckpoints({
   completedAtStart,
   player,
   sync,
+  source = SERVER,
 }: {
   initial: CheckpointMarker[]
   completedAtStart: boolean
   player: RefObject<PlayerHandle | null>
   /** Sends the progress kept so far. */
   sync: () => Promise<void>
+  /** A preview asks and grades by itself. */
+  source?: CheckpointSource
 }) {
   const [markers, setMarkers] = useState(initial)
   const [asking, setAsking] = useState<Asking | null>(null)
@@ -84,7 +99,7 @@ export function useCheckpoints({
     try {
       // The server gives the question out once it knows the video got there (8.5).
       await sync()
-      const question = await fetchCheckpointQuestion(marker.id)
+      const question = await source.fetchQuestion(marker.id)
       if (current.current !== attemptId) return
       shownAt.current = Date.now()
       if (question.previous) {
@@ -159,7 +174,7 @@ export function useCheckpoints({
     if (sending || !answer?.selectedKeys?.length) return
     update(attemptId, (stage) => ({ ...stage, sending: true, sendFailed: false }))
     try {
-      const feedback = await answerCheckpoint(marker.id, {
+      const feedback = await source.answer(marker.id, {
         attemptId,
         selectedKeys: answer.selectedKeys,
         skipped: false,
@@ -181,7 +196,7 @@ export function useCheckpoints({
     if (stage.kind === 'asking') {
       setState(marker.id, 'SKIPPED')
       // Not waited for: if it is lost, the question comes back next visit.
-      void answerCheckpoint(marker.id, { attemptId, skipped: true }).catch(() => {})
+      void source.answer(marker.id, { attemptId, skipped: true }).catch(() => {})
     }
     close('play')
     return true
