@@ -8,10 +8,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.auth.deps import AuthenticatedUser
+from xlearn_core.common.auth.deps import AuthenticatedUser, CurrentUser, require_roles
 from xlearn_core.common.db.session import get_session
 from xlearn_core.modules.lessons import service
-from xlearn_core.modules.lessons.schemas import LessonLearnerView, SlideDeckLearnerView
+from xlearn_core.modules.lessons.schemas import (
+    LessonLearnerView,
+    LessonPreview,
+    SlideDeckLearnerView,
+)
 
 router = APIRouter(tags=["Lessons"])
 
@@ -34,3 +38,16 @@ async def get_lesson_slides(
     user: AuthenticatedUser, db: Db, lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")]
 ) -> SlideDeckLearnerView:
     return await service.get_lesson_slides(db, user.user_id, lesson_id)
+
+
+@router.get(
+    "/authoring/lessons/{lessonId}/preview",
+    operation_id="previewLesson",
+    response_model=LessonPreview,
+)
+async def preview_lesson(
+    user: Annotated[CurrentUser, Depends(require_roles("INSTRUCTOR"))],
+    db: Db,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+) -> LessonPreview:
+    return await service.preview_lesson(db, user, lesson_id)
