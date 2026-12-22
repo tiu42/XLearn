@@ -21,6 +21,7 @@ from xlearn_core.modules.media.router import router as media_router
 from xlearn_core.modules.notifications.router import router as notifications_router
 from xlearn_core.modules.questions.router import router as questions_router
 from xlearn_core.modules.quizzes.router import router as quizzes_router
+from xlearn_core.modules.reports.router import router as reports_router
 from xlearn_core.modules.users.router import router as users_router
 from xlearn_shared.problem import ProblemError, install_problem_handlers
 
@@ -48,6 +49,7 @@ app.include_router(quizzes_router)
 app.include_router(exams_router)
 app.include_router(exam_authoring_router)
 app.include_router(notifications_router)
+app.include_router(reports_router)
 
 
 @app.get("/health", operation_id="getHealth", tags=["Health"])

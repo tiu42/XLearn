@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime
 from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit
+from xlearn_core.common import audit, xlsx
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import Course, CourseStatus
 from xlearn_core.common.db.models.core import Department, User, UserGroup, UserStatus
@@ -21,7 +21,7 @@ from xlearn_core.common.db.models.learning import (
     EnrollmentStatus,
     EnrollmentType,
 )
-from xlearn_core.common.due import due_state, today_in_vietnam
+from xlearn_core.common.due import DueState, due_state, today_in_vietnam
 from xlearn_core.common.managed_courses import managed_course, owned_course
 from xlearn_core.common.notifications import notify_assigned
 from xlearn_core.common.pagination import Cursor, PageInfo
@@ -122,6 +122,83 @@ async def list_learners(
         counts=counts,
         stats=stats,
     )
+
+
+EXPORT_LIMIT = 10_000
+_TYPE = {EnrollmentType.SELF: "Tự đăng ký", EnrollmentType.ASSIGNED: "Được chỉ định"}
+_STATUS = {
+    EnrollmentStatus.ACTIVE: "Đang học",
+    EnrollmentStatus.COMPLETED: "Hoàn thành",
+    EnrollmentStatus.REMOVED: "Đã gỡ",
+}
+
+
+async def export_learners(
+    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, flt: LearnersFilter
+) -> tuple[bytes, str]:
+    """The learners tab as a workbook, with its filters (UC-21 step 5); audited as an export of
+    personal data. The file and its title."""
+    course = await managed_course(db, user, course_id)
+    today = today_in_vietnam()
+    rows = await repository.list_learners(
+        db,
+        repository.conditions_of(course_id, flt),
+        flt.state,
+        today,
+        cursor=None,
+        limit=EXPORT_LIMIT,
+    )
+    content = xlsx.workbook(
+        [
+            xlsx.Sheet(
+                "Người học",
+                [
+                    "Họ và tên",
+                    "Email",
+                    "Mã nhân viên",
+                    "Phòng ban",
+                    "Loại",
+                    "Trạng thái",
+                    "Tiến độ (%)",
+                    "Hạn hoàn thành",
+                    "Quá hạn",
+                    "Tham gia lúc",
+                    "Hoàn thành lúc",
+                    "Gỡ lúc",
+                    "Lý do gỡ",
+                ],
+                [
+                    [
+                        r.user.full_name,
+                        r.user.email,
+                        r.user.employee_code,
+                        r.department_name,
+                        _TYPE[r.enrollment.type],
+                        _STATUS[r.enrollment.status],
+                        r.enrollment.progress_pct,
+                        r.enrollment.due_date,
+                        "Có" if due_state(r.enrollment, today) == DueState.OVERDUE else "",
+                        r.enrollment.enrolled_at,
+                        r.enrollment.completed_at,
+                        r.enrollment.removed_at,
+                        r.enrollment.removed_reason,
+                    ]
+                    for r in rows
+                ],
+                widths=[28, 32, 14, 24, 16, 14, 12, 16, 10, 18, 18, 18, 30],
+            )
+        ]
+    )
+    audit.record(
+        db,
+        user.user_id,
+        "report.export",
+        "course",
+        course.id,
+        after={"kind": "learners", "rows": len(rows), "filter": flt.as_audit()},
+    )
+    await db.commit()
+    return content, f"nguoi-hoc-{course.code or course.slug}"
 
 
 async def list_assignable(

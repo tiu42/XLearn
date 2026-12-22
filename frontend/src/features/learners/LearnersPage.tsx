@@ -28,6 +28,8 @@ import {
 } from './api'
 import { AssignDialog } from './AssignDialog'
 import { NotifyDialog } from './NotifyDialog'
+import { downloadCourseLearners } from '@/features/reports/api'
+import { ExportButton } from '@/features/reports/ExportButton'
 import { LearnerTable, LearnerTableSkeleton } from './LearnerTable'
 import type { LearnersSearch } from './search'
 
@@ -116,6 +118,16 @@ function Learners({
   const filtered = Boolean(search.q || search.state || search.department || search.type)
   const assignButton = (
     <>
+      <ExportButton
+        onExport={() =>
+          downloadCourseLearners(courseId, {
+            q: search.q,
+            state: search.state,
+            departmentId: search.department,
+            type: search.type,
+          })
+        }
+      />
       {/* Owner and invited instructors alike: telling learners is not a training decision. */}
       <Button
         variant="outline"

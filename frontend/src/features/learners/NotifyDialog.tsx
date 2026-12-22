@@ -15,7 +15,7 @@ import { FormField } from '@/features/auth/FormField'
 import { type CourseMessageInput, useSendCourseNotification } from '@/features/notifications/api'
 import { errorMessage } from '@/lib/problem'
 
-type Audience = NonNullable<CourseMessageInput['audience']>
+export type Audience = NonNullable<CourseMessageInput['audience']>
 
 const AUDIENCES: { value: Audience; label: string }[] = [
   { value: 'ALL', label: 'Tất cả' },
@@ -24,12 +24,23 @@ const AUDIENCES: { value: Audience; label: string }[] = [
 ]
 
 /** "Gửi thông báo" (UC-15, course learners tab): lands in the learners' "Thông báo". */
-export function NotifyDialog({ courseId, onClose }: { courseId: string; onClose: () => void }) {
+export function NotifyDialog({
+  courseId,
+  onClose,
+  audience: initial = 'ALL',
+  title: titleText = 'Gửi thông báo',
+}: {
+  courseId: string
+  onClose: () => void
+  /** Who is chosen first: "Gửi nhắc nhở" of the compliance report starts with the overdue. */
+  audience?: Audience
+  title?: string
+}) {
   const uid = useId()
   const send = useSendCourseNotification(courseId)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
-  const [audience, setAudience] = useState<Audience>('ALL')
+  const [audience, setAudience] = useState<Audience>(initial)
 
   if (send.data) {
     return (
@@ -58,7 +69,7 @@ export function NotifyDialog({ courseId, onClose }: { courseId: string; onClose:
   const blank = title.trim() === ''
   return (
     <Dialog open onOpenChange={(open) => !open && !send.isPending && onClose()}>
-      <DialogContent title="Gửi thông báo" className="w-[560px]">
+      <DialogContent title={titleText} className="w-[560px]">
         <DialogBody>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm leading-[21px] font-semibold">Gửi tới</span>

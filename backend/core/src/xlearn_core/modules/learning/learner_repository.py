@@ -27,6 +27,14 @@ class LearnersFilter:
     department_id: uuid.UUID | None = None
     type: EnrollmentType | None = None
 
+    def as_audit(self) -> dict[str, str | None]:
+        return {
+            "q": self.q,
+            "state": str(self.state) if self.state else None,
+            "departmentId": str(self.department_id) if self.department_id else None,
+            "type": str(self.type) if self.type else None,
+        }
+
 
 @dataclass(frozen=True)
 class LearnerRow:

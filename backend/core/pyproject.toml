@@ -12,6 +12,7 @@ dependencies = [
     "fpdf2>=2.8",
     "segno>=1.6",
     "pillow>=11",
+    "xlsxwriter>=3.3",
 ]
 
 [tool.uv.sources]

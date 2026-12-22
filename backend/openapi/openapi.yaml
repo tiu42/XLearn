@@ -39,6 +39,8 @@ tags:
     description: Kỳ thi kiểu Moodle quiz, không AI (UC-09)
   - name: Notifications
     description: Thông báo của người dùng và "Gửi thông báo" cho người học của khóa
+  - name: Reports
+    description: Báo cáo khóa học, báo cáo tuân thủ, chi tiết người học, xuất Excel (UC-21)
   - name: Administration
     description: Cấu hình hệ thống của Admin; mẫu chứng chỉ chung (UC-22 bước 6)
 paths:
@@ -108,6 +110,11 @@ paths:
   /lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonSlidesLearner' }
   /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
+  /reports/courses/{courseId}/overview: { $ref: './paths/reports.yaml#/components/pathItems/courseReport' }
+  /reports/courses/{courseId}/compliance: { $ref: './paths/reports.yaml#/components/pathItems/complianceReport' }
+  /reports/courses/{courseId}/learners/{userId}: { $ref: './paths/reports.yaml#/components/pathItems/learnerReport' }
+  /reports/courses/{courseId}/export: { $ref: './paths/reports.yaml#/components/pathItems/courseReportExport' }
+  /courses/{courseId}/learners/export: { $ref: './paths/reports.yaml#/components/pathItems/courseLearnersExport' }
   /me/notifications: { $ref: './paths/notifications.yaml#/components/pathItems/myNotifications' }
   /me/notifications/read-all: { $ref: './paths/notifications.yaml#/components/pathItems/notificationsReadAll' }
   /me/notifications/{notificationId}/read: { $ref: './paths/notifications.yaml#/components/pathItems/notificationRead' }

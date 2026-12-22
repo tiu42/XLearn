@@ -1728,6 +1728,7 @@ dependencies = [
     { name = "redis" },
     { name = "segno" },
     { name = "xlearn-shared" },
+    { name = "xlsxwriter" },
 ]
 
 [package.metadata]
@@ -1740,6 +1741,7 @@ requires-dist = [
     { name = "redis", specifier = ">=5.2" },
     { name = "segno", specifier = ">=1.6" },
     { name = "xlearn-shared", editable = "shared" },
+    { name = "xlsxwriter", specifier = ">=3.3" },
 ]
 
 [[package]]
