@@ -345,6 +345,14 @@ def test_detail_of_a_course_certificate(world: World) -> None:
             "progressPct": 100.0,
         },
         "exam": None,
+        # No company-wide layout saved yet (UC-22 step 6).
+        "layout": {
+            "companyName": None,
+            "signerName": None,
+            "signerTitle": None,
+            "logoUrl": None,
+            "signatureUrl": None,
+        },
     }
 
 

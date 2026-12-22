@@ -1242,6 +1242,13 @@ components:
           type: array
           maxItems: 100
           default: []
+        groupIds:
+          description: Nhóm người dùng (UC-22); nhóm động tính thành viên tại thời điểm đọc
+          items:
+            $ref: ../common.yaml#/components/schemas/Uuid
+          type: array
+          maxItems: 100
+          default: []
         userIds:
           items:
             $ref: ../common.yaml#/components/schemas/Uuid
@@ -1464,6 +1471,10 @@ components:
           items:
             $ref: '#/components/schemas/ExamDepartmentTarget'
           type: array
+        groups:
+          items:
+            $ref: '#/components/schemas/ExamGroupTarget'
+          type: array
         people:
           items:
             $ref: '#/components/schemas/ExamPerson'
@@ -1472,6 +1483,7 @@ components:
       required:
       - courses
       - departments
+      - groups
       - people
     ExamIssue:
       properties:
@@ -1648,6 +1660,19 @@ components:
       - topicId
       - questionCount
       - pointsEach
+    ExamGroupTarget:
+      type: object
+      required: [id, name, type, candidateCount]
+      properties:
+        id:
+          $ref: ../common.yaml#/components/schemas/Uuid
+        name:
+          type: string
+        type:
+          type: string
+          enum: [STATIC, DYNAMIC]
+        candidateCount:
+          type: integer
     ExamPerson:
       properties:
         id:

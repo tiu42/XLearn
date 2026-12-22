@@ -6,6 +6,7 @@ import { Person } from '@/components/app/Person'
 import { SearchBox } from '@/components/app/course/Toolbar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { GroupPicker } from '@/features/admin-groups/GroupPicker'
 import { authoringCoursesQuery } from '@/features/authoring/api'
 import { FormCard } from '@/features/authoring/CourseForm'
 import { DepartmentPicker } from '@/features/authoring/DepartmentPicker'
@@ -32,17 +33,24 @@ import {
 } from './ExamPage'
 
 type Course = { id: string; title: string; candidateCount: number }
-type Targets = { courses: Course[]; departmentIds: string[]; people: ExamPerson[] }
+type Targets = {
+  courses: Course[]
+  departmentIds: string[]
+  groupIds: string[]
+  people: ExamPerson[]
+}
 
 const toTargets = ({ targets }: AuthoringExam): Targets => ({
   courses: targets.courses,
   departmentIds: targets.departments.map((d) => d.id),
+  groupIds: targets.groups.map((g) => g.id),
   people: targets.people,
 })
 
-const idsOf = ({ courses, departmentIds, people }: Targets) => ({
+const idsOf = ({ courses, departmentIds, groupIds, people }: Targets) => ({
   courseIds: courses.map((c) => c.id).sort(),
   departmentIds: [...departmentIds].sort(),
+  groupIds: [...groupIds].sort(),
   userIds: people.map((p) => p.id).sort(),
 })
 
@@ -50,7 +58,7 @@ const MAX_TARGETS = 100
 
 /**
  * SCR-I11, tab "Thí sinh" (UC-20 step 4). Figma 349:19962 asks in a dialog; here the whole list is
- * one form, as it is saved whole. No user groups (UC-22).
+ * one form, as it is saved whole. User groups (UC-22) are ticked from the whole list.
  */
 export function CandidatesPage({ examId }: { examId: string }) {
   return (
@@ -134,8 +142,19 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
             />
           </fieldset>
         </FormCard>
-        <div className="xl:col-span-2">
-          <FormCard title="Từng người" hint="Dùng cho thí sinh không thuộc khóa hay phòng ban trên.">
+        <FormCard
+          title="Theo nhóm người dùng"
+          hint="Nhóm động gồm cả người thỏa tiêu chí sau này."
+        >
+          <GroupPicker
+            value={targets.groupIds}
+            disabled={locked}
+            max={MAX_TARGETS}
+            onChange={(groupIds) => change({ groupIds })}
+          />
+        </FormCard>
+        <div>
+          <FormCard title="Từng người" hint="Dùng cho thí sinh không thuộc khóa, phòng ban hay nhóm trên.">
             <PeopleField
               value={targets.people}
               disabled={locked}

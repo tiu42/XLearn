@@ -7,13 +7,13 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
-from sqlalchemy import insert, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import audit
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import Course, CourseStatus
-from xlearn_core.common.db.models.core import Department, User, UserStatus
+from xlearn_core.common.db.models.core import Department, User, UserGroup, UserStatus
 from xlearn_core.common.db.models.learning import (
     AssignmentTarget,
     CourseAssignment,
@@ -24,6 +24,7 @@ from xlearn_core.common.db.models.learning import (
 from xlearn_core.common.due import due_state, today_in_vietnam
 from xlearn_core.common.managed_courses import managed_course, owned_course
 from xlearn_core.common.pagination import Cursor, PageInfo
+from xlearn_core.common.user_groups import member_ids
 from xlearn_core.modules.learning import learner_repository as repository
 from xlearn_core.modules.learning.learner_repository import LearnersFilter
 from xlearn_core.modules.learning.learner_schemas import (
@@ -147,10 +148,11 @@ async def list_assignable(
 @dataclass
 class _People:
     """Who the input names. A person named twice counts once, by the first of: chosen, in the
-    file, in a department (the closest one chosen)."""
+    file, in a department (the closest one chosen), in a group (the first one by id)."""
 
     users: dict[uuid.UUID, User] = field(default_factory=dict)
     departments: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user → chosen one
+    groups: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user → chosen group
     identifiers: dict[uuid.UUID, str] = field(default_factory=dict)  # user → as written
     unmatched: list[str] = field(default_factory=list)
 
@@ -172,7 +174,27 @@ async def _find_people(db: AsyncSession, data: AssignLearnersInput) -> _People:
     people.users = {u.id: u for u in found}
     await _add_identifiers(db, data.identifiers, people)
     await _add_departments(db, data, people)
+    await _add_groups(db, data, people)
     return people
+
+
+async def _add_groups(db: AsyncSession, data: AssignLearnersInput, people: _People) -> None:
+    chosen = sorted(set(data.group_ids))
+    if not chosen:
+        return
+    groups = (
+        await db.scalars(
+            select(UserGroup).where(UserGroup.id.in_(chosen), UserGroup.deleted_at.is_(None))
+        )
+    ).all()
+    if len(groups) != len(chosen):
+        raise _invalid("groupIds", "NOT_FOUND")
+    for group in sorted(groups, key=lambda g: g.id):
+        members = (await db.scalars(select(User).where(User.id.in_(member_ids(group))))).all()
+        for member in members:
+            if member.id not in people.users:
+                people.users[member.id] = member
+                people.groups[member.id] = group.id
 
 
 async def _add_identifiers(db: AsyncSession, identifiers: list[str], people: _People) -> None:
@@ -289,10 +311,14 @@ async def assign_learners(
     plan = await _plan(db, course_id, people, lock=True)
 
     by_department = await _assign_departments(db, user, course_id, data)
+    by_group = await _assign_groups(db, user, course_id, data)
     by_user: dict[uuid.UUID, uuid.UUID] = {}
     for user_id in [*plan.create, *(e.user_id for e in (*plan.convert, *plan.restore))]:
         if department_id := people.departments.get(user_id):
             by_user[user_id] = by_department[department_id]
+            continue
+        if group_id := people.groups.get(user_id):
+            by_user[user_id] = by_group[group_id]
             continue
         by_user[user_id] = uuid7()
         db.add(
@@ -347,6 +373,7 @@ async def assign_learners(
             "dueDate": data.due_date.isoformat() if data.due_date else None,
             "departmentIds": sorted(str(id_) for id_ in by_department),
             "includeSubDepartments": data.include_sub_departments,
+            "groupIds": sorted(str(id_) for id_ in by_group),
             "created": [str(id_) for id_ in plan.create],
             "converted": [str(e.user_id) for e in plan.convert],
             "restored": [str(e.user_id) for e in plan.restore],
@@ -386,6 +413,37 @@ async def _assign_departments(
             assigned_by=user.user_id,
         )
         for department_id, id_ in ids.items()
+    )
+    return ids
+
+
+async def _assign_groups(
+    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: AssignLearnersInput
+) -> dict[uuid.UUID, uuid.UUID]:
+    """Like departments: the new assignment of each chosen group replaces the active one."""
+    chosen = set(data.group_ids)
+    if not chosen:
+        return {}
+    await db.execute(
+        update(CourseAssignment)
+        .where(
+            CourseAssignment.course_id == course_id,
+            CourseAssignment.group_id.in_(chosen),
+            CourseAssignment.is_active,
+        )
+        .values(is_active=False, deactivated_at=datetime.now(UTC), deactivated_by=user.user_id)
+    )
+    ids = {group_id: uuid7() for group_id in chosen}
+    db.add_all(
+        CourseAssignment(
+            id=id_,
+            course_id=course_id,
+            target=AssignmentTarget.GROUP,
+            group_id=group_id,
+            due_date=data.due_date,
+            assigned_by=user.user_id,
+        )
+        for group_id, id_ in ids.items()
     )
     return ids
 

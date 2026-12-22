@@ -265,6 +265,56 @@ components:
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    certificateSettings:
+      get:
+        tags: [Administration]
+        operationId: getCertificateSettings
+        summary: Mẫu chứng chỉ chung đang áp dụng (SCR-A10, UC-22 bước 6)
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: learning.certificate_settings
+        responses:
+          '200': { description: Mẫu, content: { application/json: { schema: { $ref: '#/components/schemas/CertificateSettings' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+      put:
+        tags: [Administration]
+        operationId: saveCertificateSettings
+        summary: Lưu phiên bản mẫu mới; chứng chỉ đã cấp giữ phiên bản lúc cấp
+        description: '422 UNKNOWN_IMAGE khi ảnh không do POST /certificate-images tải lên.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: learning.certificate_settings, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/CertificateSettingsInput' } } }
+        responses:
+          '200': { description: Đã lưu, content: { application/json: { schema: { $ref: '#/components/schemas/CertificateSettings' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    certificateImages:
+      post:
+        tags: [Administration]
+        operationId: uploadCertificateImage
+        summary: Tải logo hoặc ảnh chữ ký cho mẫu chứng chỉ
+        description: 'Thân request là chính tệp ảnh (JPEG, PNG, WebP; tối đa 2 MB). Hệ thống thu về trong 1200×600 và lưu PNG giữ nền trong suốt. 422 IMAGE_UNREADABLE.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: content.media_assets
+        requestBody:
+          required: true
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        responses:
+          '201': { description: Đã tải, content: { application/json: { schema: { $ref: '#/components/schemas/CertificateImage' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '413': { description: Ảnh quá 2 MB (IMAGE_TOO_LARGE), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
   parameters:
     EnrollmentId:
       name: enrollmentId
@@ -330,12 +380,13 @@ components:
     AssignLearnersInput:
       type: object
       additionalProperties: false
-      description: Cần ít nhất một người hoặc một phòng ban
+      description: Cần ít nhất một người, một phòng ban hoặc một nhóm
       properties:
         userIds: { type: array, maxItems: 2000, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
         identifiers: { type: array, maxItems: 2000, items: { type: string, maxLength: 200 }, description: Email hoặc mã nhân viên đọc từ file Excel }
         departmentIds: { type: array, maxItems: 50, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
         includeSubDepartments: { type: boolean, default: true }
+        groupIds: { type: array, maxItems: 50, items: { $ref: '../common.yaml#/components/schemas/Uuid' }, description: Nhóm người dùng (UC-22); thành viên hiện tại }
         dueDate: { type: [string, 'null'], format: date }
     AssignLearnersResult:
       type: object
@@ -391,7 +442,7 @@ components:
       type: object
       additionalProperties: false
       x-db-table: learning.certificates
-      required: [id, source, title, holderName, verificationCode, issuedAt, expiresAt, state, course, exam]
+      required: [id, source, title, holderName, verificationCode, issuedAt, expiresAt, state, course, exam, layout]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         source: { type: string, enum: [COURSE, EXAM] }
@@ -403,6 +454,48 @@ components:
         state: { $ref: '#/components/schemas/CertificateState' }
         course: { oneOf: [ { $ref: '#/components/schemas/CertificateCourse' }, { type: 'null' } ] }
         exam: { oneOf: [ { $ref: '#/components/schemas/CertificateExam' }, { type: 'null' } ] }
+        layout: { $ref: '#/components/schemas/CertificateLayoutView' }
+    CertificateLayoutView:
+      type: object
+      additionalProperties: false
+      description: 'Mẫu chứng chỉ chung (UC-22 bước 6) của phiên bản lúc cấp; chứng chỉ cấp trước khi có mẫu dùng phiên bản đang áp dụng'
+      required: [companyName, signerName, signerTitle, logoUrl, signatureUrl]
+      properties:
+        companyName: { type: [string, 'null'] }
+        signerName: { type: [string, 'null'] }
+        signerTitle: { type: [string, 'null'] }
+        logoUrl: { type: [string, 'null'], description: URL ký sẵn }
+        signatureUrl: { type: [string, 'null'], description: URL ký sẵn }
+    CertificateImage:
+      type: object
+      additionalProperties: false
+      required: [id, url]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        url: { type: string, description: URL ký sẵn }
+    CertificateSettings:
+      type: object
+      additionalProperties: false
+      x-db-table: learning.certificate_settings
+      required: [id, companyName, signerName, signerTitle, logo, signature, updatedAt]
+      properties:
+        id: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ], description: 'null trước lần lưu đầu tiên' }
+        companyName: { type: [string, 'null'] }
+        signerName: { type: [string, 'null'] }
+        signerTitle: { type: [string, 'null'] }
+        logo: { oneOf: [ { $ref: '#/components/schemas/CertificateImage' }, { type: 'null' } ] }
+        signature: { oneOf: [ { $ref: '#/components/schemas/CertificateImage' }, { type: 'null' } ] }
+        updatedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+    CertificateSettingsInput:
+      type: object
+      additionalProperties: false
+      description: 'Cả mẫu; trường để trống thì không in ("Khôi phục mặc định" gửi tất cả rỗng)'
+      properties:
+        companyName: { type: [string, 'null'], maxLength: 200 }
+        signerName: { type: [string, 'null'], maxLength: 200 }
+        signerTitle: { type: [string, 'null'], maxLength: 200 }
+        logoImageId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        signatureImageId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
     CertificateCourse:
       type: object
       additionalProperties: false

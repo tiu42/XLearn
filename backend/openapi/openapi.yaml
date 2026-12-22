@@ -22,7 +22,7 @@ tags:
   - name: Auth
     description: Đăng nhập email + mật khẩu, phiên, đổi mật khẩu, thông tin người dùng hiện tại (UC-01)
   - name: Users
-    description: Phòng ban (chỉ đọc; quản lý ở UC-22)
+    description: Phòng ban, chức danh, người phụ trách; quản lý người dùng (UC-22)
   - name: Courses
     description: Danh mục khóa học, cây danh mục (UC-02), chi tiết khóa học (UC-03) quản lý khóa học (UC-15), chương và bài (UC-16)
   - name: Lessons
@@ -37,6 +37,8 @@ tags:
     description: Làm quiz kiểu Moodle (UC-08) và câu hỏi giữa video (UC-05). Không gọi AI
   - name: Exams
     description: Kỳ thi kiểu Moodle quiz, không AI (UC-09)
+  - name: Administration
+    description: Cấu hình hệ thống của Admin; mẫu chứng chỉ chung (UC-22 bước 6)
 paths:
   /auth/login: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogin' }
   /me/password: { $ref: './paths/auth-users.yaml#/components/pathItems/myPassword' }
@@ -46,6 +48,20 @@ paths:
   /catalog/courses: { $ref: './paths/courses.yaml#/components/pathItems/catalogCourses' }
   /categories: { $ref: './paths/courses.yaml#/components/pathItems/categories' }
   /departments: { $ref: './paths/auth-users.yaml#/components/pathItems/departments' }
+  /job-titles: { $ref: './paths/auth-users.yaml#/components/pathItems/jobTitles' }
+  /job-titles/{jobTitleId}: { $ref: './paths/auth-users.yaml#/components/pathItems/jobTitleById' }
+  /departments/{departmentId}: { $ref: './paths/auth-users.yaml#/components/pathItems/departmentById' }
+  /users: { $ref: './paths/auth-users.yaml#/components/pathItems/users' }
+  /users/{userId}: { $ref: './paths/auth-users.yaml#/components/pathItems/userById' }
+  /users/{userId}/roles: { $ref: './paths/auth-users.yaml#/components/pathItems/userRoles' }
+  /users/{userId}/disable: { $ref: './paths/auth-users.yaml#/components/pathItems/userDisable' }
+  /users/{userId}/enable: { $ref: './paths/auth-users.yaml#/components/pathItems/userEnable' }
+  /users/{userId}/password-reset: { $ref: './paths/auth-users.yaml#/components/pathItems/userPasswordReset' }
+  /user-imports/preview: { $ref: './paths/auth-users.yaml#/components/pathItems/userImportPreview' }
+  /user-imports: { $ref: './paths/auth-users.yaml#/components/pathItems/userImports' }
+  /user-groups: { $ref: './paths/auth-users.yaml#/components/pathItems/userGroups' }
+  /user-groups/{groupId}: { $ref: './paths/auth-users.yaml#/components/pathItems/userGroupById' }
+  /user-groups/{groupId}/members: { $ref: './paths/auth-users.yaml#/components/pathItems/userGroupMembers' }
   /instructors: { $ref: './paths/auth-users.yaml#/components/pathItems/instructors' }
   /authoring/courses: { $ref: './paths/courses.yaml#/components/pathItems/authoringCourses' }
   /authoring/courses/{courseId}: { $ref: './paths/courses.yaml#/components/pathItems/authoringCourseById' }
@@ -88,6 +104,8 @@ paths:
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
   /me/certificates: { $ref: './paths/learning.yaml#/components/pathItems/myCertificates' }
   /certificates/{certificateId}: { $ref: './paths/learning.yaml#/components/pathItems/certificateById' }
+  /certificate-settings: { $ref: './paths/learning.yaml#/components/pathItems/certificateSettings' }
+  /certificate-images: { $ref: './paths/learning.yaml#/components/pathItems/certificateImages' }
   /certificates/{certificateId}/pdf: { $ref: './paths/learning.yaml#/components/pathItems/certificatePdf' }
   /certificate-verifications/{code}: { $ref: './paths/learning.yaml#/components/pathItems/certificateVerify' }
   /courses/{courseId}/topics: { $ref: './paths/question-bank.yaml#/components/pathItems/courseTopics' }

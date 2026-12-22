@@ -105,6 +105,46 @@ components:
           '200': { description: Cây phòng ban phẳng (parentId), content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Department' } } } } }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+      post:
+        tags: [Users]
+        operationId: createDepartment
+        summary: Tạo phòng ban (UC-22 bước 1)
+        description: 'Mã viết hoa, duy nhất (409 DEPARTMENT_CODE_TAKEN). 422 UNKNOWN_DEPARTMENT khi phòng ban cha không tồn tại.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.departments, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/DepartmentCreate' } } }
+        responses:
+          '201': { description: Đã tạo, content: { application/json: { schema: { $ref: '#/components/schemas/Department' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    departmentById:
+      parameters:
+        - { name: departmentId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      patch:
+        tags: [Users]
+        operationId: updateDepartment
+        summary: Sửa, chuyển cha hoặc ngưng dùng phòng ban
+        description: 'Ngưng dùng khi còn người dùng đang hoạt động hoặc phòng ban con đang dùng: 409 DEPARTMENT_IN_USE kèm userCount, childCount (UC-22 1a). 422 DEPARTMENT_CYCLE khi đặt dưới chính nó.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.departments, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/DepartmentUpdate' } } }
+        responses:
+          '200': { description: Đã lưu, content: { application/json: { schema: { $ref: '#/components/schemas/Department' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
     instructors:
       get:
         tags: [Users]
@@ -122,7 +162,648 @@ components:
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+    jobTitles:
+      get:
+        tags: [Users]
+        operationId: listJobTitles
+        summary: Danh sách chức danh, theo tên
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.job_titles
+        parameters:
+          - { name: includeInactive, in: query, schema: { type: boolean, default: false } }
+        responses:
+          '200': { description: Chức danh, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/JobTitle' } } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+      post:
+        tags: [Users]
+        operationId: createJobTitle
+        summary: Tạo chức danh
+        description: 'Mã viết hoa, duy nhất (409 JOB_TITLE_CODE_TAKEN).'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.job_titles, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/JobTitleCreate' } } }
+        responses:
+          '201': { description: Đã tạo, content: { application/json: { schema: { $ref: '#/components/schemas/JobTitle' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    jobTitleById:
+      parameters:
+        - { name: jobTitleId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      patch:
+        tags: [Users]
+        operationId: updateJobTitle
+        summary: Sửa hoặc ngưng dùng chức danh
+        description: 'Ngưng dùng khi còn người dùng đang hoạt động: 409 JOB_TITLE_IN_USE kèm userCount (UC-22 1a).'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.job_titles, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/JobTitleUpdate' } } }
+        responses:
+          '200': { description: Đã lưu, content: { application/json: { schema: { $ref: '#/components/schemas/JobTitle' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    users:
+      get:
+        tags: [Users]
+        operationId: listUsers
+        summary: Tìm và lọc người dùng (SCR-A02)
+        description: 'Tài khoản mới nhất trước. q tìm không dấu theo tên, email, mã nhân viên. role=LEARNER là người không có vai trò lưu. counts bỏ qua bộ lọc status.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.users, core.user_roles
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+          - { name: departmentId, in: query, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+          - { name: jobTitleId, in: query, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+          - { name: role, in: query, schema: { $ref: '../common.yaml#/components/schemas/Role' } }
+          - { name: status, in: query, schema: { $ref: '#/components/schemas/UserStatus' } }
+        responses:
+          '200': { description: Một trang người dùng, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUsersPage' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+      post:
+        tags: [Users]
+        operationId: createUser
+        summary: Tạo người dùng thủ công kèm mật khẩu ban đầu
+        description: 'Người dùng phải đổi mật khẩu ở lần đăng nhập đầu. 409 EMAIL_TAKEN / EMPLOYEE_CODE_TAKEN; 422 WEAK_PASSWORD, UNKNOWN_DEPARTMENT, UNKNOWN_JOB_TITLE.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.users, core.user_roles, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserCreate' } } }
+        responses:
+          '201': { description: Đã tạo, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUser' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    userById:
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      get:
+        tags: [Users]
+        operationId: getUser
+        summary: Chi tiết người dùng (SCR-A03)
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.users, core.user_sessions, learning.enrollments, learning.certificates
+        responses:
+          '200': { description: Người dùng, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUser' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      patch:
+        tags: [Users]
+        operationId: updateUser
+        summary: Sửa hồ sơ (họ tên, email, mã nhân viên, phòng ban, chức danh)
+        description: 'Chỉ trường được gửi thay đổi; null xóa trường tùy chọn.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.users, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserUpdate' } } }
+        responses:
+          '200': { description: Đã lưu, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUser' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    userRoles:
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      put:
+        tags: [Users]
+        operationId: setUserRoles
+        summary: Đặt toàn bộ vai trò lưu của người dùng
+        description: 'Gỡ vai trò thì mọi phiên của người đó bị thu hồi; vai trò thêm có hiệu lực ở lần làm mới token. 409 LAST_ADMIN khi gỡ Admin cuối cùng đang hoạt động (UC-22 4a).'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.user_roles, core.user_sessions, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserRolesInput' } } }
+        responses:
+          '200': { description: Đã lưu, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUser' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    userDisable:
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      post:
+        tags: [Users]
+        operationId: disableUser
+        summary: Vô hiệu hóa tài khoản (UC-22 3a), thu hồi mọi phiên
+        description: 'Dữ liệu học tập giữ nguyên. 409 CANNOT_DISABLE_SELF, LAST_ADMIN.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.users, core.user_sessions, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserDisableInput' } } }
+        responses:
+          '200': { description: Đã vô hiệu hóa, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUser' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    userEnable:
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      post:
+        tags: [Users]
+        operationId: enableUser
+        summary: Kích hoạt lại tài khoản đã vô hiệu hóa
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.users, ops.audit_logs
+        responses:
+          '200': { description: Đã kích hoạt, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUser' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    userPasswordReset:
+      parameters:
+        - { name: userId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      post:
+        tags: [Users]
+        operationId: resetUserPassword
+        summary: Cấp lại mật khẩu (UC-22 3c)
+        description: 'Người dùng phải đổi mật khẩu ở lần đăng nhập kế tiếp; mọi phiên bị thu hồi, khóa đăng nhập của email được gỡ. 422 WEAK_PASSWORD.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22, UC-01]
+        x-db-table: core.users, core.user_sessions, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/PasswordResetInput' } } }
+        responses:
+          '204': { description: Đã cấp lại }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    userImportPreview:
+      post:
+        tags: [Users]
+        operationId: previewUserImport
+        summary: Kiểm tra các dòng của tệp Excel người dùng, không ghi gì (UC-22 2a)
+        description: 'Trình duyệt đọc tệp và gửi từng dòng. Mỗi dòng thành CREATE (email mới), UPDATE (email đã có, 2b), DISABLE (Trạng thái Nghỉ việc, 3a), UNCHANGED hoặc ERROR kèm lý do. Tệp nhập không gán/gỡ Admin và không vô hiệu hóa Admin.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.users, core.departments, core.job_titles
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserImportInput' } } }
+        responses:
+          '200': { description: Kết quả từng dòng, content: { application/json: { schema: { $ref: '#/components/schemas/UserImportPreview' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+    userImports:
+      post:
+        tags: [Users]
+        operationId: applyUserImport
+        summary: Áp dụng tệp Excel người dùng (dòng lỗi bị bỏ qua)
+        description: 'Kiểm tra lại như previewUserImport rồi áp dụng mọi dòng không lỗi trong một giao dịch; ghi audit log user.import kèm số liệu.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.users, core.user_roles, core.user_sessions, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserImportInput' } } }
+        responses:
+          '200': { description: Số dòng đã áp dụng theo loại, content: { application/json: { schema: { $ref: '#/components/schemas/ImportCounts' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+    userGroups:
+      get:
+        tags: [Users]
+        operationId: listUserGroups
+        summary: Nhóm người dùng, theo tên (SCR-A13)
+        description: 'Số thành viên của nhóm động tính tại thời điểm gọi. usage đếm khóa có lượt chỉ định nhóm còn hiệu lực và kỳ thi chưa lưu trữ có nhóm trong thí sinh.'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-22, UC-15, UC-20]
+        x-db-table: core.user_groups, core.user_group_members
+        parameters:
+          - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+          - { name: type, in: query, schema: { $ref: '#/components/schemas/UserGroupType' } }
+        responses:
+          '200': { description: Các nhóm, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/UserGroupRow' } } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+      post:
+        tags: [Users]
+        operationId: createUserGroup
+        summary: Tạo nhóm tĩnh hoặc động
+        description: '409 GROUP_NAME_TAKEN; 422 GROUP_CRITERIA_EMPTY (nhóm động cần ít nhất một phòng ban hoặc chức danh), UNKNOWN_DEPARTMENT, UNKNOWN_JOB_TITLE.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.user_groups, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserGroupCreate' } } }
+        responses:
+          '201': { description: Đã tạo, content: { application/json: { schema: { $ref: '#/components/schemas/UserGroupDetail' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    userGroupById:
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      get:
+        tags: [Users]
+        operationId: getUserGroup
+        summary: Chi tiết nhóm (tiêu chí, số thành viên, nơi đang dùng)
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.user_groups, learning.course_assignments, exam.exam_assignees
+        responses:
+          '200': { description: Nhóm, content: { application/json: { schema: { $ref: '#/components/schemas/UserGroupDetail' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      patch:
+        tags: [Users]
+        operationId: updateUserGroup
+        summary: Sửa tên, mô tả, tiêu chí (nhóm động)
+        description: 'Loại nhóm không đổi. 409 GROUP_NOT_DYNAMIC khi gửi tiêu chí cho nhóm tĩnh.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.user_groups, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/UserGroupUpdate' } } }
+        responses:
+          '200': { description: Đã lưu, content: { application/json: { schema: { $ref: '#/components/schemas/UserGroupDetail' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+      delete:
+        tags: [Users]
+        operationId: deleteUserGroup
+        summary: Xóa nhóm (xóa mềm)
+        description: '409 GROUP_IN_USE kèm courses, exams khi nhóm còn được dùng trong lượt chỉ định khóa còn hiệu lực hoặc kỳ thi chưa lưu trữ (UC-22 5c).'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.user_groups, ops.audit_logs
+        responses:
+          '204': { description: Đã xóa }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    userGroupMembers:
+      parameters:
+        - { name: groupId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+      get:
+        tags: [Users]
+        operationId: listUserGroupMembers
+        summary: Thành viên đang hoạt động (nhóm động tính tạm tại thời điểm gọi)
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.user_group_members, core.users
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+        responses:
+          '200': { description: Một trang thành viên, content: { application/json: { schema: { $ref: '#/components/schemas/GroupMembersPage' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      post:
+        tags: [Users]
+        operationId: changeUserGroupMembers
+        summary: Thêm/bớt thành viên nhóm tĩnh (theo userId, email hoặc mã nhân viên)
+        description: 'Định danh không khớp tài khoản đang hoạt động nào được trả về trong notFound, phần còn lại vẫn được thêm (UC-22 5b). 409 GROUP_NOT_STATIC.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: core.user_group_members, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/GroupMembersChange' } } }
+        responses:
+          '200': { description: Kết quả, content: { application/json: { schema: { $ref: '#/components/schemas/GroupMembersResult' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
   schemas:
+    UserGroupType:
+      type: string
+      enum: [STATIC, DYNAMIC]
+    GroupCriteria:
+      type: object
+      additionalProperties: false
+      description: 'Chỉ nhóm động: AND giữa hai danh sách, OR trong một danh sách (UC-22 5a)'
+      properties:
+        departmentIds: { type: array, maxItems: 200, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+        includeSubDepartments: { type: boolean, default: true }
+        jobTitleIds: { type: array, maxItems: 200, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+    UserGroupRow:
+      type: object
+      x-db-table: core.user_groups
+      required: [id, name, description, type, criteria, memberCount, usage, updatedAt]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        type: { $ref: '#/components/schemas/UserGroupType' }
+        criteria: { oneOf: [ { $ref: '#/components/schemas/GroupCriteria' }, { type: 'null' } ] }
+        memberCount: { type: integer }
+        usage:
+          type: object
+          required: [courses, exams]
+          properties:
+            courses: { type: integer }
+            exams: { type: integer }
+        updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    UserGroupDetail:
+      allOf:
+        - { $ref: '#/components/schemas/UserGroupRow' }
+        - type: object
+          required: [usedBy]
+          properties:
+            usedBy:
+              type: array
+              items:
+                type: object
+                required: [kind, id, title]
+                properties:
+                  kind: { type: string, enum: [COURSE, EXAM] }
+                  id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+                  title: { type: string }
+    UserGroupCreate:
+      type: object
+      additionalProperties: false
+      required: [name, type]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        type: { $ref: '#/components/schemas/UserGroupType' }
+        criteria: { oneOf: [ { $ref: '#/components/schemas/GroupCriteria' }, { type: 'null' } ] }
+    UserGroupUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 500 }
+        criteria: { $ref: '#/components/schemas/GroupCriteria' }
+    GroupMembersPage:
+      type: object
+      required: [items, page, totalCount]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, fullName, email, employeeCode, departmentName, jobTitleName]
+            properties:
+              id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              fullName: { type: string }
+              email: { type: string }
+              employeeCode: { type: [string, 'null'] }
+              departmentName: { type: [string, 'null'] }
+              jobTitleName: { type: [string, 'null'] }
+        page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+        totalCount: { type: integer }
+    GroupMembersChange:
+      type: object
+      additionalProperties: false
+      properties:
+        add: { type: array, maxItems: 5000, items: { type: string, maxLength: 200 }, description: 'userId, email hoặc mã nhân viên' }
+        remove: { type: array, maxItems: 5000, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+    GroupMembersResult:
+      type: object
+      required: [added, alreadyIn, removed, notFound]
+      properties:
+        added: { type: integer }
+        alreadyIn: { type: integer }
+        removed: { type: integer }
+        notFound: { type: array, items: { type: string } }
+    DepartmentCreate:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 50, pattern: '^[A-Za-z0-9_.-]+$' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        parentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+    DepartmentUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 1, maxLength: 50, pattern: '^[A-Za-z0-9_.-]+$' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        parentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        isActive: { type: boolean }
+    JobTitleCreate:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 50, pattern: '^[A-Za-z0-9_.-]+$' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+    JobTitleUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 1, maxLength: 50, pattern: '^[A-Za-z0-9_.-]+$' }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        isActive: { type: boolean }
+    ImportAction:
+      type: string
+      enum: [CREATE, UPDATE, DISABLE, UNCHANGED, ERROR]
+    UserImportRow:
+      type: object
+      additionalProperties: false
+      required: [rowNo]
+      description: 'Ô thô của một dòng (cột Họ và tên, Email, Mã nhân viên, Mã phòng ban, Mã chức danh, Vai trò, Trạng thái, Mật khẩu ban đầu)'
+      properties:
+        rowNo: { type: integer, minimum: 1 }
+        fullName: { type: [string, 'null'], maxLength: 500 }
+        email: { type: [string, 'null'], maxLength: 500 }
+        employeeCode: { type: [string, 'null'], maxLength: 500 }
+        departmentCode: { type: [string, 'null'], maxLength: 500 }
+        jobTitleCode: { type: [string, 'null'], maxLength: 500 }
+        roles: { type: [string, 'null'], maxLength: 500, description: 'Instructor, Quản lý đào tạo, phân cách bằng dấu phẩy; trống thì giữ nguyên' }
+        status: { type: [string, 'null'], maxLength: 500, description: 'Hoạt động (mặc định) hoặc Nghỉ việc' }
+        password: { type: [string, 'null'], maxLength: 200, writeOnly: true, description: Chỉ dùng cho tài khoản mới }
+    UserImportInput:
+      type: object
+      additionalProperties: false
+      required: [rows]
+      properties:
+        fileName: { type: [string, 'null'], maxLength: 300 }
+        rows: { type: array, minItems: 1, maxItems: 5000, items: { $ref: '#/components/schemas/UserImportRow' } }
+    ImportCounts:
+      type: object
+      required: [create, update, disable, unchanged, error]
+      properties:
+        create: { type: integer }
+        update: { type: integer }
+        disable: { type: integer }
+        unchanged: { type: integer }
+        error: { type: integer }
+    UserImportPreview:
+      type: object
+      required: [rows, counts]
+      properties:
+        counts: { $ref: '#/components/schemas/ImportCounts' }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [rowNo, email, fullName, action, changes, error, userId]
+            properties:
+              rowNo: { type: integer }
+              email: { type: string }
+              fullName: { type: string }
+              action: { $ref: '#/components/schemas/ImportAction' }
+              changes: { type: array, items: { type: string } }
+              error: { type: [string, 'null'] }
+              userId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+    JobTitle:
+      type: object
+      x-db-table: core.job_titles
+      required: [id, code, name, isActive, userCount]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        code: { type: string }
+        name: { type: string }
+        isActive: { type: boolean }
+        userCount: { type: integer, description: Tài khoản đang hoạt động có chức danh này }
+    UserStatus:
+      type: string
+      enum: [ACTIVE, DISABLED]
+    StoredRole:
+      type: string
+      enum: [INSTRUCTOR, TRAINING_MANAGER, ADMIN]
+      description: 'Vai trò lưu; Learner là của mọi người, không lưu (7.2)'
+    AdminUserRow:
+      type: object
+      x-db-table: core.users
+      required: [id, fullName, email, employeeCode, departmentId, departmentName, jobTitleId, jobTitleName, roles, status, lastLoginAt, createdAt]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        fullName: { type: string }
+        email: { type: string }
+        employeeCode: { type: [string, 'null'] }
+        departmentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        departmentName: { type: [string, 'null'] }
+        jobTitleId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        jobTitleName: { type: [string, 'null'] }
+        roles: { type: array, items: { $ref: '#/components/schemas/StoredRole' } }
+        status: { $ref: '#/components/schemas/UserStatus' }
+        lastLoginAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        createdAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    AdminUsersPage:
+      type: object
+      required: [items, page, totalCount, counts]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminUserRow' } }
+        page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+        totalCount: { type: integer }
+        counts:
+          type: object
+          required: [all, active, disabled, noDepartment]
+          properties:
+            all: { type: integer }
+            active: { type: integer }
+            disabled: { type: integer }
+            noDepartment: { type: integer, description: Tài khoản đang hoạt động chưa có phòng ban }
+    AdminUser:
+      allOf:
+        - { $ref: '#/components/schemas/AdminUserRow' }
+        - type: object
+          required: [mustChangePassword, passwordChangedAt, disabledAt, disabledReason, activeSessions, learning]
+          properties:
+            mustChangePassword: { type: boolean }
+            passwordChangedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+            disabledAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+            disabledReason: { type: [string, 'null'] }
+            activeSessions: { type: integer }
+            learning:
+              type: object
+              required: [active, activeAssigned, completed, overdue, certificates]
+              properties:
+                active: { type: integer }
+                activeAssigned: { type: integer }
+                completed: { type: integer }
+                overdue: { type: integer }
+                certificates: { type: integer }
+    UserCreate:
+      type: object
+      additionalProperties: false
+      required: [fullName, email, password]
+      properties:
+        fullName: { type: string, minLength: 1, maxLength: 200 }
+        email: { type: string, format: email, maxLength: 200 }
+        employeeCode: { type: [string, 'null'], maxLength: 30 }
+        departmentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        jobTitleId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
+        roles: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/StoredRole' } }
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        fullName: { type: string, minLength: 1, maxLength: 200 }
+        email: { type: string, format: email, maxLength: 200 }
+        employeeCode: { type: [string, 'null'], maxLength: 30 }
+        departmentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        jobTitleId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+    UserRolesInput:
+      type: object
+      additionalProperties: false
+      required: [roles]
+      properties:
+        roles: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/StoredRole' } }
+    UserDisableInput:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 300 }
+    PasswordResetInput:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { type: string, minLength: 1, maxLength: 128, writeOnly: true }
     Instructor:
       type: object
       x-db-table: core.users
@@ -136,8 +817,9 @@ components:
     Department:
       type: object
       x-db-table: core.departments
-      required: [id, parentId, code, name, isActive, userCount]
+      required: [id, parentId, code, name, isActive, userCount, childCount]
       properties:
+        childCount: { type: integer, description: 'Phòng ban ngay dưới, kể cả phòng ban đã ngưng dùng' }
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         parentId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
         code: { type: string }

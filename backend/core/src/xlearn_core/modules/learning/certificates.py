@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import certificate_layout
 from xlearn_core.common.certificates import CertificateState, state_of, state_sql
 from xlearn_core.common.course_queries import plain_search
 from xlearn_core.common.db.models.content import Course
@@ -20,6 +21,7 @@ from xlearn_core.modules.learning.schemas import (
     CertificateCourse,
     CertificateDetail,
     CertificateExam,
+    CertificateLayoutView,
     CertificateSource,
     CertificateStateCounts,
     CertificateVerification,
@@ -193,6 +195,17 @@ async def get_certificate(
         state=state_of(cert.expires_at, now),
         course=course,
         exam=exam,
+        layout=layout_view(await certificate_layout.for_certificate(db, cert.settings_id)),
+    )
+
+
+def layout_view(layout: certificate_layout.Layout) -> CertificateLayoutView:
+    return CertificateLayoutView(
+        company_name=layout.company_name,
+        signer_name=layout.signer_name,
+        signer_title=layout.signer_title,
+        logo_url=certificate_layout.url(layout.logo_key),
+        signature_url=certificate_layout.url(layout.signature_key),
     )
 
 

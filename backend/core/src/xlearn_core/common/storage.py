@@ -55,6 +55,14 @@ def upload(key: str, data: bytes, mime_type: str) -> None:
     )
 
 
+def download(key: str) -> bytes:
+    """Blocking. The bytes of a file the server stored itself."""
+    s = get_settings()
+    body = _client(s.s3_endpoint_url).get_object(Bucket=s.s3_bucket, Key=key)["Body"]
+    data: bytes = body.read()
+    return data
+
+
 # ---------- Large uploads: the browser sends the parts itself (UC-16 2a)
 
 PART_URL_TTL_SECONDS = 3600

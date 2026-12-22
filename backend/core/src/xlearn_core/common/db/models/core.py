@@ -7,9 +7,10 @@ import enum
 import uuid
 from datetime import datetime
 from ipaddress import IPv4Address, IPv6Address
+from typing import Any
 
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, func
-from sqlalchemy.dialects.postgresql import CITEXT, INET
+from sqlalchemy.dialects.postgresql import CITEXT, INET, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from xlearn_shared.db_base import Base
@@ -156,3 +157,37 @@ class LoginEvent(Base):
     result: Mapped[LoginResult] = mapped_column(pg_enum(LoginResult, "login_result"))
     ip: Mapped[IpAddress | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(String(500))
+
+
+class UserGroupType(enum.StrEnum):
+    STATIC = "STATIC"
+    DYNAMIC = "DYNAMIC"
+
+
+class UserGroup(Base):
+    """UC-22 step 5. A DYNAMIC group's members are computed from ``criteria`` when read:
+    {departmentIds[], includeSubDepartments, jobTitleIds[]}."""
+
+    __tablename__ = "user_groups"
+    __table_args__ = {"schema": "core"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(String(500))
+    type: Mapped[UserGroupType] = mapped_column(pg_enum(UserGroupType, "user_group_type"))
+    criteria: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+
+
+class UserGroupMember(Base):
+    __tablename__ = "user_group_members"
+    __table_args__ = {"schema": "core"}
+
+    group_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.user_groups.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"), primary_key=True)
+    added_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

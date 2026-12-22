@@ -44,7 +44,9 @@ if sys.platform == "win32":
     # psycopg async cannot run on the Proactor loop that TestClient would create.
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-from course_world import World  # noqa: E402
+import uuid  # noqa: E402
+
+from course_world import World, make_admin  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.engine import Engine  # noqa: E402
 from sqlalchemy.exc import OperationalError  # noqa: E402
@@ -119,3 +121,9 @@ def world(db: Engine) -> Iterator[World]:
 
     with TestClient(app, base_url="https://testserver") as client:
         yield World(db, client)
+
+
+@pytest.fixture
+def admin(world: World) -> uuid.UUID:
+    """An admin, signed in instead of the learner."""
+    return make_admin(world)

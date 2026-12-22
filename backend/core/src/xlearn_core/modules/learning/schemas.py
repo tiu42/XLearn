@@ -5,9 +5,9 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, StringConstraints, model_validator
 
 from xlearn_core.common.certificates import CertificateState
 from xlearn_core.common.db.models.content import CourseLevel
@@ -116,6 +116,16 @@ class CertificateExam(ApiModel):
     max_score: float | None
 
 
+class CertificateLayoutView(ApiModel):
+    """The company-wide layout the certificate is printed with (UC-22 step 6)."""
+
+    company_name: str | None
+    signer_name: str | None
+    signer_title: str | None
+    logo_url: str | None
+    signature_url: str | None
+
+
 class CertificateDetail(ApiModel):
     id: uuid.UUID
     source: CertificateSource
@@ -127,6 +137,7 @@ class CertificateDetail(ApiModel):
     state: CertificateState
     course: CertificateCourse | None
     exam: CertificateExam | None
+    layout: CertificateLayoutView
 
 
 class VerificationResult(StrEnum):
@@ -207,3 +218,35 @@ class LearningEventResult(ApiModel):
     accepted: int
     rejected: list[RejectedEvent]
     lessons: list[LessonProgressOut]
+
+
+# --- UC-22 step 6: the company-wide certificate layout ------------------------------------
+
+_LayoutText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class CertificateImage(ApiModel):
+    id: uuid.UUID
+    url: str
+
+
+class CertificateSettingsOut(ApiModel):
+    id: uuid.UUID | None  # None until the first save
+    company_name: str | None
+    signer_name: str | None
+    signer_title: str | None
+    logo: CertificateImage | None
+    signature: CertificateImage | None
+    updated_at: datetime | None
+
+
+class CertificateSettingsInput(ApiModel):
+    """The whole layout; empty fields print nothing ("Khôi phục mặc định" sends none)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    company_name: _LayoutText | None = None
+    signer_name: _LayoutText | None = None
+    signer_title: _LayoutText | None = None
+    logo_image_id: uuid.UUID | None = None
+    signature_image_id: uuid.UUID | None = None

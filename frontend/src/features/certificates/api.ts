@@ -25,6 +25,7 @@ export const myCertificatesQuery = (params: MyCertificatesParams) =>
   })
 
 export type CertificateDetail = components['schemas']['CertificateDetail']
+export type CertificateLayout = components['schemas']['CertificateLayoutView']
 export type CertificateVerification = components['schemas']['CertificateVerification']
 
 export const certificateQuery = (certificateId: string) =>

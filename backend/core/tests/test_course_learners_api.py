@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -264,3 +265,38 @@ def test_due_date_and_removal(teach: World) -> None:
         "enrollment.due_date",
         "enrollment.remove",
     ]
+
+
+def test_assign_user_groups(teach: World) -> None:
+    """UC-22: a group's members now, each assignment replacing the group's last one."""
+    course = teaches(teach, teach.course("A"))
+    title = teach.insert("core.job_titles", code="KT", name="Kế toán")
+    teach.user("kt@x.internal", "Kế Toán", department_id=teach.it, job_title_id=title)
+    team = teach.insert(
+        "core.user_groups",
+        name="Kế toán",
+        type="DYNAMIC",
+        criteria=json.dumps({"jobTitleIds": [str(title)]}),
+        created_by=teach.instructor,
+    )
+    static = teach.insert(
+        "core.user_groups", name="Tĩnh", type="STATIC", created_by=teach.instructor
+    )
+    teach.execute(
+        "INSERT INTO core.user_group_members (group_id, user_id, added_by) VALUES (:g, :u, :a)",
+        g=static,
+        u=teach.learner,
+        a=teach.instructor,
+    )
+    res = assign(teach, course, groupIds=[str(team), str(static)], dueDate=day(3))
+    assert res.json()["created"] == 2, res.text
+    by_target = {
+        a["id"]: (a["target"], a["group_id"])
+        for a in rows(teach, "SELECT * FROM learning.course_assignments")
+    }
+    assert by_target[enrollment(teach, teach.learner)["assignment_id"]] == ("GROUP", static)
+    assert assign(teach, course, groupIds=[str(static)]).json()["assigned"] == 0
+    active = rows(teach, "SELECT count(*) AS n FROM learning.course_assignments WHERE is_active")
+    assert active[0]["n"] == 2
+    unknown = assign(teach, course, groupIds=[str(uuid.uuid4())]).json()
+    assert unknown["errors"][0]["field"] == "groupIds"

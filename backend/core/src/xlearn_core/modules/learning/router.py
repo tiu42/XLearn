@@ -6,21 +6,31 @@ import uuid
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common.auth.deps import AuthenticatedUser
+from xlearn_core.common import certificate_layout, storage
+from xlearn_core.common.auth.deps import AuthenticatedUser, CurrentUser, require_roles
 from xlearn_core.common.certificates import CertificateState
 from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.learning import EnrollmentType, ProgressStatus
 from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
-from xlearn_core.modules.learning import certificate_pdf, certificates, events, service
+from xlearn_core.modules.learning import (
+    certificate_pdf,
+    certificate_settings,
+    certificates,
+    events,
+    service,
+)
 from xlearn_core.modules.learning.certificates import MyCertificatesFilter
 from xlearn_core.modules.learning.repository import MyEnrollmentsFilter
 from xlearn_core.modules.learning.schemas import (
     CertificateDetail,
+    CertificateImage,
+    CertificateSettingsInput,
+    CertificateSettingsOut,
     CertificateVerification,
     EnrollmentOut,
     LearningEventBatch,
@@ -29,6 +39,7 @@ from xlearn_core.modules.learning.schemas import (
     MyEnrollmentsPage,
 )
 from xlearn_core.settings import get_settings
+from xlearn_shared.problem import ProblemError
 
 router = APIRouter(tags=["Enrollment & Progress"])
 
@@ -107,6 +118,10 @@ async def get_certificate(
     return await certificates.get_certificate(db, user.user_id, certificate_id)
 
 
+async def _image_bytes(key: str | None) -> bytes | None:
+    return await run_in_threadpool(storage.download, key) if key else None
+
+
 @router.get(
     "/certificates/{certificateId}/pdf",
     operation_id="downloadCertificatePdf",
@@ -121,6 +136,10 @@ async def download_certificate_pdf(
     if detail.exam and detail.exam.score is not None and detail.exam.max_score is not None:
         score = f"{detail.exam.score:g}/{detail.exam.max_score:g}"
     web = get_settings().public_web_url.rstrip("/")
+    cert = await certificates.own_certificate(db, user.user_id, certificate_id)
+    layout = await certificate_layout.for_certificate(db, cert.settings_id)
+    logo = await _image_bytes(layout.logo_key)
+    signature = await _image_bytes(layout.signature_key)
     paper = certificate_pdf.CertificatePaper(
         holder_name=detail.holder_name,
         title=detail.title,
@@ -131,6 +150,11 @@ async def download_certificate_pdf(
         verification_code=detail.verification_code,
         verify_url=f"{web}/certificates/verify?code={certificate_pdf.grouped_code(detail.verification_code)}",
         score=score,
+        company_name=layout.company_name,
+        signer_name=layout.signer_name,
+        signer_title=layout.signer_title,
+        logo=logo,
+        signature=signature,
     )
     content = await run_in_threadpool(certificate_pdf.render, paper)
     name = certificate_pdf.file_name(detail.title)
@@ -156,3 +180,46 @@ async def verify_certificate(
     code: Annotated[str, Path(pattern="^[A-Z0-9]{16}$")],
 ) -> CertificateVerification:
     return await certificates.verify_certificate(db, code)
+
+
+# ---------- SCR-A10 Mẫu chứng chỉ (UC-22 step 6)
+
+Admin = Annotated[CurrentUser, Depends(require_roles("ADMIN"))]
+
+
+@router.get(
+    "/certificate-settings",
+    operation_id="getCertificateSettings",
+    response_model=CertificateSettingsOut,
+    tags=["Administration"],
+)
+async def get_certificate_settings(_: Admin, db: Db) -> CertificateSettingsOut:
+    return await certificate_settings.current(db)
+
+
+@router.put(
+    "/certificate-settings",
+    operation_id="saveCertificateSettings",
+    response_model=CertificateSettingsOut,
+    tags=["Administration"],
+)
+async def save_certificate_settings(
+    user: Admin, db: Db, body: CertificateSettingsInput
+) -> CertificateSettingsOut:
+    return await certificate_settings.save(db, user.user_id, body)
+
+
+@router.post(
+    "/certificate-images",
+    operation_id="uploadCertificateImage",
+    response_model=CertificateImage,
+    status_code=201,
+    tags=["Administration"],
+)
+async def upload_certificate_image(user: Admin, db: Db, request: Request) -> CertificateImage:
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > certificate_layout.MAX_BYTES:
+            raise ProblemError(413, "IMAGE_TOO_LARGE", "Ảnh tối đa 2 MB")
+    return await certificate_settings.upload_image(db, user.user_id, bytes(data))

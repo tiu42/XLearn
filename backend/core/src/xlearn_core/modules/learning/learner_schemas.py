@@ -80,11 +80,14 @@ class AssignLearnersInput(ApiModel):
     )
     department_ids: list[uuid.UUID] = Field(default=[], max_length=MAX_DEPARTMENTS)
     include_sub_departments: bool = True
+    # User groups (UC-22): their members now; later members of a dynamic group wait for the
+    # newcomer item, like departments.
+    group_ids: list[uuid.UUID] = Field(default=[], max_length=MAX_DEPARTMENTS)
     due_date: date | None = None
 
     @model_validator(mode="after")
     def _someone(self) -> Self:
-        if not (self.user_ids or self.identifiers or self.department_ids):
+        if not (self.user_ids or self.identifiers or self.department_ids or self.group_ids):
             raise ValueError("choose someone to assign")
         return self
 

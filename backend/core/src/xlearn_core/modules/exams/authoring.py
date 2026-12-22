@@ -49,6 +49,7 @@ from xlearn_core.modules.exams.authoring_schemas import (
     ExamCourseTarget,
     ExamDepartmentTarget,
     ExamFixedQuestion,
+    ExamGroupTarget,
     ExamInput,
     ExamIssue,
     ExamIssueCode,
@@ -257,10 +258,18 @@ def person_out(user: Any, department: str | None) -> ExamPerson:
 
 async def _targets_of(db: AsyncSession, exam: Exam) -> ExamTargets:
     counts = await repository.count_by_target(db, exam.id)
-    out = ExamTargets(courses=[], departments=[], people=[])
-    for assignee, course, department, user, own in await repository.list_targets(db, exam.id):
+    out = ExamTargets(courses=[], departments=[], groups=[], people=[])
+    for assignee, course, department, user, own, group in await repository.list_targets(
+        db, exam.id
+    ):
         n = counts.get(assignee.id, 0)
-        if course:
+        if group:
+            out.groups.append(
+                ExamGroupTarget(id=group.id, name=group.name, type=group.type, candidate_count=n)
+            )
+        elif assignee.group_id:
+            continue  # a deleted group: reaches nobody, dropped at the next save
+        elif course:
             out.courses.append(
                 ExamCourseTarget(id=course.id, title=course.title, candidate_count=n)
             )
@@ -650,9 +659,10 @@ async def set_assignees(
     check_version(exam, if_match)
     _check_not_archived(exam)
     await _check_unlocked(db, exam)
-    courses, departments, people = (
+    courses, departments, groups, people = (
         set(data.course_ids),
         set(data.department_ids),
+        set(data.group_ids),
         set(data.user_ids),
     )
     now_there = [assignee for assignee, *_ in await repository.list_targets(db, exam.id)]
@@ -664,6 +674,8 @@ async def set_assignees(
         raise _invalid("courseIds", "NOT_FOUND")
     if departments - await repository.department_ids(db, departments):
         raise _invalid("departmentIds", "NOT_FOUND")
+    if groups - await repository.group_ids(db, groups):
+        raise _invalid("groupIds", "NOT_FOUND")
     if people - known_people:
         raise _invalid("userIds", "NOT_FOUND")
     await repository.clear_targets(db, exam.id)
@@ -671,6 +683,8 @@ async def set_assignees(
         db.add(ExamAssignee(id=uuid7(), exam_id=exam.id, course_id=course_id))
     for department_id in departments:
         db.add(ExamAssignee(id=uuid7(), exam_id=exam.id, department_id=department_id))
+    for group_id in groups:
+        db.add(ExamAssignee(id=uuid7(), exam_id=exam.id, group_id=group_id))
     for user_id in people:
         db.add(ExamAssignee(id=uuid7(), exam_id=exam.id, user_id=user_id))
     return await commit(db, redis, await save(db, user, exam, check=True))

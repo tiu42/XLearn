@@ -3,8 +3,9 @@
 Not built by the Core Worker and kept in object storage as 9.x planned (21/12/2026): the
 layout is fixed in code (7.3 certificate_settings) and everything printed is stored on the
 certificate (title and holder name are copied at issue time), so drawing it again gives the
-same paper. The company-wide logo and signer (UC-22 step 6) are not printed until
-certificate_settings exists. No digital signature: the QR code opens the verification page.
+same paper. The company-wide layout (UC-22 step 6) adds the logo, the company name and the
+signer of the version the certificate was issued with. No digital signature: the QR code
+opens the verification page.
 """
 
 from __future__ import annotations
@@ -50,6 +51,12 @@ class CertificatePaper:
     verify_url: str
     # "92/100": only for an exam whose results are published.
     score: str | None = None
+    # The company-wide layout (UC-22 step 6); images as PNG bytes.
+    company_name: str | None = None
+    signer_name: str | None = None
+    signer_title: str | None = None
+    logo: bytes | None = None
+    signature: bytes | None = None
 
 
 def day(at: datetime) -> str:
@@ -105,7 +112,15 @@ def render(paper: CertificatePaper) -> bytes:
         pdf.cell(width - 60, size * PT * 1.3, text, align="C")
         pdf.set_char_spacing(0)
 
-    pdf.image(str(ASSETS / "logo-icon.svg"), x=width / 2 - 8, y=30, w=16, h=16)
+    if paper.logo:
+        # Within 60×16 mm, centred, its own proportions kept.
+        pdf.image(
+            io.BytesIO(paper.logo), x=width / 2 - 30, y=28, w=60, h=16, keep_aspect_ratio=True
+        )
+    else:
+        pdf.image(str(ASSETS / "logo-icon.svg"), x=width / 2 - 8, y=30, w=16, h=16)
+    if paper.company_name:
+        line(paper.company_name.upper(), 46, 10, TEXT_BRAND, style="B", spacing=1.2)
     line("CHỨNG CHỈ HOÀN THÀNH", 52, 13, TEXT_BRAND, style="B", spacing=1.6)
     line("Chứng nhận", 64, 14, TEXT_SECONDARY)
     holder_size = 40.0 if len(paper.holder_name) <= 32 else 30.0
@@ -145,13 +160,16 @@ def render(paper: CertificatePaper) -> bytes:
     pdf.set_text_color(*TEXT_SECONDARY)
     pdf.cell(110, 5, f"Mã xác minh: {grouped_code(paper.verification_code)}")
 
-    cx, cy, r = width / 2, bottom - 16, 11
-    pdf.set_fill_color(*(GREY_SEAL if paper.expired else BRAND))
-    pdf.circle(x=cx, y=cy, radius=r, style="F")
-    pdf.set_draw_color(*WHITE)
-    pdf.set_line_width(1.4)
-    with pdf.local_context(stroke_cap_style="ROUND", stroke_join_style="ROUND"):
-        pdf.polyline([(cx - 4.6, cy + 0.2), (cx - 1.4, cy + 3.4), (cx + 4.8, cy - 3.2)])
+    if paper.signer_name or paper.signature:
+        _signer(pdf, paper, width / 2, bottom)
+    else:
+        cx, cy, r = width / 2, bottom - 16, 11
+        pdf.set_fill_color(*(GREY_SEAL if paper.expired else BRAND))
+        pdf.circle(x=cx, y=cy, radius=r, style="F")
+        pdf.set_draw_color(*WHITE)
+        pdf.set_line_width(1.4)
+        with pdf.local_context(stroke_cap_style="ROUND", stroke_join_style="ROUND"):
+            pdf.polyline([(cx - 4.6, cy + 0.2), (cx - 1.4, cy + 3.4), (cx + 4.8, cy - 3.2)])
 
     qr = segno.make(paper.verify_url, error="m")
     png = io.BytesIO()
@@ -165,3 +183,27 @@ def render(paper: CertificatePaper) -> bytes:
     pdf.cell(70, 5, "Quét mã để xác minh chứng chỉ", align="R")
 
     return bytes(pdf.output())
+
+
+def _signer(pdf: FPDF, paper: CertificatePaper, cx: float, bottom: float) -> None:
+    """The signature, the signer's name and title, centred in the footer (Figma 355:20758)."""
+    box = 80
+    if paper.signature:
+        pdf.image(
+            io.BytesIO(paper.signature),
+            x=cx - 25,
+            y=bottom - 40,
+            w=50,
+            h=18,
+            keep_aspect_ratio=True,
+        )
+    if paper.signer_name:
+        pdf.set_xy(cx - box / 2, bottom - 20)
+        pdf.set_font(FONT, "B", 12)
+        pdf.set_text_color(*TEXT)
+        pdf.cell(box, 6, paper.signer_name, align="C")
+    if paper.signer_title:
+        pdf.set_xy(cx - box / 2, bottom - 13)
+        pdf.set_font(FONT, "", 10)
+        pdf.set_text_color(*TEXT_SECONDARY)
+        pdf.cell(box, 5, paper.signer_title, align="C")

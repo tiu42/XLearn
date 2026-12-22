@@ -145,7 +145,322 @@ export interface paths {
         /** Cây phòng ban, theo tên */
         get: operations["listDepartments"];
         put?: never;
+        /**
+         * Tạo phòng ban (UC-22 bước 1)
+         * @description Mã viết hoa, duy nhất (409 DEPARTMENT_CODE_TAKEN). 422 UNKNOWN_DEPARTMENT khi phòng ban cha không tồn tại.
+         */
+        post: operations["createDepartment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Danh sách chức danh, theo tên */
+        get: operations["listJobTitles"];
+        put?: never;
+        /**
+         * Tạo chức danh
+         * @description Mã viết hoa, duy nhất (409 JOB_TITLE_CODE_TAKEN).
+         */
+        post: operations["createJobTitle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-titles/{jobTitleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobTitleId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa hoặc ngưng dùng chức danh
+         * @description Ngưng dùng khi còn người dùng đang hoạt động: 409 JOB_TITLE_IN_USE kèm userCount (UC-22 1a).
+         */
+        patch: operations["updateJobTitle"];
+        trace?: never;
+    };
+    "/departments/{departmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa, chuyển cha hoặc ngưng dùng phòng ban
+         * @description Ngưng dùng khi còn người dùng đang hoạt động hoặc phòng ban con đang dùng: 409 DEPARTMENT_IN_USE kèm userCount, childCount (UC-22 1a). 422 DEPARTMENT_CYCLE khi đặt dưới chính nó.
+         */
+        patch: operations["updateDepartment"];
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tìm và lọc người dùng (SCR-A02)
+         * @description Tài khoản mới nhất trước. q tìm không dấu theo tên, email, mã nhân viên. role=LEARNER là người không có vai trò lưu. counts bỏ qua bộ lọc status.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        /**
+         * Tạo người dùng thủ công kèm mật khẩu ban đầu
+         * @description Người dùng phải đổi mật khẩu ở lần đăng nhập đầu. 409 EMAIL_TAKEN / EMPLOYEE_CODE_TAKEN; 422 WEAK_PASSWORD, UNKNOWN_DEPARTMENT, UNKNOWN_JOB_TITLE.
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /** Chi tiết người dùng (SCR-A03) */
+        get: operations["getUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa hồ sơ (họ tên, email, mã nhân viên, phòng ban, chức danh)
+         * @description Chỉ trường được gửi thay đổi; null xóa trường tùy chọn.
+         */
+        patch: operations["updateUser"];
+        trace?: never;
+    };
+    "/users/{userId}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt toàn bộ vai trò lưu của người dùng
+         * @description Gỡ vai trò thì mọi phiên của người đó bị thu hồi; vai trò thêm có hiệu lực ở lần làm mới token. 409 LAST_ADMIN khi gỡ Admin cuối cùng đang hoạt động (UC-22 4a).
+         */
+        put: operations["setUserRoles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vô hiệu hóa tài khoản (UC-22 3a), thu hồi mọi phiên
+         * @description Dữ liệu học tập giữ nguyên. 409 CANNOT_DISABLE_SELF, LAST_ADMIN.
+         */
+        post: operations["disableUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Kích hoạt lại tài khoản đã vô hiệu hóa */
+        post: operations["enableUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cấp lại mật khẩu (UC-22 3c)
+         * @description Người dùng phải đổi mật khẩu ở lần đăng nhập kế tiếp; mọi phiên bị thu hồi, khóa đăng nhập của email được gỡ. 422 WEAK_PASSWORD.
+         */
+        post: operations["resetUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kiểm tra các dòng của tệp Excel người dùng, không ghi gì (UC-22 2a)
+         * @description Trình duyệt đọc tệp và gửi từng dòng. Mỗi dòng thành CREATE (email mới), UPDATE (email đã có, 2b), DISABLE (Trạng thái Nghỉ việc, 3a), UNCHANGED hoặc ERROR kèm lý do. Tệp nhập không gán/gỡ Admin và không vô hiệu hóa Admin.
+         */
+        post: operations["previewUserImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Áp dụng tệp Excel người dùng (dòng lỗi bị bỏ qua)
+         * @description Kiểm tra lại như previewUserImport rồi áp dụng mọi dòng không lỗi trong một giao dịch; ghi audit log user.import kèm số liệu.
+         */
+        post: operations["applyUserImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nhóm người dùng, theo tên (SCR-A13)
+         * @description Số thành viên của nhóm động tính tại thời điểm gọi. usage đếm khóa có lượt chỉ định nhóm còn hiệu lực và kỳ thi chưa lưu trữ có nhóm trong thí sinh.
+         */
+        get: operations["listUserGroups"];
+        put?: never;
+        /**
+         * Tạo nhóm tĩnh hoặc động
+         * @description 409 GROUP_NAME_TAKEN; 422 GROUP_CRITERIA_EMPTY (nhóm động cần ít nhất một phòng ban hoặc chức danh), UNKNOWN_DEPARTMENT, UNKNOWN_JOB_TITLE.
+         */
+        post: operations["createUserGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user-groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /** Chi tiết nhóm (tiêu chí, số thành viên, nơi đang dùng) */
+        get: operations["getUserGroup"];
+        put?: never;
+        post?: never;
+        /**
+         * Xóa nhóm (xóa mềm)
+         * @description 409 GROUP_IN_USE kèm courses, exams khi nhóm còn được dùng trong lượt chỉ định khóa còn hiệu lực hoặc kỳ thi chưa lưu trữ (UC-22 5c).
+         */
+        delete: operations["deleteUserGroup"];
+        options?: never;
+        head?: never;
+        /**
+         * Sửa tên, mô tả, tiêu chí (nhóm động)
+         * @description Loại nhóm không đổi. 409 GROUP_NOT_DYNAMIC khi gửi tiêu chí cho nhóm tĩnh.
+         */
+        patch: operations["updateUserGroup"];
+        trace?: never;
+    };
+    "/user-groups/{groupId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /** Thành viên đang hoạt động (nhóm động tính tạm tại thời điểm gọi) */
+        get: operations["listUserGroupMembers"];
+        put?: never;
+        /**
+         * Thêm/bớt thành viên nhóm tĩnh (theo userId, email hoặc mã nhân viên)
+         * @description Định danh không khớp tài khoản đang hoạt động nào được trả về trong notFound, phần còn lại vẫn được thêm (UC-22 5b). 409 GROUP_NOT_STATIC.
+         */
+        post: operations["changeUserGroupMembers"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1057,6 +1372,47 @@ export interface paths {
         get: operations["getCertificate"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificate-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mẫu chứng chỉ chung đang áp dụng (SCR-A10, UC-22 bước 6) */
+        get: operations["getCertificateSettings"];
+        /**
+         * Lưu phiên bản mẫu mới; chứng chỉ đã cấp giữ phiên bản lúc cấp
+         * @description 422 UNKNOWN_IMAGE khi ảnh không do POST /certificate-images tải lên.
+         */
+        put: operations["saveCertificateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificate-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tải logo hoặc ảnh chữ ký cho mẫu chứng chỉ
+         * @description Thân request là chính tệp ảnh (JPEG, PNG, WebP; tối đa 2 MB). Hệ thống thu về trong 1200×600 và lưu PNG giữ nền trong suốt. 422 IMAGE_UNREADABLE.
+         */
+        post: operations["uploadCertificateImage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2190,6 +2546,8 @@ export interface components {
             sortOrder: number;
         };
         Department: {
+            /** @description Phòng ban ngay dưới, kể cả phòng ban đã ngưng dùng */
+            childCount: number;
             id: components["schemas"]["Uuid"];
             parentId: components["schemas"]["Uuid"] | null;
             code: string;
@@ -2197,6 +2555,212 @@ export interface components {
             isActive: boolean;
             /** @description Tài khoản đang hoạt động thuộc chính phòng ban này, không tính phòng ban con */
             userCount: number;
+        };
+        DepartmentCreate: {
+            code: string;
+            name: string;
+            parentId?: components["schemas"]["Uuid"] | null;
+        };
+        JobTitle: {
+            id: components["schemas"]["Uuid"];
+            code: string;
+            name: string;
+            isActive: boolean;
+            /** @description Tài khoản đang hoạt động có chức danh này */
+            userCount: number;
+        };
+        JobTitleCreate: {
+            code: string;
+            name: string;
+        };
+        JobTitleUpdate: {
+            code?: string;
+            name?: string;
+            isActive?: boolean;
+        };
+        DepartmentUpdate: {
+            code?: string;
+            name?: string;
+            parentId?: components["schemas"]["Uuid"] | null;
+            isActive?: boolean;
+        };
+        /** @enum {string} */
+        UserStatus: "ACTIVE" | "DISABLED";
+        /**
+         * @description Vai trò lưu; Learner là của mọi người, không lưu (7.2)
+         * @enum {string}
+         */
+        StoredRole: "INSTRUCTOR" | "TRAINING_MANAGER" | "ADMIN";
+        AdminUserRow: {
+            id: components["schemas"]["Uuid"];
+            fullName: string;
+            email: string;
+            employeeCode: string | null;
+            departmentId: components["schemas"]["Uuid"] | null;
+            departmentName: string | null;
+            jobTitleId: components["schemas"]["Uuid"] | null;
+            jobTitleName: string | null;
+            roles: components["schemas"]["StoredRole"][];
+            status: components["schemas"]["UserStatus"];
+            lastLoginAt: components["schemas"]["Timestamp"] | null;
+            createdAt: components["schemas"]["Timestamp"];
+        };
+        AdminUsersPage: {
+            items: components["schemas"]["AdminUserRow"][];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+            counts: {
+                all: number;
+                active: number;
+                disabled: number;
+                /** @description Tài khoản đang hoạt động chưa có phòng ban */
+                noDepartment: number;
+            };
+        };
+        UserCreate: {
+            fullName: string;
+            /** Format: email */
+            email: string;
+            employeeCode?: string | null;
+            departmentId?: components["schemas"]["Uuid"] | null;
+            jobTitleId?: components["schemas"]["Uuid"] | null;
+            password: string;
+            roles?: components["schemas"]["StoredRole"][];
+        };
+        AdminUser: components["schemas"]["AdminUserRow"] & {
+            mustChangePassword: boolean;
+            passwordChangedAt: components["schemas"]["Timestamp"];
+            disabledAt: components["schemas"]["Timestamp"] | null;
+            disabledReason: string | null;
+            activeSessions: number;
+            learning: {
+                active: number;
+                activeAssigned: number;
+                completed: number;
+                overdue: number;
+                certificates: number;
+            };
+        };
+        UserUpdate: {
+            fullName?: string;
+            /** Format: email */
+            email?: string;
+            employeeCode?: string | null;
+            departmentId?: components["schemas"]["Uuid"] | null;
+            jobTitleId?: components["schemas"]["Uuid"] | null;
+        };
+        UserRolesInput: {
+            roles: components["schemas"]["StoredRole"][];
+        };
+        UserDisableInput: {
+            reason: string;
+        };
+        PasswordResetInput: {
+            password: string;
+        };
+        /** @description Ô thô của một dòng (cột Họ và tên, Email, Mã nhân viên, Mã phòng ban, Mã chức danh, Vai trò, Trạng thái, Mật khẩu ban đầu) */
+        UserImportRow: {
+            rowNo: number;
+            fullName?: string | null;
+            email?: string | null;
+            employeeCode?: string | null;
+            departmentCode?: string | null;
+            jobTitleCode?: string | null;
+            /** @description Instructor, Quản lý đào tạo, phân cách bằng dấu phẩy; trống thì giữ nguyên */
+            roles?: string | null;
+            /** @description Hoạt động (mặc định) hoặc Nghỉ việc */
+            status?: string | null;
+            /** @description Chỉ dùng cho tài khoản mới */
+            password?: string | null;
+        };
+        UserImportInput: {
+            fileName?: string | null;
+            rows: components["schemas"]["UserImportRow"][];
+        };
+        ImportCounts: {
+            create: number;
+            update: number;
+            disable: number;
+            unchanged: number;
+            error: number;
+        };
+        /** @enum {string} */
+        ImportAction: "CREATE" | "UPDATE" | "DISABLE" | "UNCHANGED" | "ERROR";
+        UserImportPreview: {
+            counts: components["schemas"]["ImportCounts"];
+            rows: {
+                rowNo: number;
+                email: string;
+                fullName: string;
+                action: components["schemas"]["ImportAction"];
+                changes: string[];
+                error: string | null;
+                userId: components["schemas"]["Uuid"] | null;
+            }[];
+        };
+        /** @enum {string} */
+        UserGroupType: "STATIC" | "DYNAMIC";
+        /** @description Chỉ nhóm động: AND giữa hai danh sách, OR trong một danh sách (UC-22 5a) */
+        GroupCriteria: {
+            departmentIds?: components["schemas"]["Uuid"][];
+            /** @default true */
+            includeSubDepartments: boolean;
+            jobTitleIds?: components["schemas"]["Uuid"][];
+        };
+        UserGroupRow: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            description: string | null;
+            type: components["schemas"]["UserGroupType"];
+            criteria: components["schemas"]["GroupCriteria"] | null;
+            memberCount: number;
+            usage: {
+                courses: number;
+                exams: number;
+            };
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        UserGroupCreate: {
+            name: string;
+            description?: string | null;
+            type: components["schemas"]["UserGroupType"];
+            criteria?: components["schemas"]["GroupCriteria"] | null;
+        };
+        UserGroupDetail: components["schemas"]["UserGroupRow"] & {
+            usedBy: {
+                /** @enum {string} */
+                kind: "COURSE" | "EXAM";
+                id: components["schemas"]["Uuid"];
+                title: string;
+            }[];
+        };
+        UserGroupUpdate: {
+            name?: string;
+            description?: string | null;
+            criteria?: components["schemas"]["GroupCriteria"];
+        };
+        GroupMembersPage: {
+            items: {
+                id: components["schemas"]["Uuid"];
+                fullName: string;
+                email: string;
+                employeeCode: string | null;
+                departmentName: string | null;
+                jobTitleName: string | null;
+            }[];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+        };
+        GroupMembersChange: {
+            /** @description userId, email hoặc mã nhân viên */
+            add?: string[];
+            remove?: components["schemas"]["Uuid"][];
+        };
+        GroupMembersResult: {
+            added: number;
+            alreadyIn: number;
+            removed: number;
+            notFound: string[];
         };
         Instructor: {
             id: components["schemas"]["Uuid"];
@@ -2620,7 +3184,7 @@ export interface components {
             enrollmentType: components["schemas"]["EnrollmentType"] | null;
             enrollmentStatus: components["schemas"]["EnrollmentStatus"] | null;
         };
-        /** @description Cần ít nhất một người hoặc một phòng ban */
+        /** @description Cần ít nhất một người, một phòng ban hoặc một nhóm */
         AssignLearnersInput: {
             userIds?: components["schemas"]["Uuid"][];
             /** @description Email hoặc mã nhân viên đọc từ file Excel */
@@ -2628,6 +3192,8 @@ export interface components {
             departmentIds?: components["schemas"]["Uuid"][];
             /** @default true */
             includeSubDepartments: boolean;
+            /** @description Nhóm người dùng (UC-22); thành viên hiện tại */
+            groupIds?: components["schemas"]["Uuid"][];
             /** Format: date */
             dueDate?: string | null;
         };
@@ -3106,6 +3672,16 @@ export interface components {
             score: number | null;
             maxScore: number | null;
         };
+        /** @description Mẫu chứng chỉ chung (UC-22 bước 6) của phiên bản lúc cấp; chứng chỉ cấp trước khi có mẫu dùng phiên bản đang áp dụng */
+        CertificateLayoutView: {
+            companyName: string | null;
+            signerName: string | null;
+            signerTitle: string | null;
+            /** @description URL ký sẵn */
+            logoUrl: string | null;
+            /** @description URL ký sẵn */
+            signatureUrl: string | null;
+        };
         CertificateDetail: {
             id: components["schemas"]["Uuid"];
             /** @enum {string} */
@@ -3121,6 +3697,30 @@ export interface components {
             state: components["schemas"]["CertificateState"];
             course: components["schemas"]["CertificateCourse"] | null;
             exam: components["schemas"]["CertificateExam"] | null;
+            layout: components["schemas"]["CertificateLayoutView"];
+        };
+        CertificateImage: {
+            id: components["schemas"]["Uuid"];
+            /** @description URL ký sẵn */
+            url: string;
+        };
+        CertificateSettings: {
+            /** @description null trước lần lưu đầu tiên */
+            id: components["schemas"]["Uuid"] | null;
+            companyName: string | null;
+            signerName: string | null;
+            signerTitle: string | null;
+            logo: components["schemas"]["CertificateImage"] | null;
+            signature: components["schemas"]["CertificateImage"] | null;
+            updatedAt: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description Cả mẫu; trường để trống thì không in ("Khôi phục mặc định" gửi tất cả rỗng) */
+        CertificateSettingsInput: {
+            companyName?: string | null;
+            signerName?: string | null;
+            signerTitle?: string | null;
+            logoImageId?: components["schemas"]["Uuid"] | null;
+            signatureImageId?: components["schemas"]["Uuid"] | null;
         };
         CertificateVerification: {
             /** @enum {string} */
@@ -3571,6 +4171,13 @@ export interface components {
             name: string;
             candidateCount: number;
         };
+        ExamGroupTarget: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            /** @enum {string} */
+            type: "STATIC" | "DYNAMIC";
+            candidateCount: number;
+        };
         ExamPerson: {
             id: components["schemas"]["Uuid"];
             fullName: string;
@@ -3580,6 +4187,7 @@ export interface components {
         ExamTargets: {
             courses: components["schemas"]["ExamCourseTarget"][];
             departments: components["schemas"]["ExamDepartmentTarget"][];
+            groups: components["schemas"]["ExamGroupTarget"][];
             people: components["schemas"]["ExamPerson"][];
         };
         /** @enum {string} */
@@ -3870,6 +4478,11 @@ export interface components {
             courseIds: components["schemas"]["Uuid"][];
             /** @default [] */
             departmentIds: components["schemas"]["Uuid"][];
+            /**
+             * @description Nhóm người dùng (UC-22); nhóm động tính thành viên tại thời điểm đọc
+             * @default []
+             */
+            groupIds: components["schemas"]["Uuid"][];
             /** @default [] */
             userIds: components["schemas"]["Uuid"][];
         };
@@ -3941,15 +4554,6 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Không tồn tại hoặc người gọi không được biết là có (NOT_FOUND) */
-        NotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
         /** @description Trạng thái nghiệp vụ không cho phép thao tác (409, mã con trong code) */
         Conflict: {
             headers: {
@@ -3959,8 +4563,8 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description If-Match không khớp ETag hiện tại (PRECONDITION_FAILED) */
-        PreconditionFailed: {
+        /** @description Hợp lệ cú pháp nhưng vi phạm quy tắc nghiệp vụ (422, mã con trong code) */
+        UnprocessableEntity: {
             headers: {
                 [name: string]: unknown;
             };
@@ -3968,8 +4572,17 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Hợp lệ cú pháp nhưng vi phạm quy tắc nghiệp vụ (422, mã con trong code) */
-        UnprocessableEntity: {
+        /** @description Không tồn tại hoặc người gọi không được biết là có (NOT_FOUND) */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description If-Match không khớp ETag hiện tại (PRECONDITION_FAILED) */
+        PreconditionFailed: {
             headers: {
                 [name: string]: unknown;
             };
@@ -4257,6 +4870,636 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    createDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listJobTitles: {
+        parameters: {
+            query?: {
+                includeInactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chức danh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobTitle"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createJobTitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobTitleCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobTitle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateJobTitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobTitleId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobTitleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobTitle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+                departmentId?: components["schemas"]["Uuid"];
+                jobTitleId?: components["schemas"]["Uuid"];
+                role?: components["schemas"]["Role"];
+                status?: components["schemas"]["UserStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang người dùng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUsersPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Người dùng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    setUserRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserRolesInput"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    disableUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserDisableInput"];
+            };
+        };
+        responses: {
+            /** @description Đã vô hiệu hóa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    enableUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã kích hoạt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    resetUserPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetInput"];
+            };
+        };
+        responses: {
+            /** @description Đã cấp lại */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    previewUserImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserImportInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả từng dòng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserImportPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    applyUserImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserImportInput"];
+            };
+        };
+        responses: {
+            /** @description Số dòng đã áp dụng theo loại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportCounts"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listUserGroups: {
+        parameters: {
+            query?: {
+                q?: string;
+                type?: components["schemas"]["UserGroupType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Các nhóm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGroupRow"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createUserGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserGroupCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGroupDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getUserGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nhóm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGroupDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteUserGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateUserGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserGroupUpdate"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGroupDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listUserGroupMembers: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+            };
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang thành viên */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMembersPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    changeUserGroupMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupMembersChange"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMembersResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listInstructors: {
@@ -5753,6 +6996,94 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getCertificateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mẫu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    saveCertificateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    uploadCertificateImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description Đã tải */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateImage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Ảnh quá 2 MB (IMAGE_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     downloadCertificatePdf: {

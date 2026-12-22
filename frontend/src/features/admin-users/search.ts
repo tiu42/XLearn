@@ -1,0 +1,31 @@
+import { z } from 'zod'
+
+import { optionalParam, textParam } from '@/lib/search-params'
+
+import type { components } from '@/lib/api-client/client'
+
+type Role = components['schemas']['Role']
+type UserStatus = components['schemas']['UserStatus']
+
+/** /admin/users?q=&department=&jobTitle=&role=&status= */
+export type UsersSearch = {
+  q?: string
+  department?: string
+  jobTitle?: string
+  role?: Role
+  status?: UserStatus
+}
+
+const id = optionalParam(z.uuid())
+const role = optionalParam(z.enum(['LEARNER', 'INSTRUCTOR', 'TRAINING_MANAGER', 'ADMIN']))
+const status = optionalParam(z.enum(['ACTIVE', 'DISABLED']))
+
+export function parseUsersSearch(search: Record<string, unknown>): UsersSearch {
+  return {
+    q: textParam(search.q),
+    department: id(search.department),
+    jobTitle: id(search.jobTitle),
+    role: role(search.role),
+    status: status(search.status),
+  }
+}
