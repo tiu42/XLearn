@@ -55,11 +55,9 @@ FILE_TYPES = {
     ".mov": FileType(MediaKind.VIDEO, "video/quicktime"),
     ".webm": FileType(MediaKind.VIDEO, "video/webm"),
     ".mkv": FileType(MediaKind.VIDEO, "video/x-matroska"),
+    # PPTX waits until the Content Worker ships with LibreOffice; until then instructors export
+    # their deck as PDF. The worker still converts PPTX, so adding it back is one line here.
     ".pdf": FileType(MediaKind.DOCUMENT, "application/pdf"),
-    ".pptx": FileType(
-        MediaKind.DOCUMENT,
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    ),
 }
 
 

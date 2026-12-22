@@ -83,6 +83,19 @@ export function FileRow({
   )
 }
 
+/** What is happening to a file with its bar: uploading, then processing, in the same place. */
+export function Stage({ title, detail, pct }: { title: string; detail?: string; pct: number }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p role="status" className="text-[13px] leading-5 text-muted-foreground">
+        <span className="font-semibold text-foreground">{title}</span>
+        {detail ? ` · ${detail}` : null}
+      </p>
+      <ProgressBar label={title} pct={pct} />
+    </div>
+  )
+}
+
 /** "còn khoảng 3 phút", once there is enough to go by. */
 function timeLeft({ file, sentBytes, startedAt }: RunningUpload, now: number): string | null {
   const spent = (now - startedAt) / 1000
@@ -93,12 +106,10 @@ function timeLeft({ file, sentBytes, startedAt }: RunningUpload, now: number): s
 
 export function Uploading({
   Icon,
-  label,
   upload,
   onCancel,
 }: {
   Icon: LucideIcon
-  label: string
   upload: RunningUpload
   onCancel: () => void
 }) {
@@ -108,20 +119,17 @@ export function Uploading({
     return () => window.clearInterval(timer)
   }, [])
   const { file, sentBytes, waiting } = upload
-  const detail = [`Đã gửi ${sizeLabel(sentBytes)} / ${sizeLabel(file.size)}`, timeLeft(upload, now)]
+  const detail = waiting
+    ? 'mất kết nối, sẽ tự tải tiếp khi có mạng'
+    : [timeLeft(upload, now), 'giữ trang này mở'].filter(Boolean).join(' · ')
   return (
     <Card>
-      <FileRow Icon={Icon} name={file.name} detail={detail.filter(Boolean).join(' · ')}>
+      <FileRow Icon={Icon} name={file.name} detail={sizeLabel(file.size)}>
         <Button type="button" variant="ghost" size="s" onClick={onCancel}>
           Hủy tải lên
         </Button>
       </FileRow>
-      <ProgressBar label={label} pct={(sentBytes / file.size) * 100} />
-      <p role="status" className="text-[13px] leading-5 text-muted-foreground">
-        {waiting
-          ? 'Mất kết nối. Sẽ tự tải tiếp khi có mạng.'
-          : 'Giữ trang này mở tới khi tải lên xong.'}
-      </p>
+      <Stage title="Đang tải lên" detail={detail} pct={(sentBytes / file.size) * 100} />
     </Card>
   )
 }

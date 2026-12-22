@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, CircleAlert, CirclePlay } from 'lucide-react'
+import { CircleAlert, CirclePlay } from 'lucide-react'
 
-import { ProgressBar } from '@/components/app/course/ProgressBar'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -19,7 +18,7 @@ import { VideoPlayer } from '@/features/player/VideoPlayer'
 import { errorMessage } from '@/lib/problem'
 
 import type { AuthoringLesson } from '../api'
-import { Card, DropZone, FileRow, Uploading } from '../upload/parts'
+import { Card, DropZone, FileRow, Stage, Uploading } from '../upload/parts'
 import { sizeLabel } from '../upload/size'
 import type { Upload } from '../upload/useUpload'
 import { useMedia, useSetVideo, type MediaAsset } from './api'
@@ -68,10 +67,7 @@ export function VideoPanel({
           <AlertDescription className="text-[13px] leading-5">{problem}</AlertDescription>
         </Alert>
       ) : null}
-      {running ? <Uploading
-          Icon={CirclePlay}
-          label="Tải video lên"
-          upload={running} onCancel={upload.cancel} /> : null}
+      {running ? <Uploading Icon={CirclePlay} upload={running} onCancel={upload.cancel} /> : null}
       {video ? (
         <CurrentVideo
           key={video.id}
@@ -150,6 +146,9 @@ function CurrentVideo({
             Thay video
           </Button>
         </FileRow>
+        {asset.status === 'PROCESSING' ? (
+          <Stage title="Đang xử lý video" detail="bạn có thể rời trang" pct={asset.processingPct} />
+        ) : null}
         {kept ? (
           <p className="text-[13px] leading-5 text-muted-foreground">
             Video mới chờ lần xuất bản tới. Người học vẫn xem “
@@ -157,7 +156,6 @@ function CurrentVideo({
           </p>
         ) : null}
       </Card>
-      {asset.status === 'PROCESSING' ? <Processing pct={asset.processingPct} /> : null}
       {asset.status === 'FAILED' ? (
         <Alert variant="warning">
           <CircleAlert />
@@ -179,34 +177,6 @@ function CurrentVideo({
         />
       ) : null}
     </>
-  )
-}
-
-/** "Tiến trình xử lý", with the two steps there are so far. */
-function Processing({ pct }: { pct: number }) {
-  return (
-    <Card>
-      <p className="text-sm leading-[21px] font-semibold">Tiến trình xử lý</p>
-      <div className="flex items-center gap-2.5">
-        <Check aria-hidden className="size-4 shrink-0 text-success" />
-        <div className="text-sm leading-[21px]">
-          <p>Tải lên</p>
-          <p className="text-[13px] leading-5 text-muted-foreground">Hoàn tất</p>
-        </div>
-      </div>
-      <div className="flex items-center gap-2.5">
-        <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
-          <span className="size-2.5 rounded-full bg-warning" />
-        </span>
-        <div className="text-sm leading-[21px]">
-          <p>Chuyển mã video</p>
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            {pct > 0 ? 'Đang chạy' : 'Đang chờ xử lý'} · bạn có thể rời trang, video vẫn được xử lý
-          </p>
-        </div>
-      </div>
-      <ProgressBar label="Chuyển mã video" pct={pct} tone="warning" />
-    </Card>
   )
 }
 

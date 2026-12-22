@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleAlert, Presentation } from 'lucide-react'
 
-import { ProgressBar } from '@/components/app/course/ProgressBar'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -19,7 +18,7 @@ import { errorMessage } from '@/lib/problem'
 import { cn } from '@/lib/utils'
 
 import type { AuthoringLesson } from '../api'
-import { Card, DropZone, FileRow, Uploading } from '../upload/parts'
+import { Card, DropZone, FileRow, Stage, Uploading } from '../upload/parts'
 import { sizeLabel } from '../upload/size'
 import type { Upload } from '../upload/useUpload'
 import { slidesQuery, useSetSlides, type LessonSlides, type SlideDeck } from './api'
@@ -66,12 +65,7 @@ export function SlidesPanel({ lesson, upload }: { lesson: AuthoringLesson; uploa
         </Alert>
       ) : null}
       {running ? (
-        <Uploading
-          Icon={Presentation}
-          label="Tải tệp trình chiếu lên"
-          upload={running}
-          onCancel={upload.cancel}
-        />
+        <Uploading Icon={Presentation} upload={running} onCancel={upload.cancel} />
       ) : null}
       {query.data && deck ? (
         <CurrentDeck
@@ -86,8 +80,8 @@ export function SlidesPanel({ lesson, upload }: { lesson: AuthoringLesson; uploa
       ) : query.data ? (
         running ? null : (
           <DropZone
-            title="Kéo tệp trình chiếu vào đây hoặc chọn tệp"
-            hint="PPTX hoặc PDF, tối đa 50 MB. Hiệu ứng, âm thanh và video trong slide sẽ mất."
+            title="Kéo tệp PDF vào đây hoặc chọn tệp"
+            hint="PDF, tối đa 50 MB. Có bài PowerPoint thì xuất ra PDF trước."
             button="Chọn tệp"
             onPick={pick}
             onFile={upload.start}
@@ -165,22 +159,15 @@ function CurrentDeck({
             Thay tệp
           </Button>
         </FileRow>
+        {source?.status === 'PROCESSING' ? (
+          <Stage title="Đang xử lý tệp" detail="bạn có thể rời trang" pct={source.processingPct} />
+        ) : null}
         <p className="text-[13px] leading-5 text-muted-foreground">
           {isDraft && published && lesson.status === 'PUBLISHED'
             ? `Bộ slide mới chờ lần xuất bản tới. Người học vẫn xem phiên bản ${published.version} (${published.slideCount} trang).`
-            : 'Hỗ trợ PPTX, PDF, tối đa 50 MB. Muốn sửa nội dung trang thì sửa ở tệp gốc rồi thay tệp.'}
+            : 'Hỗ trợ PDF, tối đa 50 MB. Muốn sửa nội dung trang thì sửa ở tệp gốc rồi thay tệp.'}
         </p>
       </Card>
-      {source?.status === 'PROCESSING' ? (
-        <Card>
-          <p className="text-sm leading-[21px] font-semibold">Đang chuyển từng trang thành ảnh</p>
-          <p className="text-[13px] leading-5 text-muted-foreground">
-            {source.processingPct > 0 ? 'Đang chạy' : 'Đang chờ xử lý'} · bạn có thể rời trang, tệp
-            vẫn được xử lý
-          </p>
-          <ProgressBar label="Chuyển trang thành ảnh" pct={source.processingPct} tone="warning" />
-        </Card>
-      ) : null}
       {failure !== null ? (
         <Alert variant="warning">
           <CircleAlert />

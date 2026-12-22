@@ -31,7 +31,7 @@ const TEXTS: Record<PublishIssue['code'], (issue: PublishIssue) => Text> = {
     title: 'Có câu hỏi giữa video không dùng được',
     hint: 'Chọn câu khác, hoặc duyệt lại câu đó trong ngân hàng.',
   }),
-  SLIDES_MISSING: () => ({ title: 'Chưa có slide', hint: 'Tải tệp PDF hoặc PPTX lên.' }),
+  SLIDES_MISSING: () => ({ title: 'Chưa có slide', hint: 'Tải tệp PDF lên.' }),
   SLIDES_PROCESSING: (issue) => ({ title: 'Slide chưa xử lý xong', hint: processing(issue) }),
   SLIDES_FAILED: () => ({ title: 'Tệp slide bị lỗi', hint: 'Tải tệp khác lên.' }),
   QUIZ_NO_QUESTIONS: () => ({ title: 'Quiz chưa có câu hỏi', hint: 'Thêm ít nhất 1 câu hỏi.' }),

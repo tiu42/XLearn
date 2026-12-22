@@ -31,6 +31,13 @@ def pdf(*texts: str) -> bytes:
     return bytes(document.output())
 
 
+def locked_pdf() -> bytes:
+    document = FPDF()
+    document.set_encryption(owner_password="owner", user_password="mo-khoa")
+    document.add_page()
+    return bytes(document.output())
+
+
 def document(world: World, status: str = "PROCESSING", **values: Any) -> uuid.UUID:
     return asset(
         world,
@@ -81,11 +88,11 @@ def in_outline(world: World, lesson: uuid.UUID) -> Any:
     return module["lessons"][0]
 
 
-def test_takes_pptx_and_pdf_only(teach: World, lesson: uuid.UUID, s3: None) -> None:
-    """415 for other files, 413 over 50 MB."""
-    for name in ("a.ppt", "a.odp", "a.docx", "a.key", "pdf"):
+def test_takes_pdf_only(teach: World, lesson: uuid.UUID, s3: None) -> None:
+    """415 for other files (PPTX too, until LibreOffice ships), 413 over 50 MB."""
+    for name in ("a.ppt", "a.pptx", "Bài.PPTX", "a.odp", "a.docx", "a.key", "pdf"):
         refused(start(teach, name, 10), 415, "UNSUPPORTED_MEDIA_TYPE")
-    for name in ("a.pdf", "Bài.PPTX"):
+    for name in ("a.pdf", "Bài.PDF"):
         refused(start(teach, name, 50 * 1024**2 + 1), 413, "FILE_TOO_LARGE")
         media = ok(start(teach, name, 50 * 1024**2), 201)["mediaId"]
         assert teach.get(f"/media/{media}")["kind"] == "DOCUMENT"
@@ -116,9 +123,9 @@ def test_takes_pptx_and_pdf_only(teach: World, lesson: uuid.UUID, s3: None) -> N
 def test_a_processed_file_becomes_a_draft_deck(
     teach: World, lesson: uuid.UUID, s3: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Pages in order with image, text and speaker notes for the instructor."""
+    """Pages in order with image and text; a PDF has no speaker notes."""
     data = pdf("One", "Two", "Three")
-    media = upload(teach, "Bài giảng.pptx", data)
+    media = upload(teach, "Bài giảng.pdf", data)
     work()
     # Nobody has asked for it yet: a file waits until it belongs to a lesson.
     assert teach.get(f"/media/{media}")["status"] == "PROCESSING"
@@ -128,17 +135,16 @@ def test_a_processed_file_becomes_a_draft_deck(
     assert (given["deck"]["source"]["status"], given["deck"]["slides"]) == ("PROCESSING", [])
     assert in_outline(teach, lesson)["contentState"] == "PROCESSING"
 
-    # LibreOffice may not be here: the file is a PDF already, its notes are made up.
-    monkeypatch.setattr(converter, "speaker_notes", lambda _: ["Ghi chú một", None, "Ba"])
-    monkeypatch.setattr(converter, "office_to_pdf", lambda source, folder, stop: source)
+    # Without LibreOffice, which a PDF does not need.
+    monkeypatch.setattr(converter, "has_office", lambda: False)
     work()
     deck = read(teach, lesson)["deck"]
     assert (deck["source"]["status"], deck["source"]["processingPct"]) == ("READY", 100)
-    assert deck["source"]["originalFilename"] == "Bài giảng.pptx"
+    assert deck["source"]["originalFilename"] == "Bài giảng.pdf"
     assert [(s["position"], s["textContent"], s["speakerNotes"]) for s in deck["slides"]] == [
-        (1, "One", "Ghi chú một"),
+        (1, "One", None),
         (2, "Two", None),
-        (3, "Three", "Ba"),
+        (3, "Three", None),
     ]
     image = httpx.get(deck["slides"][1]["imageUrl"], timeout=60)
     assert image.headers["content-type"] == "image/webp"
@@ -216,14 +222,12 @@ def test_a_file_that_cannot_be_read_says_why(
     deck = {}
     for name, data, code in (
         ("a.pdf", b"not a document" * 50, "UNREADABLE"),
-        ("b.pptx", b"not a document" * 50, "UNREADABLE"),
-        ("c.pptx", converter.OLE_MAGIC + "EncryptedPackage".encode("utf-16-le"), None),
+        ("b.pdf", locked_pdf(), "PASSWORD_PROTECTED"),
     ):
         ok(give(teach, lesson, upload(teach, name, data)))
         work()
         deck = read(teach, lesson)["deck"]
-        expected = code or "PASSWORD_PROTECTED"
-        assert (deck["source"]["status"], deck["source"]["failureCode"]) == ("FAILED", expected)
+        assert (deck["source"]["status"], deck["source"]["failureCode"]) == ("FAILED", code)
         assert deck["slides"] == []
         assert in_outline(teach, lesson)["contentState"] == "FAILED"
     assert seen(teach, lesson) == ["Chữ 1", "Chữ 2"]

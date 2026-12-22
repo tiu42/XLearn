@@ -787,7 +787,7 @@ export interface paths {
         put?: never;
         /**
          * Bắt đầu tải một video hoặc tệp trình chiếu lên theo từng phần
-         * @description Video: MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Slide: PPTX hoặc PDF, tối đa 50 MB. Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.
+         * @description Video: MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Slide: PDF, tối đa 50 MB (PPTX chưa nhận: cần LibreOffice ở Content Worker; xuất ra PDF trước). Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.
          */
         post: operations["createUpload"];
         delete?: never;
@@ -879,7 +879,7 @@ export interface paths {
         get: operations["getLessonSlides"];
         /**
          * Đặt tệp trình chiếu vừa tải lên làm bản nháp của bài (UC-16 2d)
-         * @description Tệp PPTX hoặc PDF do chính người gọi tải lên và đã gửi đủ; thành một phiên bản mới, Content Worker chuyển từng trang thành ảnh ở nền. Người học vẫn xem bộ slide cũ cho tới lần xuất bản sau. Không đổi ETag của bài. Tệp đã dùng cho bộ slide khác → 409 MEDIA_IN_USE.
+         * @description Tệp PDF do chính người gọi tải lên và đã gửi đủ; thành một phiên bản mới, Content Worker chuyển từng trang thành ảnh ở nền. Người học vẫn xem bộ slide cũ cho tới lần xuất bản sau. Không đổi ETag của bài. Tệp đã dùng cho bộ slide khác → 409 MEDIA_IN_USE.
          */
         put: operations["setLessonSlides"];
         post?: never;
