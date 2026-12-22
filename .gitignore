@@ -47,6 +47,9 @@ draft/
 design/
 CLAUDE.md
 AGENTS.md
+docs/backlog.md
+RULES.md
+docs/autonomous/
 
 # Python
 __pycache__/
