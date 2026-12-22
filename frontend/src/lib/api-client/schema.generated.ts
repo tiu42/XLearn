@@ -597,6 +597,28 @@ export interface paths {
         patch: operations["updateCourse"];
         trace?: never;
     };
+    "/courses/{courseId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt tài liệu của khóa (tab Tài liệu)
+         * @description Một phần thông tin khóa: người được mời cũng sửa được, tới người học ngay. Lưu riêng: không cần If-Match, không đổi ETag của khóa.
+         */
+        put: operations["setCourseAttachments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/courses/{courseId}/cover": {
         parameters: {
             query?: never;
@@ -1152,6 +1174,28 @@ export interface paths {
          */
         get: operations["listCheckpointQuestions"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lessons/{lessonId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt tệp đính kèm của bài (UC-16 bước 2)
+         * @description Lưu riêng, tới người học ngay (không có bản nháp). Không cần If-Match, không đổi ETag của bài. 409 PUBLISH_REQUEST_PENDING khi khóa đang chờ duyệt xuất bản.
+         */
+        put: operations["setLessonAttachments"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2865,6 +2909,16 @@ export interface components {
             /** @description Lý do từ chối hoặc ghi chú khi duyệt */
             decisionNote: string | null;
         };
+        Attachment: {
+            id: components["schemas"]["Uuid"];
+            mediaId: components["schemas"]["Uuid"];
+            title: string;
+            fileName: string | null;
+            mimeType: string;
+            sizeBytes: number;
+            /** @description URL tải về có chữ ký (tải xuống với tên tài liệu); null với người chưa được mở bài của khóa */
+            url: string | null;
+        };
         AuthoringCourse: {
             id: components["schemas"]["Uuid"];
             slug: string;
@@ -2903,6 +2957,8 @@ export interface components {
             myRole: components["schemas"]["CourseRole"];
             /** @description Yêu cầu xuất bản gần nhất, bất kể kết quả; null khi chưa từng có */
             publishRequest: components["schemas"]["PublishRequest"] | null;
+            /** @description Tài liệu của khóa; tới người học ngay khi lưu */
+            attachments: components["schemas"]["Attachment"][];
         };
         CourseInstructorRef: {
             id: components["schemas"]["Uuid"];
@@ -2986,6 +3042,8 @@ export interface components {
             /** @description Chỉ module có bài đã xuất bản */
             modules: components["schemas"]["ModuleOutline"][];
             enrollment: components["schemas"]["CourseDetailEnrollment"] | null;
+            /** @description Tài liệu của khóa (tab Tài liệu); url chỉ có với người được mở bài của khóa và trong bản xem trước */
+            attachments: components["schemas"]["Attachment"][];
         };
         CourseInput: {
             title: string;
@@ -3028,6 +3086,14 @@ export interface components {
             issuesCertificate?: boolean;
             /** @description null = vô thời hạn */
             certificateValidityMonths?: number | null;
+        };
+        /** @description Cả danh sách theo thứ tự. Tệp phải được tải lên với purpose ATTACHMENT, đã xong (READY), do người gọi tải hoặc đang dùng trong khóa. 422 UNKNOWN_ATTACHMENT, ATTACHMENT_NOT_READY, DUPLICATE_ATTACHMENT. */
+        AttachmentsInput: {
+            items: {
+                mediaId: components["schemas"]["Uuid"];
+                /** @description Mặc định là tên tệp */
+                title?: string | null;
+            }[];
         };
         PublishIssue: {
             /** @enum {string} */
@@ -3348,6 +3414,7 @@ export interface components {
             checkpoints: components["schemas"]["AuthoringCheckpoint"][];
             /** @description Bài QUIZ: bản nháp, không có thì bản đã xuất bản */
             quiz: components["schemas"]["AuthoringQuiz"] | null;
+            attachments: components["schemas"]["Attachment"][];
             updatedAt: components["schemas"]["Timestamp"];
         };
         AuthoringSlideDeck: {
@@ -3425,6 +3492,8 @@ export interface components {
             resumePositionMs: number | null;
             /** @description Bài VIDEO: video chính đã xử lý xong. null với loại bài khác hoặc khi bài chưa có video */
             video: components["schemas"]["VideoLearnerView"] | null;
+            /** @description Tệp đính kèm (UC-06 2a); tải về không tính vào điều kiện hoàn thành */
+            attachments: components["schemas"]["Attachment"][];
         };
         SlideLearnerView: {
             position: number;
@@ -3527,6 +3596,12 @@ export interface components {
         MediaUploadInput: {
             filename: string;
             sizeBytes: number;
+            /**
+             * @description LESSON_MEDIA: video hoặc tệp slide, Content Worker xử lý. ATTACHMENT: tệp đính kèm cho người học tải (PDF, Word, Excel, PowerPoint, TXT/CSV, ZIP, ảnh; tối đa 100 MB), sẵn sàng ngay khi tải xong
+             * @default LESSON_MEDIA
+             * @enum {string}
+             */
+            purpose: "LESSON_MEDIA" | "ATTACHMENT";
         };
         MediaUpload: {
             mediaId: components["schemas"]["Uuid"];
@@ -5708,6 +5783,38 @@ export interface operations {
             412: components["responses"]["PreconditionFailed"];
         };
     };
+    setCourseAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentsInput"];
+            };
+        };
+        responses: {
+            /** @description Khóa học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringCourse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     setCourseCover: {
         parameters: {
             query?: never;
@@ -6564,6 +6671,39 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    setLessonAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentsInput"];
+            };
+        };
+        responses: {
+            /** @description Bài học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     setLessonVideo: {

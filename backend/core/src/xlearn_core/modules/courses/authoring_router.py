@@ -28,6 +28,7 @@ from xlearn_core.modules.courses.authoring_repository import AuthoringFilter
 from xlearn_core.modules.courses.authoring_schemas import (
     AuthoringCourse,
     AuthoringCoursesPage,
+    CourseAttachmentsInput,
     CourseDuplicateInput,
     CourseInput,
     CoursePatch,
@@ -132,6 +133,17 @@ async def _image_body(request: Request) -> bytes:
         if len(data) > MAX_BYTES:
             raise ProblemError(413, "COVER_TOO_LARGE", "Ảnh bìa tối đa 5 MB")
     return bytes(data)
+
+
+@router.put(
+    "/courses/{courseId}/attachments",
+    operation_id="setCourseAttachments",
+    response_model=AuthoringCourse,
+)
+async def set_course_attachments(
+    user: Instructor, db: Db, response: Response, course_id: CourseId, data: CourseAttachmentsInput
+) -> AuthoringCourse:
+    return _tagged(response, await authoring.set_attachments(db, user, course_id, data))
 
 
 @router.put(

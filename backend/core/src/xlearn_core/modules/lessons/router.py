@@ -14,6 +14,7 @@ from xlearn_core.modules.lessons import authoring, checkpoint_authoring, service
 from xlearn_core.modules.lessons.authoring_schemas import (
     AuthoringLesson,
     CheckpointQuestionChoices,
+    LessonAttachmentsInput,
     LessonPatch,
     LessonSlides,
     LessonSlidesInput,
@@ -104,6 +105,21 @@ async def set_lesson_video(
     data: LessonVideoInput,
 ) -> AuthoringLesson:
     return _tagged(response, await authoring.set_video(db, user, lesson_id, data.media_id))
+
+
+@router.put(
+    "/lessons/{lessonId}/attachments",
+    operation_id="setLessonAttachments",
+    response_model=AuthoringLesson,
+)
+async def set_lesson_attachments(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+    data: LessonAttachmentsInput,
+) -> AuthoringLesson:
+    return _tagged(response, await authoring.set_attachments(db, user, lesson_id, data))
 
 
 @router.delete(

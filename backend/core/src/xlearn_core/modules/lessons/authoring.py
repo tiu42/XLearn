@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import attachments
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import (
     ContentStatus,
@@ -30,7 +31,11 @@ from xlearn_core.common.lesson_video import draft_video, published_video
 from xlearn_core.common.managed_courses import content_changed, lock_for_editing, managed_lesson
 from xlearn_core.common.media import media_view
 from xlearn_core.modules.lessons import checkpoint_authoring, repository, rich_text
-from xlearn_core.modules.lessons.authoring_schemas import AuthoringLesson, LessonPatch
+from xlearn_core.modules.lessons.authoring_schemas import (
+    AuthoringLesson,
+    LessonAttachmentsInput,
+    LessonPatch,
+)
 from xlearn_core.modules.quizzes import authoring as quiz_authoring
 from xlearn_shared.ids import uuid7
 from xlearn_shared.problem import FieldError, ProblemError
@@ -88,6 +93,7 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
             await checkpoint_authoring.view(db, lesson) if lesson.type == LessonType.VIDEO else []
         ),
         quiz=await quiz_authoring.view(db, lesson) if lesson.type == LessonType.QUIZ else None,
+        attachments=await attachments.list_views(db, lesson_id=lesson.id, links=True),
         updated_at=lesson.updated_at,
     )
 
@@ -135,6 +141,20 @@ async def update_lesson(
     if counted != lesson.is_required and lesson.status == ContentStatus.PUBLISHED:
         await recount_course(db, course, now)
     await db.flush()
+    view = await view_of(db, lesson)
+    await db.commit()
+    return view
+
+
+async def set_attachments(
+    db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID, data: LessonAttachmentsInput
+) -> AuthoringLesson:
+    """The files of the lesson, saved by themselves and reaching learners at once (no draft,
+    like the lesson's settings). No If-Match and updated_at left alone, like the video."""
+    course_id = (await managed_lesson(db, user, lesson_id)).course_id
+    await lock_for_editing(db, user, course_id)
+    lesson = await managed_lesson(db, user, lesson_id)
+    await attachments.replace(db, user.user_id, course_id, lesson_id=lesson.id, items=data.items)
     view = await view_of(db, lesson)
     await db.commit()
     return view

@@ -164,6 +164,7 @@ export function NewCoursePreview({
     modules: [],
     enrollment: null,
     instructors: [instructor],
+    attachments: [],
   }
   return (
     <PreviewOverlay {...overlay} action={saveButton}>

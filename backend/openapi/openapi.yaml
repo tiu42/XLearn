@@ -68,6 +68,7 @@ paths:
   /authoring/courses/{courseId}/preview: { $ref: './paths/courses.yaml#/components/pathItems/authoringCoursePreview' }
   /courses: { $ref: './paths/courses.yaml#/components/pathItems/courses' }
   /courses/{courseId}: { $ref: './paths/courses.yaml#/components/pathItems/courseById' }
+  /courses/{courseId}/attachments: { $ref: './paths/courses.yaml#/components/pathItems/courseAttachments' }
   /courses/{courseId}/cover: { $ref: './paths/courses.yaml#/components/pathItems/courseCover' }
   /authoring/courses/{courseId}/publish-check: { $ref: './paths/courses.yaml#/components/pathItems/coursePublishCheck' }
   /courses/{courseId}/publish: { $ref: './paths/courses.yaml#/components/pathItems/coursePublish' }
@@ -94,6 +95,7 @@ paths:
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
   /courses/{courseId}/checkpoint-questions: { $ref: './paths/lessons-media.yaml#/components/pathItems/checkpointQuestions' }
+  /lessons/{lessonId}/attachments: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonAttachments' }
   /lessons/{lessonId}/video: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonVideo' }
   /media: { $ref: './paths/lessons-media.yaml#/components/pathItems/mediaUploads' }
   /media/{mediaId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/mediaById' }

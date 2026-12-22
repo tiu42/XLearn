@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ApiError } from '@/lib/problem'
 
 import { courseDetailQuery, type CourseDetail } from '../api'
+import { CourseAttachments } from './CourseAttachments'
 import { CourseHero } from './CourseHero'
 import { CourseInfo, CourseOverview } from './CourseInfo'
 import { Curriculum } from './Curriculum'
@@ -71,6 +72,7 @@ export function CourseDetailView({
   preview?: boolean
   onOpenLesson?: (lessonId: string) => void
 }) {
+  const files = course.attachments
   return (
     <div className="flex flex-col gap-6">
       <CourseHero course={course} preview={preview} />
@@ -78,6 +80,9 @@ export function CourseDetailView({
         <TabsList>
           <TabsTrigger value="content">Nội dung khóa học</TabsTrigger>
           <TabsTrigger value="overview">Tổng quan</TabsTrigger>
+          {files.length ? (
+            <TabsTrigger value="files">Tài liệu ({files.length})</TabsTrigger>
+          ) : null}
         </TabsList>
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div>
@@ -87,8 +92,14 @@ export function CourseDetailView({
             <TabsContent value="overview">
               <CourseOverview course={course} />
             </TabsContent>
+            <TabsContent value="files">
+              <CourseAttachments items={files} />
+            </TabsContent>
           </div>
-          <CourseInfo course={course} />
+          <div className="flex flex-col gap-4">
+            <CourseInfo course={course} />
+            {files.length ? <CourseAttachments items={files} compact /> : null}
+          </div>
         </div>
       </Tabs>
     </div>

@@ -6,6 +6,7 @@ import { useEditor, type JSONContent } from '@tiptap/react'
 import { CircleAlert, CircleCheck, Eye } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
+import { AttachmentsEditor } from '@/features/attachments/AttachmentsEditor'
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -498,6 +499,14 @@ function Editor({
           ) : (
             <SlidesPanel lesson={lesson} upload={slideUpload} />
           )}
+          <div className="border-t pt-5">
+            <AttachmentsEditor
+              key={lesson.id}
+              owner={{ lessonId: lesson.id }}
+              initial={lesson.attachments}
+              description="Người học tải về dưới nội dung bài; lưu ngay, không chờ xuất bản."
+            />
+          </div>
         </section>
         <LessonSettings
           form={form}

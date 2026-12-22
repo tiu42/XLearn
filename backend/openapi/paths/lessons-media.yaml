@@ -157,6 +157,26 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    lessonAttachments:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      put:
+        tags: [Lessons]
+        operationId: setLessonAttachments
+        summary: 'Đặt tệp đính kèm của bài (UC-16 bước 2)'
+        description: 'Lưu riêng, tới người học ngay (không có bản nháp). Không cần If-Match, không đổi ETag của bài. 409 PUBLISH_REQUEST_PENDING khi khóa đang chờ duyệt xuất bản.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.resources
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttachmentsInput' } } } }
+        responses:
+          '200': { description: Bài học, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringLesson' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
     lessonVideo:
       parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
       put:
@@ -278,6 +298,35 @@ components:
       required: true
       schema: { $ref: '../common.yaml#/components/schemas/Uuid' }
   schemas:
+    Attachment:
+      type: object
+      additionalProperties: false
+      x-db-table: content.resources, content.media_assets
+      required: [id, mediaId, title, fileName, mimeType, sizeBytes, url]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        mediaId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        title: { type: string }
+        fileName: { type: [string, 'null'] }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        url: { type: [string, 'null'], description: 'URL tải về có chữ ký (tải xuống với tên tài liệu); null với người chưa được mở bài của khóa' }
+    AttachmentsInput:
+      type: object
+      additionalProperties: false
+      required: [items]
+      description: 'Cả danh sách theo thứ tự. Tệp phải được tải lên với purpose ATTACHMENT, đã xong (READY), do người gọi tải hoặc đang dùng trong khóa. 422 UNKNOWN_ATTACHMENT, ATTACHMENT_NOT_READY, DUPLICATE_ATTACHMENT.'
+      properties:
+        items:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            additionalProperties: false
+            required: [mediaId]
+            properties:
+              mediaId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+              title: { type: [string, 'null'], maxLength: 250, description: 'Mặc định là tên tệp' }
     MediaUploadInput:
       type: object
       additionalProperties: false
@@ -285,6 +334,11 @@ components:
       properties:
         filename: { type: string, minLength: 1, maxLength: 300 }
         sizeBytes: { type: integer, minimum: 1 }
+        purpose:
+          type: string
+          enum: [LESSON_MEDIA, ATTACHMENT]
+          default: LESSON_MEDIA
+          description: 'LESSON_MEDIA: video hoặc tệp slide, Content Worker xử lý. ATTACHMENT: tệp đính kèm cho người học tải (PDF, Word, Excel, PowerPoint, TXT/CSV, ZIP, ảnh; tối đa 100 MB), sẵn sàng ngay khi tải xong'
     MediaUpload:
       type: object
       required: [mediaId, partSizeBytes, partCount]
@@ -379,7 +433,7 @@ components:
     AuthoringLesson:
       type: object
       x-db-table: content.lessons, content.lesson_revisions
-      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, allowSeekForward, video, publishedVideo, checkpoints, quiz, updatedAt]
+      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, allowSeekForward, video, publishedVideo, checkpoints, quiz, attachments, updatedAt]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
@@ -406,6 +460,7 @@ components:
         quiz:
           description: 'Bài QUIZ: bản nháp, không có thì bản đã xuất bản'
           oneOf: [ { $ref: './quizzes.yaml#/components/schemas/AuthoringQuiz' }, { type: 'null' } ]
+        attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
         updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
     CheckpointContent:
       type: object
@@ -534,7 +589,7 @@ components:
     LessonLearnerView:
       type: object
       x-db-table: content.lessons, content.lesson_revisions
-      required: [id, courseId, title, type, body, updatedAt, progressStatus, resumeBlockIndex, resumeSlideNo, resumePositionMs, video]
+      required: [id, courseId, title, type, body, updatedAt, progressStatus, resumeBlockIndex, resumeSlideNo, resumePositionMs, video, attachments]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
@@ -553,6 +608,7 @@ components:
         video:
           description: 'Bài VIDEO: video chính đã xử lý xong. null với loại bài khác hoặc khi bài chưa có video'
           oneOf: [ { $ref: '#/components/schemas/VideoLearnerView' }, { type: 'null' } ]
+        attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' }, description: 'Tệp đính kèm (UC-06 2a); tải về không tính vào điều kiện hoàn thành' }
     VideoLearnerView:
       type: object
       x-db-table: content.resources, content.media_assets, learning.lesson_progress

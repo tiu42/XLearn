@@ -39,7 +39,7 @@ export function TextLesson({
         <RichText body={body} />
         <div ref={endRef} aria-hidden className="h-px" />
       </article>
-      <LessonNav course={course} lessonId={lesson.id} completed={completed} />
+      <LessonNav course={course} lessonId={lesson.id} attachments={lesson.attachments} completed={completed} />
     </div>
   )
 }

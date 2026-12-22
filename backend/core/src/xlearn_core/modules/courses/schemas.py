@@ -7,6 +7,7 @@ from datetime import date, datetime
 
 from pydantic import Field
 
+from xlearn_core.common.attachments import AttachmentView
 from xlearn_core.common.db.models.content import (
     CompletionRule,
     CourseLevel,
@@ -111,3 +112,6 @@ class CourseDetail(ApiModel):
     instructors: list[CourseInstructorRef]
     modules: list[ModuleOutline]
     enrollment: CourseDetailEnrollment | None
+    # Files of the course (Figma 318:17999 "Tài liệu"); links only for whoever may open its
+    # lessons, and in the preview.
+    attachments: list[AttachmentView]

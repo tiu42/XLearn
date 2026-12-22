@@ -85,9 +85,11 @@ export async function uploadFile(
   file: File,
   signal: AbortSignal,
   onProgress: (progress: UploadProgress) => void,
+  /** ATTACHMENT: a file learners download, ready as soon as it is sent. */
+  purpose: 'LESSON_MEDIA' | 'ATTACHMENT' = 'LESSON_MEDIA',
 ): Promise<string> {
   const started = await api.POST('/media', {
-    body: { filename: file.name, sizeBytes: file.size },
+    body: { filename: file.name, sizeBytes: file.size, purpose },
     signal,
   })
   if (!started.data) throw toApiError(started.response, started.error)

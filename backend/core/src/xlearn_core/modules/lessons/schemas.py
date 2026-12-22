@@ -7,6 +7,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
+from xlearn_core.common.attachments import AttachmentView
 from xlearn_core.common.db.models.content import LessonType, QuizGradingMethod
 from xlearn_core.common.db.models.learning import ProgressStatus
 from xlearn_core.common.draft_checkpoints import CheckpointContent
@@ -40,6 +41,8 @@ class LessonLearnerView(ApiModel):
     resume_slide_no: int | None
     resume_position_ms: int | None
     video: VideoLearnerView | None
+    # Files to download (UC-06 2a); downloading never counts towards completion.
+    attachments: list[AttachmentView]
 
 
 class SlideLearnerView(ApiModel):

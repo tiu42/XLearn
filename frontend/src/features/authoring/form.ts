@@ -145,6 +145,7 @@ export function toPreview(
     | 'modules'
     | 'enrollment'
     | 'instructors'
+    | 'attachments'
   >,
   coverUrl: string | null,
 ): CourseDetail {

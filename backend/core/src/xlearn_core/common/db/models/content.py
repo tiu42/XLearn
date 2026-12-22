@@ -68,6 +68,7 @@ class MediaKind(enum.StrEnum):
     VIDEO = "VIDEO"
     IMAGE = "IMAGE"
     DOCUMENT = "DOCUMENT"
+    ATTACHMENT = "ATTACHMENT"  # a file learners download, never processed
 
 
 class MediaStatus(enum.StrEnum):
@@ -376,13 +377,15 @@ class MediaAsset(Base):
 
 
 class Resource(Base):
-    """What a lesson plays or links to. A video lesson has exactly one MAIN_VIDEO (4.6)."""
+    """What a lesson plays or links to, or a file attached to a course or a lesson (exactly one
+    of the two). A video lesson has exactly one MAIN_VIDEO (4.6)."""
 
     __tablename__ = "resources"
     __table_args__ = {"schema": "content"}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.lessons.id"))
+    lesson_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.lessons.id"))
+    course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
     kind: Mapped[ResourceKind] = mapped_column(pg_enum(ResourceKind, "resource_kind", "content"))
     media_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.media_assets.id"))
     url: Mapped[str | None] = mapped_column(String(1000))  # LINK only

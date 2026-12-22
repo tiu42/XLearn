@@ -27,7 +27,7 @@ export function VideoLesson({ course, lesson, userId }: Props) {
         />
         <LessonNav
           course={course}
-          lessonId={lesson.id}
+          lessonId={lesson.id} attachments={lesson.attachments}
           completed={lesson.progressStatus === 'COMPLETED'}
         />
       </div>
@@ -94,7 +94,7 @@ function Video({
           <RichText body={lesson.body} />
         </div>
       ) : null}
-      <LessonNav course={course} lessonId={lesson.id} completed={tracker.completed} />
+      <LessonNav course={course} lessonId={lesson.id} attachments={lesson.attachments} completed={tracker.completed} />
     </div>
   )
 }

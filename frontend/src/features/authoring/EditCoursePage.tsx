@@ -5,6 +5,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { CircleAlert, CircleCheck, Eye } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
+import { AttachmentsEditor } from '@/features/attachments/AttachmentsEditor'
 import { EmptyState } from '@/components/app/EmptyState'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -302,6 +303,13 @@ function Editor({
             : undefined
         }
         ownerFields={course.myRole === 'OWNER'}
+        attachments={
+          <AttachmentsEditor
+            owner={{ courseId: course.id }}
+            initial={course.attachments}
+            description="Hiện ở tab Tài liệu của trang khóa học; lưu ngay khi thêm, đổi tên hay gỡ."
+          />
+        }
         cover={
           <CoverField
             url={cover.url}

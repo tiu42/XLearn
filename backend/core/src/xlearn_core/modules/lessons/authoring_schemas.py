@@ -8,6 +8,7 @@ from typing import Any, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
+from xlearn_core.common.attachments import MAX_ATTACHMENTS, AttachmentItem, AttachmentView
 from xlearn_core.common.db.models.content import ContentStatus, LessonType, SlideDeckStatus
 from xlearn_core.common.draft_checkpoints import CheckpointContent, DraftCheckpoint
 from xlearn_core.common.draft_quiz import QuizDraft
@@ -65,7 +66,16 @@ class AuthoringLesson(ApiModel):
     published_video: MediaAssetView | None
     checkpoints: list[AuthoringCheckpoint]
     quiz: AuthoringQuiz | None
+    attachments: list[AttachmentView]
     updated_at: datetime
+
+
+class LessonAttachmentsInput(ApiModel):
+    """The whole ordered list (UC-16 step 2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AttachmentItem] = Field(max_length=MAX_ATTACHMENTS)
 
 
 class LessonVideoInput(ApiModel):
