@@ -18,6 +18,7 @@ from xlearn_core.common.db.models.learning import EnrollmentType, ProgressStatus
 from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
 from xlearn_core.modules.learning import (
+    certificate_admin,
     certificate_pdf,
     certificate_settings,
     certificates,
@@ -115,7 +116,7 @@ CertificateId = Annotated[uuid.UUID, Path(alias="certificateId")]
 async def get_certificate(
     user: AuthenticatedUser, db: Db, certificate_id: CertificateId
 ) -> CertificateDetail:
-    return await certificates.get_certificate(db, user.user_id, certificate_id)
+    return await certificates.get_certificate(db, user, certificate_id)
 
 
 async def _image_bytes(key: str | None) -> bytes | None:
@@ -131,12 +132,12 @@ async def _image_bytes(key: str | None) -> bytes | None:
 async def download_certificate_pdf(
     user: AuthenticatedUser, db: Db, certificate_id: CertificateId
 ) -> Response:
-    detail = await certificates.get_certificate(db, user.user_id, certificate_id)
+    detail = await certificates.get_certificate(db, user, certificate_id)
     score = None
     if detail.exam and detail.exam.score is not None and detail.exam.max_score is not None:
         score = f"{detail.exam.score:g}/{detail.exam.max_score:g}"
     web = get_settings().public_web_url.rstrip("/")
-    cert = await certificates.own_certificate(db, user.user_id, certificate_id)
+    cert = await certificates.own_certificate(db, user, certificate_id)
     layout = await certificate_layout.for_certificate(db, cert.settings_id)
     logo = await _image_bytes(layout.logo_key)
     signature = await _image_bytes(layout.signature_key)
@@ -167,6 +168,52 @@ async def download_certificate_pdf(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+Teaching = Annotated[CurrentUser, Depends(require_roles("INSTRUCTOR"))]
+
+
+@router.post(
+    "/certificates/{certificateId}/revoke",
+    operation_id="revokeCertificate",
+    status_code=204,
+    response_class=Response,
+)
+async def revoke_certificate(
+    user: Teaching, db: Db, certificate_id: CertificateId, body: certificate_admin.RevokeInput
+) -> Response:
+    await certificate_admin.revoke(db, user, certificate_id, body)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/certificates/{certificateId}/renew",
+    operation_id="renewCertificate",
+    status_code=204,
+    response_class=Response,
+)
+async def renew_certificate(
+    user: Teaching, db: Db, certificate_id: CertificateId, body: certificate_admin.RenewInput
+) -> Response:
+    await certificate_admin.renew(db, user, certificate_id, body)
+    return Response(status_code=204)
+
+
+@router.get(
+    "/certificates",
+    operation_id="listCertificates",
+    response_model=certificate_admin.AdminCertificatesPage,
+)
+async def list_certificates(
+    user: Annotated[CurrentUser, Depends(require_roles("ADMIN"))],
+    db: Db,
+    cursor: CursorParam = None,
+    limit: LimitParam = DEFAULT_LIMIT,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    state: certificate_admin.AdminCertificateState | None = None,
+) -> certificate_admin.AdminCertificatesPage:
+    flt = certificate_admin.CertificatesFilter(q=clean_query(q), state=state)
+    return await certificate_admin.list_all(db, flt, cursor=cursor, limit=limit)
 
 
 @router.get(

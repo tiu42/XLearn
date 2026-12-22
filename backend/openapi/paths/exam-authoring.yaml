@@ -771,7 +771,66 @@ components:
             $ref: ../common.yaml#/components/responses/NotFound
           '409':
             $ref: ../common.yaml#/components/responses/Conflict
+    regradeCandidates:
+      get:
+        tags: [Exams]
+        operationId: listRegradeCandidates
+        summary: Câu hỏi đã sửa sau khi có bài nộp (UC-20 6b)
+        description: Các câu của bài đã nộp mà phiên bản hiện tại trong ngân hàng mới hơn phiên bản thí sinh đã làm. Người chấm được (chủ sở hữu, giảng viên được mời, Admin); người khác 404.
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-20]
+        x-no-ai: true
+        parameters:
+          - { name: examId, in: path, required: true, schema: { type: string, format: uuid } }
+        responses:
+          '200':
+            description: Câu cần chấm lại
+            content:
+              application/json:
+                schema: { type: array, items: { $ref: '#/components/schemas/RegradeCandidate' } }
+          '401': { $ref: ../common.yaml#/components/responses/Unauthorized }
+          '403': { $ref: ../common.yaml#/components/responses/Forbidden }
+          '404': { $ref: ../common.yaml#/components/responses/NotFound }
+    regradeQuestion:
+      post:
+        tags: [Exams]
+        operationId: regradeExamQuestion
+        summary: Chấm lại một câu theo đáp án mới (UC-20 6b)
+        description: 'Mọi bài đã nộp có câu này chuyển sang phiên bản hiện tại và được chấm lại câu đó, rồi tính lại điểm, đạt/không đạt. Điểm chấm tay được giữ. SHORT_TEXT không khớp (chưa chấm tay) lại chờ chấm. Bài đạt mới được cấp chứng chỉ nếu điểm đã công bố; chứng chỉ đã cấp không tự thu hồi. Ghi audit exam.regrade. 409 EXAM_NOT_PUBLISHED khi kỳ thi còn nháp; 404 khi không bài nộp nào có câu này.'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-20]
+        x-no-ai: true
+        parameters:
+          - { name: examId, in: path, required: true, schema: { type: string, format: uuid } }
+          - { name: questionId, in: path, required: true, schema: { type: string, format: uuid } }
+        responses:
+          '200':
+            description: Số bài đã chấm lại và số bài đổi điểm/trạng thái
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/RegradeResult' }
+          '401': { $ref: ../common.yaml#/components/responses/Unauthorized }
+          '403': { $ref: ../common.yaml#/components/responses/Forbidden }
+          '404': { $ref: ../common.yaml#/components/responses/NotFound }
+          '409': { $ref: ../common.yaml#/components/responses/Conflict }
   schemas:
+    RegradeCandidate:
+      type: object
+      additionalProperties: false
+      required: [questionId, stem, currentVersionNo, attempts, outdated]
+      properties:
+        questionId: { type: string, format: uuid }
+        stem: { type: string }
+        currentVersionNo: { type: integer }
+        attempts: { type: integer, description: Bài đã nộp có câu này }
+        outdated: { type: integer, description: Trong đó làm theo phiên bản cũ }
+    RegradeResult:
+      type: object
+      additionalProperties: false
+      required: [attempts, changed]
+      properties:
+        attempts: { type: integer }
+        changed: { type: integer }
     ExamPatch:
       properties:
         title:

@@ -1745,6 +1745,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mọi chứng chỉ (Admin)
+         * @description Cấp gần nhất trước, cả chứng chỉ đã thu hồi. q tìm trong tên chứng chỉ, họ tên, email (không phân biệt dấu) hoặc đúng mã xác minh (bỏ gạch, khoảng trắng). counts bỏ qua state.
+         */
+        get: operations["listCertificates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificates/{certificateId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thu hồi chứng chỉ
+         * @description Chủ sở hữu khóa học (hoặc kỳ thi; kỳ thi thuộc khóa thì chủ sở hữu khóa) và Admin. Giảng viên được mời 403 NOT_COURSE_OWNER, người khác 404. Lý do bắt buộc (≤ 500). Người nhận không còn thấy chứng chỉ, trang xác minh trả REVOKED, có thể được cấp chứng chỉ mới theo quy tắc thường. 409 CERTIFICATE_REVOKED khi đã thu hồi. Ghi audit certificate.revoke và gửi thông báo CERTIFICATE_REVOKED.
+         */
+        post: operations["revokeCertificate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificates/{certificateId}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gia hạn chứng chỉ
+         * @description Cùng người được thu hồi. expiresAt là ngày cuối còn hiệu lực (giờ Việt Nam), từ hôm nay trở đi (422 EXPIRY_IN_PAST), null là vô thời hạn. Giữ mã và bản chứng chỉ. Chứng chỉ đã thu hồi 409 CERTIFICATE_REVOKED. Ghi audit certificate.renew và gửi thông báo CERTIFICATE_RENEWED.
+         */
+        post: operations["renewCertificate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/courses/{courseId}/topics": {
         parameters: {
             query?: never;
@@ -2238,6 +2302,46 @@ export interface paths {
          * @description Cùng quy tắc thí sinh với getExam (khác → 404) và cùng kiểm tra SEB (403 SEB_REQUIRED, không tạo lượt, UC-11 2a). Có lượt đang làm thì trả lượt đó (200). Không thì kiểm tra: đã đóng / chưa mở → 422 EXAM_NOT_OPEN kèm reason CLOSED | NOT_OPEN; hết lượt (đã cộng lượt cấp thêm) → 409 NO_ATTEMPTS_LEFT. Rút đề: câu cố định theo thứ tự, rồi câu ngẫu nhiên theo từng quy tắc (topic, độ khó), chỉ câu APPROVED dùng cho thi (EXAM/BOTH), bản hiện hành, không trùng câu; thiếu câu → 422 NOT_ENOUGH_QUESTIONS, không tạo lượt. shuffleQuestions xáo thứ tự câu, shuffleOptions xáo phương án (trừ Đúng/Sai). deadlineAt = min(bắt đầu + thời lượng + phút gia hạn, closeAt). Đặt cờ Redis exam:active:{userId} tới deadline (AI trả 423, NFR-AI-08).
          */
         post: operations["startExamAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/regrade-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Câu hỏi đã sửa sau khi có bài nộp (UC-20 6b)
+         * @description Các câu của bài đã nộp mà phiên bản hiện tại trong ngân hàng mới hơn phiên bản thí sinh đã làm. Người chấm được (chủ sở hữu, giảng viên được mời, Admin); người khác 404.
+         */
+        get: operations["listRegradeCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/questions/{questionId}/regrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chấm lại một câu theo đáp án mới (UC-20 6b)
+         * @description Mọi bài đã nộp có câu này chuyển sang phiên bản hiện tại và được chấm lại câu đó, rồi tính lại điểm, đạt/không đạt. Điểm chấm tay được giữ. SHORT_TEXT không khớp (chưa chấm tay) lại chờ chấm. Bài đạt mới được cấp chứng chỉ nếu điểm đã công bố; chứng chỉ đã cấp không tự thu hồi. Ghi audit exam.regrade. 409 EXAM_NOT_PUBLISHED khi kỳ thi còn nháp; 404 khi không bài nộp nào có câu này.
+         */
+        post: operations["regradeExamQuestion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4132,6 +4236,22 @@ export interface components {
                     passed: boolean | null;
                 }[];
             }[];
+            /** @description Chứng chỉ của người học cho khóa và các kỳ thi của khóa, cả đã thu hồi */
+            certificates: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                fromExam: boolean;
+                /** Format: date-time */
+                issuedAt: string;
+                /** Format: date-time */
+                expiresAt: string | null;
+                /** @enum {string} */
+                state: "ACTIVE" | "EXPIRING" | "EXPIRED" | "REVOKED";
+                revokedReason: string | null;
+                /** @description Người gọi thu hồi, gia hạn được */
+                canManage: boolean;
+            }[];
         };
         Notification: {
             /** Format: uuid */
@@ -4269,6 +4389,33 @@ export interface components {
             title: string;
             issuedAt: components["schemas"]["Timestamp"];
             expiresAt: components["schemas"]["Timestamp"] | null;
+        };
+        AdminCertificateRow: {
+            id: components["schemas"]["Uuid"];
+            holderName: string;
+            email: string;
+            /** @enum {string} */
+            source: "COURSE" | "EXAM";
+            title: string;
+            verificationCode: string;
+            issuedAt: components["schemas"]["Timestamp"];
+            expiresAt: components["schemas"]["Timestamp"] | null;
+            /** @enum {string} */
+            state: "ACTIVE" | "EXPIRING" | "EXPIRED" | "REVOKED";
+            revokedAt: components["schemas"]["Timestamp"] | null;
+            revokedReason: string | null;
+        };
+        AdminCertificatesPage: {
+            items: components["schemas"]["AdminCertificateRow"][];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+            counts: {
+                all: number;
+                active: number;
+                expiring: number;
+                expired: number;
+                revoked: number;
+            };
         };
         Topic: {
             id: components["schemas"]["Uuid"];
@@ -4862,6 +5009,20 @@ export interface components {
             requireSeb: boolean;
             /** @description Rỗng khi lượt đã nộp */
             questions: components["schemas"]["ExamAttemptQuestion"][];
+        };
+        RegradeCandidate: {
+            /** Format: uuid */
+            questionId: string;
+            stem: string;
+            currentVersionNo: number;
+            /** @description Bài đã nộp có câu này */
+            attempts: number;
+            /** @description Trong đó làm theo phiên bản cũ */
+            outdated: number;
+        };
+        RegradeResult: {
+            attempts: number;
+            changed: number;
         };
         ExamAnswerInput: {
             /** @description null để xóa câu trả lời */
@@ -8133,6 +8294,99 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listCertificates: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+                state?: "ACTIVE" | "EXPIRING" | "EXPIRED" | "REVOKED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách chứng chỉ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCertificatesPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    revokeCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Đã thu hồi */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    renewCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    expiresAt: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Đã gia hạn */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     listTopics: {
         parameters: {
             query?: never;
@@ -9142,6 +9396,58 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    listRegradeCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Câu cần chấm lại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegradeCandidate"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    regradeExamQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: string;
+                questionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Số bài đã chấm lại và số bài đổi điểm/trạng thái */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegradeResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getExamAttempt: {

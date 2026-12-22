@@ -53,6 +53,8 @@ const MESSAGES: Record<string, string> = {
     'Tài khoản đã bị vô hiệu hóa. Liên hệ quản trị viên nếu bạn cho rằng đây là nhầm lẫn.',
   UNAUTHENTICATED: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
+  CERTIFICATE_REVOKED: 'Chứng chỉ đã bị thu hồi.',
+  EXPIRY_IN_PAST: 'Ngày hết hạn phải từ hôm nay trở đi.',
   WRONG_CURRENT_PASSWORD: 'Mật khẩu hiện tại không đúng.',
   WEAK_PASSWORD: 'Mật khẩu mới chưa đạt yêu cầu.',
   VALIDATION_FAILED: 'Dữ liệu chưa hợp lệ, vui lòng kiểm tra lại.',

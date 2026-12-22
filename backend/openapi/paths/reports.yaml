@@ -236,7 +236,7 @@ components:
         generatedAt: { type: string, format: date-time }
     LearnerReport:
       type: object
-      required: [learner, enrollment, quizAverage, lessons, exams]
+      required: [learner, enrollment, quizAverage, lessons, exams, certificates]
       properties:
         learner:
           type: object
@@ -313,3 +313,18 @@ components:
                     score: { type: [number, 'null'] }
                     maxScore: { type: [number, 'null'] }
                     passed: { type: [boolean, 'null'] }
+        certificates:
+          type: array
+          description: Chứng chỉ của người học cho khóa và các kỳ thi của khóa, cả đã thu hồi
+          items:
+            type: object
+            required: [id, title, fromExam, issuedAt, expiresAt, state, revokedReason, canManage]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              fromExam: { type: boolean }
+              issuedAt: { type: string, format: date-time }
+              expiresAt: { type: [string, 'null'], format: date-time }
+              state: { type: string, enum: [ACTIVE, EXPIRING, EXPIRED, REVOKED] }
+              revokedReason: { type: [string, 'null'] }
+              canManage: { type: boolean, description: 'Người gọi thu hồi, gia hạn được' }

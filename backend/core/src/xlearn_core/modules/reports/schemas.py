@@ -185,9 +185,21 @@ class LearnerExam(ApiModel):
     attempts: list[ExamAttemptLine]
 
 
+class LearnerCertificate(ApiModel):
+    id: uuid.UUID
+    title: str
+    from_exam: bool
+    issued_at: datetime
+    expires_at: datetime | None
+    state: str  # ACTIVE / EXPIRING / EXPIRED / REVOKED
+    revoked_reason: str | None
+    can_manage: bool
+
+
 class LearnerReport(ApiModel):
     learner: LearnerInfo
     enrollment: LearnerEnrollment
     quiz_average: float | None
     lessons: list[LessonLine]
     exams: list[LearnerExam]
+    certificates: list[LearnerCertificate]

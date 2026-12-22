@@ -353,6 +353,8 @@ def test_detail_of_a_course_certificate(world: World) -> None:
             "logoUrl": None,
             "signatureUrl": None,
         },
+        "revoked": None,
+        "canManage": False,
     }
 
 

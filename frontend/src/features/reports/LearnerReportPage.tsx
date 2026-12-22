@@ -8,6 +8,8 @@ import { formatDay, vnDay } from '@/components/app/course/format'
 import { Pill } from '@/components/app/course/Pill'
 import { Button } from '@/components/ui/button'
 import { CourseTabs } from '@/features/authoring/CourseTabs'
+import { CertificateActions } from '@/features/certificate-admin/CertificateActions'
+import { CertificateStatePill } from '@/features/certificate-admin/CertificateStatePill'
 import { ApiError } from '@/lib/problem'
 import { cn } from '@/lib/utils'
 
@@ -101,7 +103,10 @@ function Detail({
       <StatCards cards={cards(report)} />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)]">
         <Lessons lines={report.lessons} />
-        <Exams exams={report.exams} />
+        <div className="flex flex-col gap-5">
+          <Exams exams={report.exams} />
+          <Certificates certificates={report.certificates} />
+        </div>
       </div>
     </>
   )
@@ -258,6 +263,45 @@ function Exams({ exams }: { exams: LearnerReport['exams'] }) {
             </ul>
           </div>
         ))
+      )}
+    </section>
+  )
+}
+
+/** Certificates of the course and its exams; the owner renews or revokes them. */
+function Certificates({ certificates }: { certificates: LearnerReport['certificates'] }) {
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
+      <h2 className="text-base leading-6 font-semibold">Chứng chỉ</h2>
+      {certificates.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Chưa có chứng chỉ nào của khóa.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {certificates.map((c) => (
+            <li key={c.id} className="flex items-start gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="text-sm font-semibold break-words">
+                  {c.fromExam ? 'Kỳ thi: ' : ''}
+                  {c.title}
+                </span>
+                <span className="flex flex-wrap items-center gap-2 text-[13px] text-text-secondary">
+                  <CertificateStatePill state={c.state} />
+                  Cấp {day(c.issuedAt)} · {c.expiresAt ? `hết hạn ${day(c.expiresAt)}` : 'không thời hạn'}
+                </span>
+                {c.revokedReason ? (
+                  <span className="text-[13px] text-muted-foreground">
+                    Lý do thu hồi: {c.revokedReason}
+                  </span>
+                ) : null}
+              </div>
+              {c.canManage ? (
+                <CertificateActions
+                  certificate={{ id: c.id, title: c.title, expiresAt: c.expiresAt }}
+                />
+              ) : null}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )

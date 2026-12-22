@@ -126,6 +126,11 @@ class CertificateLayoutView(ApiModel):
     signature_url: str | None
 
 
+class CertificateRevocation(ApiModel):
+    at: datetime
+    reason: str | None
+
+
 class CertificateDetail(ApiModel):
     id: uuid.UUID
     source: CertificateSource
@@ -138,6 +143,8 @@ class CertificateDetail(ApiModel):
     course: CertificateCourse | None
     exam: CertificateExam | None
     layout: CertificateLayoutView
+    revoked: CertificateRevocation | None = None  # only an admin opens a revoked one
+    can_manage: bool = False  # may revoke and renew it (owner of the course/exam, admin)
 
 
 class VerificationResult(StrEnum):

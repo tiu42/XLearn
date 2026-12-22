@@ -17,12 +17,14 @@ from sqlalchemy import (
     and_,
     distinct,
     func,
+    or_,
     select,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import audit, xlsx
 from xlearn_core.common.auth.deps import CurrentUser
+from xlearn_core.common.certificates import state_of
 from xlearn_core.common.db.models.bank import Question, QuestionTopic, QuestionVersion
 from xlearn_core.common.db.models.content import (
     CheckpointStatus,
@@ -38,6 +40,8 @@ from xlearn_core.common.db.models.core import Department, User
 from xlearn_core.common.db.models.exam import Exam, ExamAttempt, ExamAttemptStatus, ExamStatus
 from xlearn_core.common.db.models.learning import (
     AttemptOutcome,
+    Certificate,
+    CertificateStatus,
     Enrollment,
     EnrollmentStatus,
     EnrollmentType,
@@ -50,6 +54,7 @@ from xlearn_core.common.db.models.learning import (
 from xlearn_core.common.departments import with_below
 from xlearn_core.common.due import VIETNAM, today_in_vietnam
 from xlearn_core.common.managed_courses import managed_course
+from xlearn_core.modules.learning import certificate_admin
 from xlearn_core.modules.reports.schemas import (
     CheckpointResult,
     ComplianceCounts,
@@ -61,6 +66,7 @@ from xlearn_core.modules.reports.schemas import (
     DepartmentRate,
     ExamAttemptLine,
     HardQuestion,
+    LearnerCertificate,
     LearnerEnrollment,
     LearnerExam,
     LearnerInfo,
@@ -601,7 +607,42 @@ async def learner(
         quiz_average=_best_average(attempts.values()),
         lessons=lines,
         exams=await _exams_of(db, course_id, user_id),
+        certificates=await _certificates_of(db, user, course_id, user_id),
     )
+
+
+async def _certificates_of(
+    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, user_id: uuid.UUID
+) -> list[LearnerCertificate]:
+    """The learner's certificates of the course and of its exams, revoked ones too."""
+    now = datetime.now(UTC)
+    certs = await db.scalars(
+        select(Certificate)
+        .where(
+            Certificate.user_id == user_id,
+            or_(
+                Certificate.course_id == course_id,
+                Certificate.exam_id.in_(select(Exam.id).where(Exam.course_id == course_id)),
+            ),
+        )
+        .order_by(Certificate.issued_at.desc(), Certificate.id.desc())
+    )
+    lines = []
+    for cert in certs:
+        revoked = cert.status == CertificateStatus.REVOKED
+        lines.append(
+            LearnerCertificate(
+                id=cert.id,
+                title=cert.title,
+                from_exam=cert.exam_id is not None,
+                issued_at=cert.issued_at,
+                expires_at=cert.expires_at,
+                state="REVOKED" if revoked else state_of(cert.expires_at, now).value,
+                revoked_reason=cert.revoked_reason,
+                can_manage=not revoked and await certificate_admin.may_manage(db, user, cert),
+            )
+        )
+    return lines
 
 
 def _best_average(per_quiz: Any) -> float | None:

@@ -21,6 +21,7 @@ import { Route as LearnerMyCoursesRouteImport } from './routes/_learner/my-cours
 import { Route as LearnerNotificationsRouteImport } from './routes/_learner/notifications'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminCertificateTemplateRouteImport } from './routes/admin/certificate-template'
+import { Route as AdminCertificatesRouteImport } from './routes/admin/certificates'
 import { Route as AdminDepartmentsRouteImport } from './routes/admin/departments'
 import { Route as AdminJobTitlesRouteImport } from './routes/admin/job-titles'
 import { Route as TeachIndexRouteImport } from './routes/teach/index'
@@ -124,6 +125,11 @@ const AdminCertificateTemplateRoute =
     path: '/certificate-template',
     getParentRoute: () => AdminRouteRoute,
   } as any)
+const AdminCertificatesRoute = AdminCertificatesRouteImport.update({
+  id: '/certificates',
+  path: '/certificates',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminDepartmentsRoute = AdminDepartmentsRouteImport.update({
   id: '/departments',
   path: '/departments',
@@ -377,6 +383,7 @@ export interface FileRoutesByFullPath {
   '/my-courses': typeof LearnerMyCoursesRoute
   '/notifications': typeof LearnerNotificationsRoute
   '/admin/certificate-template': typeof AdminCertificateTemplateRoute
+  '/admin/certificates': typeof AdminCertificatesRoute
   '/admin/departments': typeof AdminDepartmentsRoute
   '/admin/job-titles': typeof AdminJobTitlesRoute
   '/teach/reports': typeof TeachReportsRoute
@@ -430,6 +437,7 @@ export interface FileRoutesByTo {
   '/my-courses': typeof LearnerMyCoursesRoute
   '/notifications': typeof LearnerNotificationsRoute
   '/admin/certificate-template': typeof AdminCertificateTemplateRoute
+  '/admin/certificates': typeof AdminCertificatesRoute
   '/admin/departments': typeof AdminDepartmentsRoute
   '/admin/job-titles': typeof AdminJobTitlesRoute
   '/teach/reports': typeof TeachReportsRoute
@@ -488,6 +496,7 @@ export interface FileRoutesById {
   '/_learner/my-courses': typeof LearnerMyCoursesRoute
   '/_learner/notifications': typeof LearnerNotificationsRoute
   '/admin/certificate-template': typeof AdminCertificateTemplateRoute
+  '/admin/certificates': typeof AdminCertificatesRoute
   '/admin/departments': typeof AdminDepartmentsRoute
   '/admin/job-titles': typeof AdminJobTitlesRoute
   '/teach/reports': typeof TeachReportsRoute
@@ -546,6 +555,7 @@ export interface FileRouteTypes {
     | '/my-courses'
     | '/notifications'
     | '/admin/certificate-template'
+    | '/admin/certificates'
     | '/admin/departments'
     | '/admin/job-titles'
     | '/teach/reports'
@@ -599,6 +609,7 @@ export interface FileRouteTypes {
     | '/my-courses'
     | '/notifications'
     | '/admin/certificate-template'
+    | '/admin/certificates'
     | '/admin/departments'
     | '/admin/job-titles'
     | '/teach/reports'
@@ -656,6 +667,7 @@ export interface FileRouteTypes {
     | '/_learner/my-courses'
     | '/_learner/notifications'
     | '/admin/certificate-template'
+    | '/admin/certificates'
     | '/admin/departments'
     | '/admin/job-titles'
     | '/teach/reports'
@@ -798,6 +810,13 @@ declare module '@tanstack/react-router' {
       path: '/certificate-template'
       fullPath: '/admin/certificate-template'
       preLoaderRoute: typeof AdminCertificateTemplateRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/certificates': {
+      id: '/admin/certificates'
+      path: '/certificates'
+      fullPath: '/admin/certificates'
+      preLoaderRoute: typeof AdminCertificatesRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/departments': {
@@ -1176,6 +1195,7 @@ const StudyRouteRouteWithChildren = StudyRouteRoute._addFileChildren(
 
 interface AdminRouteRouteChildren {
   AdminCertificateTemplateRoute: typeof AdminCertificateTemplateRoute
+  AdminCertificatesRoute: typeof AdminCertificatesRoute
   AdminDepartmentsRoute: typeof AdminDepartmentsRoute
   AdminJobTitlesRoute: typeof AdminJobTitlesRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -1190,6 +1210,7 @@ interface AdminRouteRouteChildren {
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminCertificateTemplateRoute: AdminCertificateTemplateRoute,
+  AdminCertificatesRoute: AdminCertificatesRoute,
   AdminDepartmentsRoute: AdminDepartmentsRoute,
   AdminJobTitlesRoute: AdminJobTitlesRoute,
   AdminIndexRoute: AdminIndexRoute,

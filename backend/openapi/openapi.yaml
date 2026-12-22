@@ -125,6 +125,9 @@ paths:
   /certificate-images: { $ref: './paths/learning.yaml#/components/pathItems/certificateImages' }
   /certificates/{certificateId}/pdf: { $ref: './paths/learning.yaml#/components/pathItems/certificatePdf' }
   /certificate-verifications/{code}: { $ref: './paths/learning.yaml#/components/pathItems/certificateVerify' }
+  /certificates: { $ref: './paths/learning.yaml#/components/pathItems/certificates' }
+  /certificates/{certificateId}/revoke: { $ref: './paths/learning.yaml#/components/pathItems/certificateRevoke' }
+  /certificates/{certificateId}/renew: { $ref: './paths/learning.yaml#/components/pathItems/certificateRenew' }
   /courses/{courseId}/topics: { $ref: './paths/question-bank.yaml#/components/pathItems/courseTopics' }
   /topics/{topicId}: { $ref: './paths/question-bank.yaml#/components/pathItems/topicById' }
   /courses/{courseId}/questions: { $ref: './paths/question-bank.yaml#/components/pathItems/courseQuestions' }
@@ -148,6 +151,8 @@ paths:
   /me/exams: { $ref: './paths/exams.yaml#/components/pathItems/myExams' }
   /exams/{examId}: { $ref: './paths/exams.yaml#/components/pathItems/examById' }
   /exams/{examId}/attempts: { $ref: './paths/exams.yaml#/components/pathItems/examAttempts' }
+  /exams/{examId}/regrade-candidates: { $ref: './paths/exam-authoring.yaml#/components/pathItems/regradeCandidates' }
+  /exams/{examId}/questions/{questionId}/regrade: { $ref: './paths/exam-authoring.yaml#/components/pathItems/regradeQuestion' }
   /exam-attempts/{attemptId}: { $ref: './paths/exams.yaml#/components/pathItems/examAttemptById' }
   /exam-attempts/{attemptId}/answers/{position}: { $ref: './paths/exams.yaml#/components/pathItems/examAnswer' }
   /exam-attempts/{attemptId}/submit: { $ref: './paths/exams.yaml#/components/pathItems/examSubmit' }

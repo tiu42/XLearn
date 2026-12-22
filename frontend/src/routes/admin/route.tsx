@@ -9,6 +9,7 @@ const NAV: NavItem[] = [
   { label: 'Phòng ban', icon: 'building', to: '/admin/departments' },
   { label: 'Chức danh', icon: 'flag', to: '/admin/job-titles' },
   { label: 'Nhóm người dùng', icon: 'users', to: '/admin/groups' },
+  { label: 'Chứng chỉ', icon: 'certificate', to: '/admin/certificates' },
   { label: 'Mẫu chứng chỉ', icon: 'certificate', to: '/admin/certificate-template' },
   { label: 'Cấu hình AI', icon: 'sparkle' },
   { label: 'Nhật ký hoạt động', icon: 'document' },

@@ -256,6 +256,7 @@ class Certificate(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None: never
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+    revoked_reason: Mapped[str | None] = mapped_column(String(500))
     # The company-wide layout active at issue time; None before any existed (UC-22 step 6).
     settings_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("learning.certificate_settings.id")

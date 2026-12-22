@@ -11,17 +11,20 @@ from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import certificate_layout
+from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.certificates import CertificateState, state_of, state_sql
 from xlearn_core.common.course_queries import plain_search
 from xlearn_core.common.db.models.content import Course
 from xlearn_core.common.db.models.exam import Exam, ExamAttempt
 from xlearn_core.common.db.models.learning import Certificate, CertificateStatus, Enrollment
 from xlearn_core.common.pagination import Cursor, PageInfo, after
+from xlearn_core.modules.learning import certificate_admin
 from xlearn_core.modules.learning.schemas import (
     CertificateCourse,
     CertificateDetail,
     CertificateExam,
     CertificateLayoutView,
+    CertificateRevocation,
     CertificateSource,
     CertificateStateCounts,
     CertificateVerification,
@@ -119,27 +122,28 @@ def _source(cert: Certificate) -> CertificateSource:
 
 
 async def own_certificate(
-    db: AsyncSession, user_id: uuid.UUID, certificate_id: uuid.UUID
+    db: AsyncSession, user: CurrentUser, certificate_id: uuid.UUID
 ) -> Certificate:
-    """A valid certificate of ``user_id``. Anyone else's, a revoked one or none at all answers
-    404 alike: the holder never sees a revoked one in the list either."""
-    cert = await db.scalar(
-        select(Certificate).where(
-            Certificate.id == certificate_id,
-            Certificate.user_id == user_id,
-            Certificate.status == CertificateStatus.VALID,
+    """A valid certificate of ``user``; an admin reads anyone's, revoked ones too (8.x). Anyone
+    else's, a revoked one or none at all answers 404 alike: the holder never sees a revoked one
+    in the list either."""
+    query = select(Certificate).where(Certificate.id == certificate_id)
+    if "ADMIN" not in user.roles:
+        query = query.where(
+            Certificate.user_id == user.user_id, Certificate.status == CertificateStatus.VALID
         )
-    )
+    cert = await db.scalar(query)
     if cert is None:
         raise ProblemError(404, "NOT_FOUND", "Không tìm thấy chứng chỉ")
     return cert
 
 
 async def get_certificate(
-    db: AsyncSession, user_id: uuid.UUID, certificate_id: uuid.UUID
+    db: AsyncSession, user: CurrentUser, certificate_id: uuid.UUID
 ) -> CertificateDetail:
-    """UC-14 for the holder, with what it was given for as it is now (SCR-L21)."""
-    cert = await own_certificate(db, user_id, certificate_id)
+    """UC-14 for the holder (or an admin), with what it was given for as it is now (SCR-L21)."""
+    cert = await own_certificate(db, user, certificate_id)
+    user_id = cert.user_id
     now = datetime.now(UTC)
     course = exam = None
     if cert.course_id:
@@ -196,6 +200,10 @@ async def get_certificate(
         course=course,
         exam=exam,
         layout=layout_view(await certificate_layout.for_certificate(db, cert.settings_id)),
+        revoked=CertificateRevocation(at=cert.revoked_at, reason=cert.revoked_reason)
+        if cert.status == CertificateStatus.REVOKED and cert.revoked_at
+        else None,
+        can_manage=await certificate_admin.may_manage(db, user, cert),
     )
 
 

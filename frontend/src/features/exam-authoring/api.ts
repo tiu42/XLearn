@@ -346,3 +346,40 @@ export function useSetOverride(examId: string) {
     onSuccess: () => refreshLists(queryClient),
   })
 }
+
+// ---------- Regrading after a question was edited (UC-20 6b)
+
+export type RegradeCandidate = Schemas['RegradeCandidate']
+
+export const regradeCandidatesQuery = (examId: string) =>
+  queryOptions({
+    queryKey: ['authoring', 'exam-regrade', examId],
+    queryFn: async ({ signal }) => {
+      const { data, error, response } = await api.GET('/exams/{examId}/regrade-candidates', {
+        params: { path: { examId } },
+        signal,
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    retry,
+  })
+
+export function useRegrade(examId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (questionId: string) => {
+      const { data, error, response } = await api.POST(
+        '/exams/{examId}/questions/{questionId}/regrade',
+        { params: { path: { examId, questionId } } },
+      )
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    onSuccess: () => {
+      refreshLists(queryClient)
+      void queryClient.invalidateQueries({ queryKey: ['authoring', 'exam-regrade', examId] })
+      void queryClient.invalidateQueries({ queryKey: ['authoring', 'exam-attempt'] })
+    },
+  })
+}
