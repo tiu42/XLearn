@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CircleAlert, UserPlus } from 'lucide-react'
+import { CircleAlert, Megaphone, UserPlus } from 'lucide-react'
 
 import { EmptyState } from '@/components/app/EmptyState'
 import { FilterMenu } from '@/components/app/FilterMenu'
@@ -27,6 +27,7 @@ import {
   type CourseLearnersPage,
 } from './api'
 import { AssignDialog } from './AssignDialog'
+import { NotifyDialog } from './NotifyDialog'
 import { LearnerTable, LearnerTableSkeleton } from './LearnerTable'
 import type { LearnersSearch } from './search'
 
@@ -104,6 +105,7 @@ function Learners({
   onSearchChange,
 }: Props & { course: AuthoringCourse }) {
   const [assigning, setAssigning] = useState(false)
+  const [notifying, setNotifying] = useState(false)
   const pager = useCursorPager(JSON.stringify(search))
   const query = useQuery(courseLearnersQuery(courseId, learnersParams(search, pager.cursor)))
   const departments = useQuery(departmentsQuery)
@@ -112,11 +114,26 @@ function Learners({
   /** Assigning and changing enrolments is the owner's (22/12/2026). */
   const owner = course.myRole === 'OWNER'
   const filtered = Boolean(search.q || search.state || search.department || search.type)
-  const assignButton = owner && (
-    <Button size="m" disabled={!published} onClick={() => setAssigning(true)}>
-      <UserPlus aria-hidden />
-      Chỉ định người học
-    </Button>
+  const assignButton = (
+    <>
+      {/* Owner and invited instructors alike: telling learners is not a training decision. */}
+      <Button
+        variant="outline"
+        size="m"
+        className="bg-surface"
+        disabled={!published}
+        onClick={() => setNotifying(true)}
+      >
+        <Megaphone aria-hidden />
+        Gửi thông báo
+      </Button>
+      {owner ? (
+        <Button size="m" disabled={!published} onClick={() => setAssigning(true)}>
+          <UserPlus aria-hidden />
+          Chỉ định người học
+        </Button>
+      ) : null}
+    </>
   )
 
   let results
@@ -264,6 +281,7 @@ function Learners({
         {results}
       </section>
       {assigning ? <AssignDialog courseId={courseId} onClose={() => setAssigning(false)} /> : null}
+      {notifying ? <NotifyDialog courseId={courseId} onClose={() => setNotifying(false)} /> : null}
     </>
   )
 }

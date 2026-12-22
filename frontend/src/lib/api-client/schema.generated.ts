@@ -1425,6 +1425,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thông báo của tôi (Figma 318:15268), mới nhất trước
+         * @description Mọi người dùng đã đăng nhập. unread=true chỉ trả thông báo chưa đọc; unreadCount luôn đếm mọi thông báo chưa đọc. Loại: COURSE_ASSIGNED (được chỉ định khóa, UC-15 bước 7), COURSE_DUE_SOON (Core Worker nhắc 7 ngày và ngày cuối trước hạn), COURSE_MESSAGE (giảng viên "Gửi thông báo"), CERTIFICATE_ISSUED. link là đường dẫn trong web.
+         */
+        get: operations["listMyNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Đánh dấu tất cả đã đọc (không có trong 8.x; nút của Figma) */
+        post: operations["markAllNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications/{notificationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu đã đọc
+         * @description Đọc lại giữ thời điểm đọc đầu tiên. Thông báo của người khác trả 404.
+         */
+        post: operations["markNotificationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Gửi thông báo" cho người học của khóa (tab Người học)
+         * @description Chủ khóa hoặc giảng viên được mời; Admin. audience ALL = người học ACTIVE và COMPLETED, NOT_COMPLETED = ACTIVE, OVERDUE = ACTIVE đã quá hạn (ngày Việt Nam). Người đã bị gỡ không nhận. Chỉ khóa đã xuất bản (422 COURSE_NOT_PUBLISHED). Ghi audit course.notify.
+         */
+        post: operations["sendCourseNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/certificates": {
         parameters: {
             query?: never;
@@ -3773,6 +3854,29 @@ export interface components {
             notStarted: number;
             inProgress: number;
             completed: number;
+        };
+        Notification: {
+            /** Format: uuid */
+            id: string;
+            /** @description COURSE_ASSIGNED, COURSE_DUE_SOON, COURSE_MESSAGE, CERTIFICATE_ISSUED (có thể thêm loại mới) */
+            type: string;
+            title: string;
+            body: string | null;
+            /** @description Đường dẫn trong web */
+            link: string | null;
+            /** Format: date-time */
+            readAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CourseMessageInput: {
+            title: string;
+            body?: string | null;
+            /**
+             * @default ALL
+             * @enum {string}
+             */
+            audience: "ALL" | "NOT_COMPLETED" | "OVERDUE";
         };
         /**
          * @description Theo expiresAt lúc gọi: EXPIRED khi đã qua, EXPIRING khi hết hạn trong ≤ 30 ngày, còn lại ACTIVE (kể cả vô thời hạn)
@@ -7268,6 +7372,112 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listMyNotifications: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: number;
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thông báo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Notification"][];
+                        page: components["schemas"]["PageInfo"];
+                        unreadCount: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    markAllNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã đánh dấu */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    markNotificationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã đánh dấu */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendCourseNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseMessageInput"];
+            };
+        };
+        responses: {
+            /** @description Đã gửi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Số người nhận */
+                        sent: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     listMyCertificates: {

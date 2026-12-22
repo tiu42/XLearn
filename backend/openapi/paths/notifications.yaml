@@ -1,0 +1,103 @@
+openapi: 3.1.0
+info: { title: XLearn notifications, version: 1.0.0 }
+paths: {}
+components:
+  pathItems:
+    myNotifications:
+      get:
+        tags: [Notifications]
+        operationId: listMyNotifications
+        summary: 'Thông báo của tôi (Figma 318:15268), mới nhất trước'
+        description: 'Mọi người dùng đã đăng nhập. unread=true chỉ trả thông báo chưa đọc; unreadCount luôn đếm mọi thông báo chưa đọc. Loại: COURSE_ASSIGNED (được chỉ định khóa, UC-15 bước 7), COURSE_DUE_SOON (Core Worker nhắc 7 ngày và ngày cuối trước hạn), COURSE_MESSAGE (giảng viên "Gửi thông báo"), CERTIFICATE_ISSUED. link là đường dẫn trong web.'
+        x-roles: [LEARNER]
+        x-db-table: ops.notifications
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+          - { name: unread, in: query, schema: { type: boolean, default: false } }
+        responses:
+          '200':
+            description: Thông báo
+            content:
+              application/json:
+                schema:
+                  type: object
+                  required: [items, page, unreadCount]
+                  properties:
+                    items: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+                    page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+                    unreadCount: { type: integer }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    notificationRead:
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { type: string, format: uuid } }
+      post:
+        tags: [Notifications]
+        operationId: markNotificationRead
+        summary: Đánh dấu đã đọc
+        description: 'Đọc lại giữ thời điểm đọc đầu tiên. Thông báo của người khác trả 404.'
+        x-roles: [LEARNER]
+        responses:
+          '204': { description: Đã đánh dấu }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    notificationsReadAll:
+      post:
+        tags: [Notifications]
+        operationId: markAllNotificationsRead
+        summary: 'Đánh dấu tất cả đã đọc (không có trong 8.x; nút của Figma)'
+        x-roles: [LEARNER]
+        responses:
+          '204': { description: Đã đánh dấu }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    courseNotifications:
+      parameters:
+        - { $ref: '../common.yaml#/components/parameters/CourseId' }
+      post:
+        tags: [Notifications]
+        operationId: sendCourseNotification
+        summary: '"Gửi thông báo" cho người học của khóa (tab Người học)'
+        description: 'Chủ khóa hoặc giảng viên được mời; Admin. audience ALL = người học ACTIVE và COMPLETED, NOT_COMPLETED = ACTIVE, OVERDUE = ACTIVE đã quá hạn (ngày Việt Nam). Người đã bị gỡ không nhận. Chỉ khóa đã xuất bản (422 COURSE_NOT_PUBLISHED). Ghi audit course.notify.'
+        x-roles: [INSTRUCTOR]
+        x-db-table: ops.notifications, learning.enrollments
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseMessageInput' }
+        responses:
+          '200':
+            description: Đã gửi
+            content:
+              application/json:
+                schema:
+                  type: object
+                  required: [sent]
+                  properties:
+                    sent: { type: integer, description: Số người nhận }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+  schemas:
+    Notification:
+      type: object
+      required: [id, type, title, body, link, readAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, description: 'COURSE_ASSIGNED, COURSE_DUE_SOON, COURSE_MESSAGE, CERTIFICATE_ISSUED (có thể thêm loại mới)' }
+        title: { type: string, maxLength: 200 }
+        body: { type: [string, 'null'], maxLength: 1000 }
+        link: { type: [string, 'null'], description: Đường dẫn trong web }
+        readAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    CourseMessageInput:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        body: { type: [string, 'null'], maxLength: 1000 }
+        audience: { type: string, enum: [ALL, NOT_COMPLETED, OVERDUE], default: ALL }

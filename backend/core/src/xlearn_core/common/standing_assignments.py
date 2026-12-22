@@ -14,6 +14,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Collection
+from datetime import date
 
 from sqlalchemy import ColumnElement, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +30,7 @@ from xlearn_core.common.db.models.learning import (
     EnrollmentType,
 )
 from xlearn_core.common.departments import with_below
+from xlearn_core.common.notifications import notify_assigned
 from xlearn_core.common.user_groups import member_ids
 from xlearn_shared.ids import uuid7
 
@@ -123,4 +125,13 @@ async def apply_to(db: AsyncSession, user_ids: Collection[uuid.UUID], actor_id: 
         await db.execute(insert(Enrollment), created)
     for course_id, changes in by_course.items():
         audit.record(db, actor_id, "enrollment.auto_assign", "course", course_id, after=changes)
+    told: dict[tuple[uuid.UUID, date | None], list[uuid.UUID]] = defaultdict(list)
+    for (user_id, course_id), assignment in chosen.items():
+        changes = by_course.get(course_id, {})
+        if str(user_id) in (*changes.get("created", []), *changes.get("converted", [])):
+            told[(course_id, assignment.due_date)].append(user_id)
+    for (course_id, due), user_ids in told.items():
+        course = await db.get(Course, course_id)
+        if course is not None:
+            await notify_assigned(db, user_ids, course, due)
     return sum(len(c["created"]) + len(c["converted"]) for c in by_course.values())

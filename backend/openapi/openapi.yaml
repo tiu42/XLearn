@@ -37,6 +37,8 @@ tags:
     description: Làm quiz kiểu Moodle (UC-08) và câu hỏi giữa video (UC-05). Không gọi AI
   - name: Exams
     description: Kỳ thi kiểu Moodle quiz, không AI (UC-09)
+  - name: Notifications
+    description: Thông báo của người dùng và "Gửi thông báo" cho người học của khóa
   - name: Administration
     description: Cấu hình hệ thống của Admin; mẫu chứng chỉ chung (UC-22 bước 6)
 paths:
@@ -106,6 +108,10 @@ paths:
   /lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonSlidesLearner' }
   /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
+  /me/notifications: { $ref: './paths/notifications.yaml#/components/pathItems/myNotifications' }
+  /me/notifications/read-all: { $ref: './paths/notifications.yaml#/components/pathItems/notificationsReadAll' }
+  /me/notifications/{notificationId}/read: { $ref: './paths/notifications.yaml#/components/pathItems/notificationRead' }
+  /courses/{courseId}/notifications: { $ref: './paths/notifications.yaml#/components/pathItems/courseNotifications' }
   /me/certificates: { $ref: './paths/learning.yaml#/components/pathItems/myCertificates' }
   /certificates/{certificateId}: { $ref: './paths/learning.yaml#/components/pathItems/certificateById' }
   /certificate-settings: { $ref: './paths/learning.yaml#/components/pathItems/certificateSettings' }

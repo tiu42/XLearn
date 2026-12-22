@@ -23,6 +23,7 @@ from xlearn_core.common.db.models.learning import (
 )
 from xlearn_core.common.due import due_state, today_in_vietnam
 from xlearn_core.common.managed_courses import managed_course, owned_course
+from xlearn_core.common.notifications import notify_assigned
 from xlearn_core.common.pagination import Cursor, PageInfo
 from xlearn_core.common.user_groups import member_ids
 from xlearn_core.modules.learning import learner_repository as repository
@@ -305,7 +306,8 @@ async def assign_learners(
     """New learners join, those who joined by themselves become ASSIGNED and keep their
     progress (7b), removed ones come back to it (7f), assigned ones are left alone (7c)."""
     # Locked: nobody can join, archive the course or assign to it until this is done.
-    _check_published(await owned_course(db, user, course_id, lock=True))
+    course = await owned_course(db, user, course_id, lock=True)
+    _check_published(course)
     _check_due_date(data.due_date)
     people = await _find_people(db, data)
     plan = await _plan(db, course_id, people, lock=True)
@@ -363,6 +365,12 @@ async def assign_learners(
         enrollment.removed_by = None
         enrollment.removed_reason = None
 
+    await notify_assigned(
+        db,
+        [*plan.create, *(e.user_id for e in (*plan.convert, *plan.restore))],
+        course,
+        data.due_date,
+    )
     audit.record(
         db,
         user.user_id,

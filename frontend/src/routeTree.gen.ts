@@ -18,6 +18,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as TeachRouteRouteImport } from './routes/teach/route'
 import { Route as LearnerIndexRouteImport } from './routes/_learner/index'
 import { Route as LearnerMyCoursesRouteImport } from './routes/_learner/my-courses'
+import { Route as LearnerNotificationsRouteImport } from './routes/_learner/notifications'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminCertificateTemplateRouteImport } from './routes/admin/certificate-template'
 import { Route as AdminDepartmentsRouteImport } from './routes/admin/departments'
@@ -102,6 +103,11 @@ const LearnerIndexRoute = LearnerIndexRouteImport.update({
 const LearnerMyCoursesRoute = LearnerMyCoursesRouteImport.update({
   id: '/my-courses',
   path: '/my-courses',
+  getParentRoute: () => LearnerRouteRoute,
+} as any)
+const LearnerNotificationsRoute = LearnerNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => LearnerRouteRoute,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -349,6 +355,7 @@ export interface FileRoutesByFullPath {
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/my-courses': typeof LearnerMyCoursesRoute
+  '/notifications': typeof LearnerNotificationsRoute
   '/admin/certificate-template': typeof AdminCertificateTemplateRoute
   '/admin/departments': typeof AdminDepartmentsRoute
   '/admin/job-titles': typeof AdminJobTitlesRoute
@@ -398,6 +405,7 @@ export interface FileRoutesByTo {
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/my-courses': typeof LearnerMyCoursesRoute
+  '/notifications': typeof LearnerNotificationsRoute
   '/admin/certificate-template': typeof AdminCertificateTemplateRoute
   '/admin/departments': typeof AdminDepartmentsRoute
   '/admin/job-titles': typeof AdminJobTitlesRoute
@@ -452,6 +460,7 @@ export interface FileRoutesById {
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/_learner/my-courses': typeof LearnerMyCoursesRoute
+  '/_learner/notifications': typeof LearnerNotificationsRoute
   '/admin/certificate-template': typeof AdminCertificateTemplateRoute
   '/admin/departments': typeof AdminDepartmentsRoute
   '/admin/job-titles': typeof AdminJobTitlesRoute
@@ -506,6 +515,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/login'
     | '/my-courses'
+    | '/notifications'
     | '/admin/certificate-template'
     | '/admin/departments'
     | '/admin/job-titles'
@@ -555,6 +565,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/login'
     | '/my-courses'
+    | '/notifications'
     | '/admin/certificate-template'
     | '/admin/departments'
     | '/admin/job-titles'
@@ -608,6 +619,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/login'
     | '/_learner/my-courses'
+    | '/_learner/notifications'
     | '/admin/certificate-template'
     | '/admin/departments'
     | '/admin/job-titles'
@@ -727,6 +739,13 @@ declare module '@tanstack/react-router' {
       path: '/my-courses'
       fullPath: '/my-courses'
       preLoaderRoute: typeof LearnerMyCoursesRouteImport
+      parentRoute: typeof LearnerRouteRoute
+    }
+    '/_learner/notifications': {
+      id: '/_learner/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof LearnerNotificationsRouteImport
       parentRoute: typeof LearnerRouteRoute
     }
     '/admin/': {
@@ -1047,6 +1066,7 @@ const ExamRouteRouteWithChildren = ExamRouteRoute._addFileChildren(
 
 interface LearnerRouteRouteChildren {
   LearnerMyCoursesRoute: typeof LearnerMyCoursesRoute
+  LearnerNotificationsRoute: typeof LearnerNotificationsRoute
   LearnerIndexRoute: typeof LearnerIndexRoute
   LearnerCertificatesCertificateIdRoute: typeof LearnerCertificatesCertificateIdRoute
   LearnerCertificatesVerifyRoute: typeof LearnerCertificatesVerifyRoute
@@ -1060,6 +1080,7 @@ interface LearnerRouteRouteChildren {
 
 const LearnerRouteRouteChildren: LearnerRouteRouteChildren = {
   LearnerMyCoursesRoute: LearnerMyCoursesRoute,
+  LearnerNotificationsRoute: LearnerNotificationsRoute,
   LearnerIndexRoute: LearnerIndexRoute,
   LearnerCertificatesCertificateIdRoute: LearnerCertificatesCertificateIdRoute,
   LearnerCertificatesVerifyRoute: LearnerCertificatesVerifyRoute,
