@@ -61,3 +61,10 @@ __pycache__/
 
 # Local JWT signing keys (xlearn_core.cli gen-keys)
 .keys/
+
+# Production compose secrets (docker-compose.prod.yml)
+infra/secrets/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/

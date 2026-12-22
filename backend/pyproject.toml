@@ -18,7 +18,6 @@ xlearn-ai = { workspace = true }
 
 [dependency-groups]
 dev = [
-    "alembic>=1.14",
     "httpx>=0.28",
     "import-linter>=2.1",
     "mypy>=1.13",

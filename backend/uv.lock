@@ -1684,7 +1684,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "alembic" },
     { name = "httpx" },
     { name = "import-linter" },
     { name = "mypy" },
@@ -1704,7 +1703,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "alembic", specifier = ">=1.14" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "import-linter", specifier = ">=2.1" },
     { name = "mypy", specifier = ">=1.13" },
@@ -1720,6 +1718,7 @@ name = "xlearn-core"
 version = "0.1.0"
 source = { editable = "core" }
 dependencies = [
+    { name = "alembic" },
     { name = "bcrypt" },
     { name = "boto3" },
     { name = "fastapi", extra = ["standard"] },
@@ -1733,6 +1732,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "alembic", specifier = ">=1.14" },
     { name = "bcrypt", specifier = ">=4.2" },
     { name = "boto3", specifier = ">=1.35" },
     { name = "fastapi", extras = ["standard"], specifier = ">=0.115" },
