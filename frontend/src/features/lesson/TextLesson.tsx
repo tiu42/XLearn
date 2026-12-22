@@ -36,7 +36,7 @@ export function TextLesson({
         {byline.length ? (
           <p className="text-[13px] leading-5 text-muted-foreground">{byline.join(' · ')}</p>
         ) : null}
-        <RichText body={body} />
+        <RichText body={body} images={lesson.imageUrls} />
         <div ref={endRef} aria-hidden className="h-px" />
       </article>
       <LessonNav course={course} lessonId={lesson.id} attachments={lesson.attachments} completed={completed} />

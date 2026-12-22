@@ -8,13 +8,15 @@ have none and reach them at once (21/12/2026).
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import UTC, datetime
 
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import attachments
+from xlearn_core.common import attachments, lesson_images, storage
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import (
     ContentStatus,
@@ -34,6 +36,7 @@ from xlearn_core.modules.lessons import checkpoint_authoring, repository, rich_t
 from xlearn_core.modules.lessons.authoring_schemas import (
     AuthoringLesson,
     LessonAttachmentsInput,
+    LessonImage,
     LessonPatch,
 )
 from xlearn_core.modules.quizzes import authoring as quiz_authoring
@@ -78,6 +81,7 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
         estimated_minutes=lesson.estimated_minutes,
         prerequisite_lesson_id=lesson.prerequisite_lesson_id,
         body=draft.body if draft else None,
+        image_urls=await lesson_images.urls(db, draft.body) if draft else {},
         revision_no=draft.revision_no if draft else None,
         saved_at=draft.created_at if draft else None,
         published_revision_no=published.revision_no if published else None,
@@ -160,6 +164,43 @@ async def set_attachments(
     return view
 
 
+async def add_image(
+    db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID, data: bytes
+) -> LessonImage:
+    """An image for the text, stored at once; the body points at it once saved. Leaves the
+    lesson and its ETag alone."""
+    lesson = await managed_lesson(db, user, lesson_id)
+    if lesson.type != LessonType.TEXT:
+        raise _invalid("lessonId", "NOT_A_TEXT_LESSON")
+    course_id = lesson.course_id
+    await db.rollback()  # preparing an image is slow and must hold nothing
+    try:
+        image, width, height = await run_in_threadpool(lesson_images.prepare, data)
+    except lesson_images.InvalidImageError as exc:
+        raise ProblemError(422, "IMAGE_UNREADABLE", "Không đọc được ảnh này") from exc
+    digest = hashlib.sha256(image).hexdigest()
+    key = f"{lesson_images.PREFIX}{lesson_id}/{digest[:16]}.webp"
+    await lock_for_editing(db, user, course_id)
+    asset = await db.scalar(select(MediaAsset).where(MediaAsset.storage_key == key))
+    if asset is None:
+        await run_in_threadpool(storage.upload, key, image, lesson_images.MIME_TYPE)
+        asset = MediaAsset(
+            id=uuid7(),
+            kind=MediaKind.IMAGE,
+            storage_key=key,
+            mime_type=lesson_images.MIME_TYPE,
+            size_bytes=len(image),
+            checksum_sha256=digest,
+            status=MediaStatus.READY,
+            uploaded_by=user.user_id,
+        )
+        db.add(asset)
+        await db.flush()
+    result = LessonImage(media_id=asset.id, url=storage.signed_url(key), width=width, height=height)
+    await db.commit()
+    return result
+
+
 def _require_video(lesson: Lesson, field: str) -> None:
     if lesson.type != LessonType.VIDEO:
         raise _invalid(field, "NOT_A_VIDEO_LESSON")
@@ -232,6 +273,8 @@ async def _save_body(
         body = rich_text.clean(sent)
     except ValueError as exc:
         raise _invalid("body", "INVALID_BODY") from exc
+    if await lesson_images.unknown(db, lesson_images.media_ids(body)):
+        raise _invalid("body", "UNKNOWN_IMAGE")
     for revision_id in (lesson.published_revision_id, lesson.draft_revision_id):
         current = await repository.find_revision(db, revision_id) if revision_id else None
         if current is not None and current.body == body:

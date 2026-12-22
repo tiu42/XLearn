@@ -8,7 +8,7 @@ import uuid
 from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import attachments, draft_quiz
+from xlearn_core.common import attachments, draft_quiz, lesson_images
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import LessonType, Slide
 from xlearn_core.common.db.models.learning import ProgressStatus
@@ -50,6 +50,7 @@ async def get_lesson(
         type=lesson.type,
         # The text of a text lesson; what the slides, the video or the quiz are about.
         body=revision.body if revision else None,
+        image_urls=await lesson_images.urls(db, revision.body) if revision else {},
         updated_at=revision.published_at if revision else None,
         progress_status=progress.status if progress else ProgressStatus.NOT_STARTED,
         resume_block_index=progress.position_ms if progress and is_text else None,
@@ -124,6 +125,7 @@ async def preview_lesson(
             title=lesson.title,
             type=lesson.type,
             body=revision.body if revision else None,
+            image_urls=await lesson_images.urls(db, revision.body) if revision else {},
             updated_at=(revision.published_at or revision.created_at) if revision else None,
             progress_status=ProgressStatus.NOT_STARTED,
             resume_block_index=None,

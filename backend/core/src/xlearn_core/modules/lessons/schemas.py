@@ -43,6 +43,8 @@ class LessonLearnerView(ApiModel):
     video: VideoLearnerView | None
     # Files to download (UC-06 2a); downloading never counts towards completion.
     attachments: list[AttachmentView]
+    # Signed address per image of the body, by mediaId (the body keeps ids only).
+    image_urls: dict[str, str]
 
 
 class SlideLearnerView(ApiModel):

@@ -5,9 +5,10 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path, Query, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import lesson_images
 from xlearn_core.common.auth.deps import AuthenticatedUser, CurrentUser, require_roles
 from xlearn_core.common.db.session import get_session
 from xlearn_core.modules.lessons import authoring, checkpoint_authoring, service, slide_authoring
@@ -15,6 +16,7 @@ from xlearn_core.modules.lessons.authoring_schemas import (
     AuthoringLesson,
     CheckpointQuestionChoices,
     LessonAttachmentsInput,
+    LessonImage,
     LessonPatch,
     LessonSlides,
     LessonSlidesInput,
@@ -25,6 +27,7 @@ from xlearn_core.modules.lessons.schemas import (
     LessonPreview,
     SlideDeckLearnerView,
 )
+from xlearn_shared.problem import ProblemError
 
 router = APIRouter(tags=["Lessons"])
 
@@ -120,6 +123,26 @@ async def set_lesson_attachments(
     data: LessonAttachmentsInput,
 ) -> AuthoringLesson:
     return _tagged(response, await authoring.set_attachments(db, user, lesson_id, data))
+
+
+@router.post(
+    "/lessons/{lessonId}/images",
+    operation_id="addLessonImage",
+    response_model=LessonImage,
+    status_code=201,
+)
+async def add_lesson_image(
+    user: Instructor,
+    db: Db,
+    request: Request,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+) -> LessonImage:
+    data = bytearray()
+    async for chunk in request.stream():  # given up as soon as it is over the limit
+        data += chunk
+        if len(data) > lesson_images.MAX_BYTES:
+            raise ProblemError(413, "IMAGE_TOO_LARGE", "Ảnh tối đa 10 MB")
+    return await authoring.add_image(db, user, lesson_id, bytes(data))
 
 
 @router.delete(

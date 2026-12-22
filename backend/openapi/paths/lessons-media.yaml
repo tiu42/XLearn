@@ -157,6 +157,33 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    lessonImages:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      post:
+        tags: [Lessons]
+        operationId: addLessonImage
+        summary: 'Tải ảnh lên để chèn vào văn bản của bài (UC-16 bước 2)'
+        description: 'Thân yêu cầu là chính tệp ảnh (PNG, JPEG, WebP, GIF lấy khung đầu; tối đa 10 MB). Ảnh được xoay đúng chiều, thu về rộng tối đa 1600 px và lưu WebP không kèm metadata. Body của bài chỉ giữ mediaId (node image). Chỉ bài TEXT (400 NOT_A_TEXT_LESSON); 413 IMAGE_TOO_LARGE, 422 IMAGE_UNREADABLE. Không đổi ETag của bài.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.media_assets
+        requestBody:
+          required: true
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+        responses:
+          '201': { description: Ảnh đã lưu, content: { application/json: { schema: { $ref: '#/components/schemas/LessonImage' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '413': { description: Ảnh quá 10 MB (IMAGE_TOO_LARGE), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
     lessonAttachments:
       parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
       put:
@@ -298,6 +325,14 @@ components:
       required: true
       schema: { $ref: '../common.yaml#/components/schemas/Uuid' }
   schemas:
+    LessonImage:
+      type: object
+      required: [mediaId, url, width, height]
+      properties:
+        mediaId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        url: { type: string, description: 'URL có chữ ký để hiện ngay trong trình soạn' }
+        width: { type: integer }
+        height: { type: integer }
     Attachment:
       type: object
       additionalProperties: false
@@ -433,7 +468,7 @@ components:
     AuthoringLesson:
       type: object
       x-db-table: content.lessons, content.lesson_revisions
-      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, allowSeekForward, video, publishedVideo, checkpoints, quiz, attachments, updatedAt]
+      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, allowSeekForward, video, publishedVideo, checkpoints, quiz, attachments, imageUrls, updatedAt]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
@@ -461,6 +496,7 @@ components:
           description: 'Bài QUIZ: bản nháp, không có thì bản đã xuất bản'
           oneOf: [ { $ref: './quizzes.yaml#/components/schemas/AuthoringQuiz' }, { type: 'null' } ]
         attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+        imageUrls: { type: object, additionalProperties: { type: string }, description: 'URL có chữ ký của từng ảnh trong body, theo mediaId' }
         updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
     CheckpointContent:
       type: object
@@ -589,7 +625,7 @@ components:
     LessonLearnerView:
       type: object
       x-db-table: content.lessons, content.lesson_revisions
-      required: [id, courseId, title, type, body, updatedAt, progressStatus, resumeBlockIndex, resumeSlideNo, resumePositionMs, video, attachments]
+      required: [id, courseId, title, type, body, updatedAt, progressStatus, resumeBlockIndex, resumeSlideNo, resumePositionMs, video, attachments, imageUrls]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
@@ -609,6 +645,7 @@ components:
           description: 'Bài VIDEO: video chính đã xử lý xong. null với loại bài khác hoặc khi bài chưa có video'
           oneOf: [ { $ref: '#/components/schemas/VideoLearnerView' }, { type: 'null' } ]
         attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' }, description: 'Tệp đính kèm (UC-06 2a); tải về không tính vào điều kiện hoàn thành' }
+        imageUrls: { type: object, additionalProperties: { type: string }, description: 'URL có chữ ký (6 giờ) của từng ảnh trong body, theo mediaId; body chỉ giữ mediaId' }
     VideoLearnerView:
       type: object
       x-db-table: content.resources, content.media_assets, learning.lesson_progress

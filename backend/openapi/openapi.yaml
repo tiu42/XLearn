@@ -95,6 +95,7 @@ paths:
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
   /courses/{courseId}/checkpoint-questions: { $ref: './paths/lessons-media.yaml#/components/pathItems/checkpointQuestions' }
+  /lessons/{lessonId}/images: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonImages' }
   /lessons/{lessonId}/attachments: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonAttachments' }
   /lessons/{lessonId}/video: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonVideo' }
   /media: { $ref: './paths/lessons-media.yaml#/components/pathItems/mediaUploads' }

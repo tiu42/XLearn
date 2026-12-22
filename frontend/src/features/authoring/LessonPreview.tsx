@@ -111,7 +111,7 @@ export function LessonContent({
   const [slideNo, setSlideNo] = useState(1)
   const body = lesson.body ? (
     <div className="flex max-w-[720px] flex-col gap-4 wrap-anywhere">
-      <RichText body={lesson.body} />
+      <RichText body={lesson.body} images={lesson.imageUrls} />
     </div>
   ) : null
 

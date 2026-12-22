@@ -134,7 +134,7 @@ function Editor({
   const [savedText, setSavedText] = useState('')
   const editor = useEditor({
     extensions,
-    content: toEditorContent(lesson.body),
+    content: toEditorContent(lesson.body, lesson.imageUrls),
     editorProps: { attributes: { class: 'lesson-editor', 'aria-label': 'Nội dung bài học' } },
     onCreate: ({ editor: e }) => {
       setText(fingerprint(bodyOf(e)))
@@ -416,7 +416,7 @@ function Editor({
             />
           </FormField>
           {isText ? (
-            <TextEditor editor={editor} />
+            <TextEditor editor={editor} lessonId={lesson.id} />
           ) : lesson.type === 'VIDEO' ? (
             <>
               <div className="self-start">

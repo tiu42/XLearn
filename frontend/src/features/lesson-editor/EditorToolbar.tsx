@@ -25,9 +25,18 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { FormField } from '@/features/auth/FormField'
 
 import { isAllowedLink } from './extensions'
+import { InsertImageTool, SelectedImageTools } from './ImageTools'
 
-/** Figma 318:19455, without the buttons for what is not built yet (images, video, AI). */
-export function EditorToolbar({ editor }: { editor: Editor }) {
+/** Figma 318:19455, without the buttons for what is not built yet (video, AI). */
+export function EditorToolbar({
+  editor,
+  lessonId,
+  onProblem,
+}: {
+  editor: Editor
+  lessonId: string
+  onProblem: (problem: string | null) => void
+}) {
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -125,6 +134,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
           disabled={state.table}
           onClick={() => run().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
         />
+        <InsertImageTool editor={editor} lessonId={lessonId} onProblem={onProblem} />
         <Separator />
         <Tool
           label="Hoàn tác (Ctrl+Z)"
@@ -152,6 +162,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
             <TextTool onClick={() => run().deleteTable().run()}>Xóa bảng</TextTool>
           </div>
         ) : null}
+        <SelectedImageTools editor={editor} />
       </div>
     </div>
   )

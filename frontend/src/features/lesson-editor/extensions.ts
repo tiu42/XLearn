@@ -43,6 +43,31 @@ const Callout = Node.create({
   },
 })
 
+/**
+ * An image uploaded for the lesson. The body keeps its mediaId only (signed addresses expire);
+ * `src` is filled from the lesson's `imageUrls` while editing and dropped by `bodyOf`. Images
+ * pasted from elsewhere have no mediaId and are not taken.
+ */
+const LessonImage = Node.create({
+  name: 'image',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes: () => ({
+    mediaId: { default: null, parseHTML: (element) => element.getAttribute('data-media-id') },
+    alt: { default: '' },
+    width: { default: null },
+    height: { default: null },
+    src: { default: null },
+  }),
+  parseHTML: () => [{ tag: 'img[data-media-id]' }],
+  renderHTML: ({ HTMLAttributes }) => {
+    const { mediaId, ...rest } = HTMLAttributes
+    return ['img', mergeAttributes(rest, { 'data-media-id': mediaId })]
+  },
+})
+
 /** Only web and mail addresses, as the server and the learner's page. */
 export function isAllowedLink(href: string): boolean {
   try {
@@ -65,6 +90,7 @@ export const extensions = [
   }),
   TableKit.configure({ table: { resizable: false } }),
   Callout,
+  LessonImage,
   // Reading positions point at the top-level blocks: they keep their id through edits.
   UniqueID.configure({
     types: [
@@ -77,6 +103,7 @@ export const extensions = [
       'codeBlock',
       'callout',
       'table',
+      'image',
     ],
     generateID: () => crypto.randomUUID().replaceAll('-', '').slice(0, 12),
   }),
@@ -87,7 +114,23 @@ export function bodyOf(editor: Editor): JSONContent {
   const doc = editor.getJSON()
   const content = [...(doc.content ?? [])]
   while (content.at(-1)?.type === 'paragraph' && !content.at(-1)?.content?.length) content.pop()
-  return { type: 'doc', content }
+  return { type: 'doc', content: content.map(withoutSrc) }
+}
+
+function withoutSrc(node: JSONContent): JSONContent {
+  if (node.type === 'image' && node.attrs) {
+    const attrs = { ...node.attrs }
+    delete attrs.src // signed addresses expire
+    return { ...node, attrs }
+  }
+  return node.content ? { ...node, content: node.content.map(withoutSrc) } : node
+}
+
+function withSrc(node: JSONContent, urls: Record<string, string>): JSONContent {
+  if (node.type === 'image') {
+    return { ...node, attrs: { ...node.attrs, src: urls[String(node.attrs?.mediaId)] ?? null } }
+  }
+  return node.content ? { ...node, content: node.content.map((n) => withSrc(n, urls)) } : node
 }
 
 /** For comparing bodies: ids say nothing about the text. */
@@ -95,7 +138,10 @@ export const fingerprint = (body: JSONContent) =>
   JSON.stringify(body, (key, value: unknown) => (key === 'id' ? undefined : value))
 
 /** Undefined for no text at all, which the editor's document may not be. */
-export function toEditorContent(body: Record<string, unknown> | null): JSONContent | undefined {
+export function toEditorContent(
+  body: Record<string, unknown> | null,
+  imageUrls: Record<string, string> = {},
+): JSONContent | undefined {
   const doc = body as JSONContent | null
-  return doc?.content?.length ? doc : undefined
+  return doc?.content?.length ? withSrc(doc, imageUrls) : undefined
 }

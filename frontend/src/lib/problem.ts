@@ -127,7 +127,7 @@ const MESSAGES: Record<string, string> = {
   JOB_TITLE_CODE_TAKEN: 'Mã chức danh đã được dùng.',
   JOB_TITLE_IN_USE: 'Chức danh còn người dùng. Đổi chức danh của họ trước khi ngưng dùng.',
   IMAGE_UNREADABLE: 'Không đọc được ảnh. Dùng tệp PNG, JPEG hoặc WebP.',
-  IMAGE_TOO_LARGE: 'Ảnh tối đa 2 MB.',
+  IMAGE_TOO_LARGE: 'Ảnh vượt quá dung lượng cho phép.',
   UNKNOWN_IMAGE: 'Ảnh không còn tồn tại. Tải ảnh lên lại.',
   GROUP_NAME_TAKEN: 'Đã có nhóm tên này.',
   GROUP_CRITERIA_EMPTY: 'Nhóm động cần ít nhất một phòng ban hoặc chức danh.',

@@ -67,7 +67,16 @@ class AuthoringLesson(ApiModel):
     checkpoints: list[AuthoringCheckpoint]
     quiz: AuthoringQuiz | None
     attachments: list[AttachmentView]
+    # Signed address per image of the body, by mediaId.
+    image_urls: dict[str, str]
     updated_at: datetime
+
+
+class LessonImage(ApiModel):
+    media_id: uuid.UUID
+    url: str
+    width: int
+    height: int
 
 
 class LessonAttachmentsInput(ApiModel):

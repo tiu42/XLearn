@@ -1181,6 +1181,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lessons/{lessonId}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tải ảnh lên để chèn vào văn bản của bài (UC-16 bước 2)
+         * @description Thân yêu cầu là chính tệp ảnh (PNG, JPEG, WebP, GIF lấy khung đầu; tối đa 10 MB). Ảnh được xoay đúng chiều, thu về rộng tối đa 1600 px và lưu WebP không kèm metadata. Body của bài chỉ giữ mediaId (node image). Chỉ bài TEXT (400 NOT_A_TEXT_LESSON); 413 IMAGE_TOO_LARGE, 422 IMAGE_UNREADABLE. Không đổi ETag của bài.
+         */
+        post: operations["addLessonImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lessons/{lessonId}/attachments": {
         parameters: {
             query?: never;
@@ -3415,6 +3437,10 @@ export interface components {
             /** @description Bài QUIZ: bản nháp, không có thì bản đã xuất bản */
             quiz: components["schemas"]["AuthoringQuiz"] | null;
             attachments: components["schemas"]["Attachment"][];
+            /** @description URL có chữ ký của từng ảnh trong body, theo mediaId */
+            imageUrls: {
+                [key: string]: string;
+            };
             updatedAt: components["schemas"]["Timestamp"];
         };
         AuthoringSlideDeck: {
@@ -3494,6 +3520,10 @@ export interface components {
             video: components["schemas"]["VideoLearnerView"] | null;
             /** @description Tệp đính kèm (UC-06 2a); tải về không tính vào điều kiện hoàn thành */
             attachments: components["schemas"]["Attachment"][];
+            /** @description URL có chữ ký (6 giờ) của từng ảnh trong body, theo mediaId; body chỉ giữ mediaId */
+            imageUrls: {
+                [key: string]: string;
+            };
         };
         SlideLearnerView: {
             position: number;
@@ -3589,6 +3619,13 @@ export interface components {
                 id: components["schemas"]["Uuid"];
                 name: string;
             }[];
+        };
+        LessonImage: {
+            mediaId: components["schemas"]["Uuid"];
+            /** @description URL có chữ ký để hiện ngay trong trình soạn */
+            url: string;
+            width: number;
+            height: number;
         };
         LessonVideoInput: {
             mediaId: components["schemas"]["Uuid"];
@@ -6671,6 +6708,50 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    addLessonImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/png": string;
+                "image/jpeg": string;
+                "image/webp": string;
+                "image/gif": string;
+            };
+        };
+        responses: {
+            /** @description Ảnh đã lưu */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonImage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Ảnh quá 10 MB (IMAGE_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     setLessonAttachments: {

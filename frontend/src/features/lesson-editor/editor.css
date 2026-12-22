@@ -11,6 +11,12 @@
   p {
     @apply text-base leading-[27px] text-text-secondary;
   }
+  img {
+    @apply mx-auto block h-auto max-w-full rounded-xl border;
+  }
+  img.ProseMirror-selectednode {
+    @apply ring-3 ring-ring/60;
+  }
   h2 {
     @apply text-xl leading-7 font-semibold;
   }
