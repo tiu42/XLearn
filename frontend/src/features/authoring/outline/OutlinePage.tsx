@@ -117,6 +117,8 @@ function Content({
   const effects = draft.removalEffects(base, outline)
   const conflict =
     isDirty && save.error instanceof ApiError && save.error.code === 'PRECONDITION_FAILED'
+  /** Waiting for the owner to publish it: nothing changes meanwhile (22/12/2026). */
+  const locked = course.publishRequest?.status === 'PENDING'
   const close = () => setOpen(null)
 
   function change(next: Outline) {
@@ -178,7 +180,7 @@ function Content({
   const requestSave = () => (effects.length ? setOpen({ kind: 'save' }) : void saveNow())
 
   const latest = useRef(requestSave)
-  const canSave = isDirty && !save.isPending && !conflict
+  const canSave = isDirty && !save.isPending && !conflict && !locked
   const canSaveByKey = canSave && open === null && !preview.isOpen
   useEffect(() => {
     latest.current = canSaveByKey ? requestSave : () => undefined
@@ -233,21 +235,23 @@ function Content({
             Bỏ thay đổi
           </Button>
         ) : null}
-        <Button
-          size="m"
-          variant="outline"
-          className="border-input bg-surface"
-          disabled={!canSave}
-          onClick={requestSave}
-        >
-          {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
-        </Button>
+        {locked ? null : (
+          <Button
+            size="m"
+            variant="outline"
+            className="border-input bg-surface"
+            disabled={!canSave}
+            onClick={requestSave}
+          >
+            {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
+          </Button>
+        )}
         <PublishButton
           course={course}
           hasUnsavedChanges={isDirty}
-          onPublished={() => {
+          onDone={(message) => {
             clear()
-            setNotice('Đã xuất bản khóa học.')
+            setNotice(message)
           }}
           onError={(error) => {
             setFailedAt('Chưa xuất bản được')
@@ -276,7 +280,7 @@ function Content({
       ) : null}
 
       {/* What is typed while it is being saved would be lost. */}
-      <div inert={save.isPending}>
+      <div inert={save.isPending || locked}>
         <section aria-label="Chương và bài học" className="rounded-2xl border bg-card p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm leading-[21px] font-semibold">

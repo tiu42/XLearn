@@ -8,10 +8,15 @@ import { useForm } from 'react-hook-form'
 import { EmptyState } from '@/components/app/EmptyState'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import type { Me } from '@/features/auth/api'
+import { isTrainingManager, type Me } from '@/features/auth/api'
 import { ApiError, errorMessage } from '@/lib/problem'
 
-import { authoringCourseQuery, useSaveCourse, type LoadedCourse } from './api'
+import {
+  authoringCourseQuery,
+  useSaveCourse,
+  useSetInstructors,
+  type LoadedCourse,
+} from './api'
 import { CourseActionsMenu } from './CourseActionsMenu'
 import { CourseForm } from './CourseForm'
 import { CoursePreview } from './CoursePreview'
@@ -115,6 +120,7 @@ function Editor({
   /** Deleted, or no longer the user's: nothing left to save. */
   const gone = useRef(false)
   const [changingInstructors, setChangingInstructors] = useState(false)
+  const setInstructors = useSetInstructors(course.id)
   const preview = usePreview()
   const { failure, clear, showInvalid, showError } = useSaveFailure()
   const [notice, setNotice] = useState((created && CREATED_NOTICE[created]) ?? null)
@@ -187,21 +193,29 @@ function Editor({
       ) : null}
       {changingInstructors ? (
         <InstructorsDialog
-          course={course}
-          etag={etag}
+          instructors={course.instructors}
           me={me}
+          saving={setInstructors.isPending}
+          error={setInstructors.error}
           onClose={() => setChangingInstructors(false)}
-          onChanged={(next, left) => {
-            if (left) {
-              gone.current = true
-              void navigate({ to: '/teach/courses', replace: true })
-              return
-            }
-            // What is typed in the form stays: it does not hold the instructors.
-            setLoaded(next)
-            setChangingInstructors(false)
-            setNotice('Đã đổi giảng viên phụ trách.')
-          }}
+          onSave={(input, left) =>
+            setInstructors.mutate(
+              { ...input, etag },
+              {
+                onSuccess: (next) => {
+                  if (left) {
+                    gone.current = true
+                    void navigate({ to: '/teach/courses', replace: true })
+                    return
+                  }
+                  // What is typed in the form stays: it does not hold the instructors.
+                  setLoaded(next)
+                  setChangingInstructors(false)
+                  setNotice('Đã đổi giảng viên phụ trách.')
+                },
+              },
+            )
+          }
         />
       ) : null}
       <LeaveGuard isDirty={() => isDirty && !gone.current} />
@@ -217,6 +231,8 @@ function Editor({
         <CourseActionsMenu
           course={course}
           canDelete={course.canDelete}
+          owner={course.myRole === 'OWNER'}
+          canDuplicate={isTrainingManager(me)}
           hasUnsavedChanges={isDirty}
           onDone={(next) => {
             if (next) {
@@ -278,8 +294,14 @@ function Editor({
         form={form}
         course={course}
         onChangeInstructors={
-          course.canManageInstructors ? () => setChangingInstructors(true) : undefined
+          course.canManageInstructors
+            ? () => {
+                setInstructors.reset()
+                setChangingInstructors(true)
+              }
+            : undefined
         }
+        ownerFields={course.myRole === 'OWNER'}
         cover={
           <CoverField
             url={cover.url}

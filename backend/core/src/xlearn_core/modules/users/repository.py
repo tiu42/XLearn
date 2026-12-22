@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.course_queries import plain_search
 from xlearn_core.common.db.models.core import Department, User, UserStatus
-from xlearn_core.common.instructors import may_teach
+from xlearn_core.common.instructors import may_own, may_teach
 
 
 async def list_departments(
@@ -31,10 +31,11 @@ async def list_departments(
 
 async def list_instructors(
     db: AsyncSession, q: str | None, *, limit: int
-) -> Sequence[Row[User, str | None]]:
-    """People who may teach, by name, with their department."""
+) -> Sequence[Row[User, str | None, bool]]:
+    """People who may teach, by name, with their department and whether they may own a
+    course (22/12/2026)."""
     query = (
-        select(User, Department.name)
+        select(User, Department.name, may_own())
         .outerjoin(Department, Department.id == User.department_id)
         .where(may_teach())
         .order_by(User.full_name, User.id)

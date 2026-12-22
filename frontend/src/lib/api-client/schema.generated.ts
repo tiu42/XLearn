@@ -161,7 +161,7 @@ export interface paths {
         };
         /**
          * Người có thể phụ trách khóa học, theo tên
-         * @description Tài khoản đang hoạt động có vai trò Instructor hoặc Admin.
+         * @description Tài khoản đang hoạt động có vai trò Instructor, Quản lý đào tạo hoặc Admin.
          */
         get: operations["listInstructors"];
         put?: never;
@@ -181,7 +181,7 @@ export interface paths {
         };
         /**
          * Khóa tôi phụ trách (Admin thấy tất cả)
-         * @description Sửa gần nhất lên trước; có q thì xếp theo khớp mã > tiêu đề > tag > phần còn lại. counts đếm theo q và categoryId, không theo status; stats không theo bộ lọc nào.
+         * @description Sửa gần nhất lên trước; có q thì xếp theo khớp mã > tiêu đề > tag > phần còn lại. counts đếm theo q, categoryId và scope, không theo status hay awaitingApproval; stats chỉ tính khóa tôi phụ trách, không theo bộ lọc nào. scope=ALL (quyết định 22/12/2026) cho Quản lý đào tạo và Admin xem mọi khóa; Instructor luôn chỉ thấy khóa mình dạy.
          */
         get: operations["listAuthoringCourses"];
         put?: never;
@@ -201,7 +201,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Thông tin khóa để sửa */
+        /**
+         * Thông tin khóa để sửa
+         * @description Cho người dạy khóa (myRole INSTRUCTOR) và người phụ trách (OWNER); Admin xem mọi khóa như OWNER.
+         */
         get: operations["getAuthoringCourse"];
         put?: never;
         post?: never;
@@ -222,7 +225,7 @@ export interface paths {
         };
         /**
          * Xem trước trang khóa học dưới góc nhìn người học chưa tham gia (UC-15 bước 5)
-         * @description Bổ sung ngoài 8.9 (quyết định 21/12/2026). Xem được khóa ở mọi trạng thái, gồm cả bài nháp (isDraft); không tạo enrollment hay tiến độ.
+         * @description Bổ sung ngoài 8.9 (quyết định 21/12/2026). Xem được khóa ở mọi trạng thái, gồm cả bài nháp (isDraft); không tạo enrollment hay tiến độ. Quản lý đào tạo xem trước được mọi khóa (22/12/2026); Instructor chỉ khóa mình dạy.
          */
         get: operations["previewCourse"];
         put?: never;
@@ -244,7 +247,7 @@ export interface paths {
         put?: never;
         /**
          * Tạo khóa học nháp (người tạo là owner)
-         * @description Bỏ trống code thì hệ thống sinh K0001, K0002… Slug sinh từ title và không đổi về sau. Mã trùng trả 409 COURSE_CODE_TAKEN.
+         * @description Chỉ Quản lý đào tạo và Admin (22/12/2026). Bỏ trống code thì hệ thống sinh K0001, K0002… Slug sinh từ title và không đổi về sau. Mã trùng trả 409 COURSE_CODE_TAKEN.
          */
         post: operations["createCourse"];
         delete?: never;
@@ -267,14 +270,14 @@ export interface paths {
         post?: never;
         /**
          * Xóa mềm khóa chưa từng có người học (UC-15 6c)
-         * @description Khóa đã có người học (kể cả đã gỡ) hoặc kỳ thi trả 409 COURSE_IN_USE: chỉ lưu trữ được.
+         * @description Chỉ người phụ trách (403 NOT_COURSE_OWNER). Khóa đã có người học (kể cả đã gỡ) hoặc kỳ thi trả 409 COURSE_IN_USE: chỉ lưu trữ được.
          */
         delete: operations["deleteCourse"];
         options?: never;
         head?: never;
         /**
          * Sửa thông tin khóa
-         * @description Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ngay (quyết định 21/12/2026). departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN.
+         * @description Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ngay (quyết định 21/12/2026). departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN. selfEnrollEnabled, selfEnrollScope, departmentIds, issuesCertificate, certificateValidityMonths chỉ người phụ trách đổi được (22/12/2026): người dạy gửi giá trị khác hiện tại trả 403 NOT_COURSE_OWNER, gửi lại đúng giá trị cũ thì không sao.
          */
         patch: operations["updateCourse"];
         trace?: never;
@@ -337,7 +340,7 @@ export interface paths {
         put?: never;
         /**
          * Xuất bản hoặc xuất bản lại khóa (UC-15 bước 6, 6a, 6b)
-         * @description Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.
+         * @description Chỉ người phụ trách (403 NOT_COURSE_OWNER, 22/12/2026); người dạy gửi yêu cầu duyệt (requestCoursePublishing). Yêu cầu đang chờ được duyệt luôn. Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.
          */
         post: operations["publishCourse"];
         delete?: never;
@@ -359,7 +362,7 @@ export interface paths {
         put?: never;
         /**
          * Lưu trữ khóa đã xuất bản (UC-15 6c)
-         * @description Ẩn khỏi danh mục, đóng bài học, giữ lịch sử học. Khóa nháp trả 409 COURSE_NOT_PUBLISHED.
+         * @description Chỉ người phụ trách (403 NOT_COURSE_OWNER). Ẩn khỏi danh mục, đóng bài học, giữ lịch sử học. Khóa nháp trả 409 COURSE_NOT_PUBLISHED.
          */
         post: operations["archiveCourse"];
         delete?: never;
@@ -381,7 +384,7 @@ export interface paths {
         put?: never;
         /**
          * Khôi phục khóa đã lưu trữ về Đã xuất bản
-         * @description Bổ sung ngoài 8.9 (quyết định 21/12/2026). Khóa nháp trả 409 COURSE_NOT_PUBLISHED.
+         * @description Bổ sung ngoài 8.9 (quyết định 21/12/2026). Chỉ người phụ trách (403 NOT_COURSE_OWNER). Khóa nháp trả 409 COURSE_NOT_PUBLISHED.
          */
         post: operations["unarchiveCourse"];
         delete?: never;
@@ -466,7 +469,7 @@ export interface paths {
         put?: never;
         /**
          * Nhân bản khóa học thành khóa nháp mới (UC-15 1b)
-         * @description Người gọi là người phụ trách của khóa mới. Sao chép thông tin, chương và bài (thành nháp), chủ đề, cấu hình quiz (bỏ thời gian mở/đóng), mốc câu hỏi giữa video và học liệu; không sao chép người học, lượt làm, kỳ thi, chứng chỉ. includeQuestionBank=false thì bỏ câu hỏi cố định của quiz và mốc giữa video. Điều kiện hoàn thành cần kỳ thi đổi về ALL_LESSONS.
+         * @description Chỉ Quản lý đào tạo và Admin, từ mọi khóa họ xem được (22/12/2026). Người gọi là người phụ trách của khóa mới. Sao chép thông tin, chương và bài (thành nháp), chủ đề, cấu hình quiz (bỏ thời gian mở/đóng), mốc câu hỏi giữa video và học liệu; không sao chép người học, lượt làm, kỳ thi, chứng chỉ. includeQuestionBank=false thì bỏ câu hỏi cố định của quiz và mốc giữa video. Điều kiện hoàn thành cần kỳ thi đổi về ALL_LESSONS.
          */
         post: operations["duplicateCourse"];
         delete?: never;
@@ -487,10 +490,98 @@ export interface paths {
         get?: never;
         /**
          * Đặt lại danh sách giảng viên phụ trách
-         * @description Chỉ người phụ trách chính hoặc Admin, người khác trả 403 NOT_COURSE_OWNER. Đúng một người isOwner. Người được thêm phải đang hoạt động và có vai trò Instructor hoặc Admin (400, field instructors, mã NOT_INSTRUCTOR).
+         * @description Chỉ người phụ trách chính hoặc Admin, người khác trả 403 NOT_COURSE_OWNER. Đúng một người isOwner. Người được thêm phải đang hoạt động và có vai trò Instructor, Quản lý đào tạo hoặc Admin (400, field instructors, mã NOT_INSTRUCTOR); người mới được giao làm phụ trách phải là Quản lý đào tạo hoặc Admin (mã NOT_TRAINING_MANAGER, 22/12/2026).
          */
         put: operations["setCourseInstructors"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/publish-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gửi yêu cầu xuất bản cho người phụ trách duyệt
+         * @description Bổ sung 22/12/2026. Người dạy khóa gửi khi đạt kiểm tra (422 PUBLISH_CHECK_FAILED như publishCourse). Đang có yêu cầu chờ → 409 PUBLISH_REQUEST_PENDING; khóa đã xuất bản không có gì mới → 409 NOTHING_TO_PUBLISH; khóa lưu trữ → 409 COURSE_ARCHIVED. Trong lúc chờ, chương và bài không sửa được (409 PUBLISH_REQUEST_PENDING ở saveOutline, updateLesson, video, slide); thông tin khóa và ngân hàng câu hỏi vẫn sửa được.
+         */
+        post: operations["requestCoursePublishing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/course-publish-requests/{requestId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rút yêu cầu xuất bản để sửa tiếp
+         * @description Bổ sung 22/12/2026. Người dạy khóa. Yêu cầu đã được duyệt, từ chối hoặc rút → 409 REQUEST_NOT_PENDING.
+         */
+        post: operations["withdrawPublishRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/course-publish-requests/{requestId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Duyệt và xuất bản
+         * @description Bổ sung 22/12/2026. Chỉ người phụ trách (403 NOT_COURSE_OWNER). Như publishCourse; yêu cầu không còn chờ → 409 REQUEST_NOT_PENDING. note là ghi chú cho người gửi (tùy chọn).
+         */
+        post: operations["approvePublishRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/course-publish-requests/{requestId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Từ chối yêu cầu xuất bản, kèm lý do
+         * @description Bổ sung 22/12/2026. Chỉ người phụ trách (403 NOT_COURSE_OWNER). Yêu cầu không còn chờ → 409 REQUEST_NOT_PENDING. Nội dung khóa mở lại để sửa.
+         */
+        post: operations["rejectPublishRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1477,14 +1568,14 @@ export interface paths {
         post?: never;
         /**
          * Xóa kỳ thi nháp
-         * @description Chỉ kỳ thi DRAFT chưa có lượt làm và không là kỳ thi cuối khóa; khác → 409 EXAM_IN_USE.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Chỉ kỳ thi DRAFT chưa có lượt làm và không là kỳ thi cuối khóa; khác → 409 EXAM_IN_USE.
          */
         delete: operations["deleteExam"];
         options?: never;
         head?: never;
         /**
          * Sửa thiết lập (UC-20 bước 2, 3a)
-         * @description Chỉ đổi trường được gửi. Cần If-Match (412 nếu đã cũ). Đã có lượt làm thì chỉ đổi được openAt, closeAt, publishOnSubmit và các thiết lập xem lại; trường khác đổi giá trị → 409 EXAM_HAS_ATTEMPTS. Lượt đã hết giờ được nộp trước khi áp dụng giờ mới; closeAt mới cắt lượt đang làm. Bật publishOnSubmit công bố luôn điểm các lượt đã chấm; tắt khi đã có lượt nộp → 409 RESULTS_PUBLISHED. Đã lưu trữ → 409 EXAM_ARCHIVED.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Chỉ đổi trường được gửi. Cần If-Match (412 nếu đã cũ). Đã có lượt làm thì chỉ đổi được openAt, closeAt, publishOnSubmit và các thiết lập xem lại; trường khác đổi giá trị → 409 EXAM_HAS_ATTEMPTS. Lượt đã hết giờ được nộp trước khi áp dụng giờ mới; closeAt mới cắt lượt đang làm. Bật publishOnSubmit công bố luôn điểm các lượt đã chấm; tắt khi đã có lượt nộp → 409 RESULTS_PUBLISHED. Đã lưu trữ → 409 EXAM_ARCHIVED.
          */
         patch: operations["updateExam"];
         trace?: never;
@@ -1641,7 +1732,7 @@ export interface paths {
         put?: never;
         /**
          * Tạo kỳ thi ở trạng thái nháp (UC-20 bước 2)
-         * @description courseId chỉ chọn được lúc tạo; bỏ trống là kỳ thi không gắn khóa, lấy câu hỏi từ mọi khóa người tạo phụ trách. requireSeb = true thì sinh luôn tệp .seb.
+         * @description Chỉ Quản lý đào tạo và Admin (22/12/2026). courseId chỉ chọn được lúc tạo, phải là khóa người gọi phụ trách (403 NOT_COURSE_OWNER); bỏ trống là kỳ thi không gắn khóa, có ngân hàng câu hỏi riêng, người tạo là người phụ trách. requireSeb = true thì sinh luôn tệp .seb.
          */
         post: operations["createExam"];
         delete?: never;
@@ -1740,9 +1831,29 @@ export interface paths {
         get?: never;
         /**
          * Đặt thí sinh theo khóa, phòng ban, từng người (UC-20 bước 4)
-         * @description Thay toàn bộ. Cần If-Match. Thí sinh là hợp của các đối tượng, không trùng; phòng ban gồm cả cấp dưới, khóa gồm người học ACTIVE/COMPLETED. Nhóm người dùng chờ UC-22. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Thay toàn bộ. Cần If-Match. Thí sinh là hợp của các đối tượng, không trùng; phòng ban gồm cả cấp dưới, khóa gồm người học ACTIVE/COMPLETED. Nhóm người dùng chờ UC-22. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
          */
         put: operations["setExamAssignees"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/instructors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt lại người soạn đề và chấm của kỳ thi không gắn khóa
+         * @description Bổ sung 22/12/2026. Chỉ người phụ trách kỳ thi hoặc Admin (403 NOT_EXAM_OWNER). Kỳ thi của khóa → 409 EXAM_HAS_COURSE (đổi người dạy ở khóa). Cần If-Match. Đúng một người isOwner, phải là Quản lý đào tạo hoặc Admin (400 NOT_TRAINING_MANAGER); người được thêm phải có vai trò Instructor, Quản lý đào tạo hoặc Admin và đang hoạt động (400 NOT_INSTRUCTOR).
+         */
+        put: operations["setExamInstructors"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1761,7 +1872,7 @@ export interface paths {
         put?: never;
         /**
          * Xuất bản kỳ thi (UC-20 bước 5)
-         * @description Chỉ từ DRAFT (khác → 409 EXAM_NOT_DRAFT). Thiếu câu, không có thí sinh hoặc giờ đóng đã qua → 422 EXAM_NOT_READY kèm errors (code của ExamIssueCode).
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Chỉ từ DRAFT (khác → 409 EXAM_NOT_DRAFT). Thiếu câu, không có thí sinh hoặc giờ đóng đã qua → 422 EXAM_NOT_READY kèm errors (code của ExamIssueCode).
          */
         post: operations["publishExam"];
         delete?: never;
@@ -1781,7 +1892,7 @@ export interface paths {
         put?: never;
         /**
          * Mở kỳ thi ngay (UC-20 bước 5)
-         * @description Ghi giờ hiện tại vào openAt. Kỳ thi đã đóng thì mở lại, closeAt về null; lượt đã bị nộp khi đóng vẫn là đã nộp. Đang mở → 409 EXAM_ALREADY_OPEN.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Ghi giờ hiện tại vào openAt. Kỳ thi đã đóng thì mở lại, closeAt về null; lượt đã bị nộp khi đóng vẫn là đã nộp. Đang mở → 409 EXAM_ALREADY_OPEN.
          */
         post: operations["openExam"];
         delete?: never;
@@ -1801,7 +1912,7 @@ export interface paths {
         put?: never;
         /**
          * Đóng kỳ thi ngay (UC-20 bước 5)
-         * @description Ghi giờ hiện tại vào closeAt và nộp mọi lượt đang làm. Không đang mở → 409 EXAM_NOT_OPEN.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Ghi giờ hiện tại vào closeAt và nộp mọi lượt đang làm. Không đang mở → 409 EXAM_NOT_OPEN.
          */
         post: operations["closeExam"];
         delete?: never;
@@ -1821,7 +1932,7 @@ export interface paths {
         put?: never;
         /**
          * Lưu trữ kỳ thi
-         * @description Thí sinh không còn thấy, trừ người đã làm (vẫn xem được kết quả). Đang mở → 409 EXAM_ALREADY_OPEN; là kỳ thi cuối khóa → 409 EXAM_IN_USE.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Thí sinh không còn thấy, trừ người đã làm (vẫn xem được kết quả). Đang mở → 409 EXAM_ALREADY_OPEN; là kỳ thi cuối khóa → 409 EXAM_IN_USE.
          */
         post: operations["archiveExam"];
         delete?: never;
@@ -1841,7 +1952,7 @@ export interface paths {
         put?: never;
         /**
          * Bỏ lưu trữ kỳ thi
-         * @description Trở lại PUBLISHED với giờ mở, đóng cũ.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Trở lại PUBLISHED với giờ mở, đóng cũ.
          */
         post: operations["unarchiveExam"];
         delete?: never;
@@ -1864,12 +1975,12 @@ export interface paths {
         get: operations["downloadSebConfig"];
         /**
          * Tải lên tệp .seb tự cấu hình (UC-20 2a)
-         * @description Thân request là nội dung tệp, tối đa 1 MB (413 SEB_FILE_TOO_LARGE). Không phải tệp .seb → 422 SEB_FILE_INVALID; tệp mã hóa → 422 SEB_FILE_ENCRYPTED; chưa bật gửi khóa trong header → 422 SEB_KEYS_NOT_SENT.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Thân request là nội dung tệp, tối đa 1 MB (413 SEB_FILE_TOO_LARGE). Không phải tệp .seb → 422 SEB_FILE_INVALID; tệp mã hóa → 422 SEB_FILE_ENCRYPTED; chưa bật gửi khóa trong header → 422 SEB_KEYS_NOT_SENT.
          */
         put: operations["uploadSebConfig"];
         /**
          * Sinh lại tệp .seb và Config Key (UC-20 2a)
-         * @description Tệp mở trang kỳ thi ở toàn màn hình; Config Key tính theo thuật toán của SEB và lưu ở exams.seb_config_key. Thay cả tệp đã tải lên. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Tệp mở trang kỳ thi ở toàn màn hình; Config Key tính theo thuật toán của SEB và lưu ở exams.seb_config_key. Thay cả tệp đã tải lên. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
          */
         post: operations["generateSebConfig"];
         delete?: never;
@@ -1929,7 +2040,7 @@ export interface paths {
         put?: never;
         /**
          * Công bố điểm (UC-20 bước 6)
-         * @description Còn câu chờ chấm → 409 PENDING_GRADING kèm pendingAnswerCount. Cấp chứng chỉ cho người đạt, xét hoàn thành khóa có kỳ thi cuối khóa. Gọi lại không cấp trùng.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Còn câu chờ chấm → 409 PENDING_GRADING kèm pendingAnswerCount. Cấp chứng chỉ cho người đạt, xét hoàn thành khóa có kỳ thi cuối khóa. Gọi lại không cấp trùng.
          */
         post: operations["publishExamResults"];
         delete?: never;
@@ -1948,7 +2059,7 @@ export interface paths {
         get?: never;
         /**
          * Cấp thêm lượt, thêm thời gian cho một thí sinh (UC-20 6a)
-         * @description Thay giá trị cũ của người đó, bắt buộc lý do, ghi audit_logs. Phút thêm áp dụng cả lượt đang làm, không quá closeAt. Không phải thí sinh → 404.
+         * @description Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Thay giá trị cũ của người đó, bắt buộc lý do, ghi audit_logs. Phút thêm áp dụng cả lượt đang làm, không quá closeAt. Không phải thí sinh → 404.
          */
         put: operations["setExamOverride"];
         post?: never;
@@ -2011,7 +2122,7 @@ export interface components {
          */
         Uuid: string;
         /** @enum {string} */
-        Role: "LEARNER" | "INSTRUCTOR" | "ADMIN";
+        Role: "LEARNER" | "INSTRUCTOR" | "TRAINING_MANAGER" | "ADMIN";
         /** Format: date-time */
         Timestamp: string;
         Me: {
@@ -2092,9 +2203,16 @@ export interface components {
             fullName: string;
             email: string;
             departmentName: string | null;
+            /** @description Quản lý đào tạo hoặc Admin: được giao làm người phụ trách khóa, kỳ thi (22/12/2026) */
+            canOwn: boolean;
         };
         /** @enum {string} */
         CourseStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+        /**
+         * @description OWNER: Quản lý đào tạo phụ trách khóa (Admin luôn là OWNER); INSTRUCTOR: người đào tạo được mời soạn nội dung (22/12/2026)
+         * @enum {string}
+         */
+        CourseRole: "OWNER" | "INSTRUCTOR";
         AuthoringCourseRow: {
             id: components["schemas"]["Uuid"];
             code: string;
@@ -2116,6 +2234,10 @@ export interface components {
             /** @description Câu hỏi APPROVED của khóa */
             approvedQuestionCount: number;
             updatedAt: components["schemas"]["Timestamp"];
+            /** @description null khi Quản lý đào tạo xem khóa không phải của mình (scope=ALL) */
+            myRole: components["schemas"]["CourseRole"] | null;
+            /** @description Có yêu cầu xuất bản đang chờ duyệt */
+            awaitingApproval: boolean;
         };
         AuthoringCoursesPage: {
             items: components["schemas"]["AuthoringCourseRow"][];
@@ -2127,6 +2249,8 @@ export interface components {
                 published: number;
                 draft: number;
                 archived: number;
+                /** @description Khóa có yêu cầu xuất bản đang chờ */
+                awaitingApproval: number;
             };
             stats: {
                 publishedCount: number;
@@ -2156,6 +2280,26 @@ export interface components {
             email: string;
             departmentName: string | null;
             isOwner: boolean;
+            /** @description Quản lý đào tạo hoặc Admin: được làm người phụ trách (22/12/2026) */
+            canOwn: boolean;
+        };
+        /** @enum {string} */
+        PublishRequestStatus: "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN";
+        PersonRef: {
+            id: components["schemas"]["Uuid"];
+            fullName: string;
+        };
+        PublishRequest: {
+            id: components["schemas"]["Uuid"];
+            status: components["schemas"]["PublishRequestStatus"];
+            requestedBy: components["schemas"]["PersonRef"];
+            requestedAt: components["schemas"]["Timestamp"];
+            note: string | null;
+            /** @description Người duyệt, từ chối hoặc rút */
+            decidedBy: components["schemas"]["PersonRef"] | null;
+            decidedAt: components["schemas"]["Timestamp"] | null;
+            /** @description Lý do từ chối hoặc ghi chú khi duyệt */
+            decisionNote: string | null;
         };
         AuthoringCourse: {
             id: components["schemas"]["Uuid"];
@@ -2192,6 +2336,9 @@ export interface components {
             approvedQuestionCount: number;
             /** @description false khi đã từng có người học hoặc có kỳ thi (UC-15 6c) */
             canDelete: boolean;
+            myRole: components["schemas"]["CourseRole"];
+            /** @description Yêu cầu xuất bản gần nhất, bất kể kết quả; null khi chưa từng có */
+            publishRequest: components["schemas"]["PublishRequest"] | null;
         };
         CourseInstructorRef: {
             id: components["schemas"]["Uuid"];
@@ -2412,9 +2559,16 @@ export interface components {
         InstructorsInput: {
             instructors: {
                 userId: components["schemas"]["Uuid"];
-                /** @description Đúng một người là phụ trách chính */
+                /** @description Đúng một người là phụ trách chính, phải là Quản lý đào tạo hoặc Admin */
                 isOwner: boolean;
             }[];
+        };
+        PublishRequestInput: {
+            note?: string | null;
+        };
+        PublishRejectInput: {
+            /** @description Lý do từ chối */
+            note: string;
         };
         /**
          * @description OVERDUE cũng là ACTIVE
@@ -3472,6 +3626,9 @@ export interface components {
             pendingGradingCount: number;
             isFinalExam: boolean;
             canDelete: boolean;
+            myRole: components["schemas"]["CourseRole"];
+            /** @description Kỳ thi của khóa: người dạy khóa (đổi ở khóa học). Kỳ thi không gắn khóa: người được mời soạn đề và chấm, người phụ trách đứng đầu (22/12/2026). */
+            instructors: components["schemas"]["AuthoringInstructor"][];
             issues: components["schemas"]["ExamIssue"][];
         };
         /** @enum {string} */
@@ -4140,6 +4297,10 @@ export interface operations {
                 status?: components["schemas"]["CourseStatus"];
                 /** @description Danh mục cấp 1 gồm cả danh mục con */
                 categoryId?: components["schemas"]["Uuid"];
+                /** @description MINE: khóa tôi dạy hoặc phụ trách; ALL: mọi khóa (chỉ Quản lý đào tạo, Admin) */
+                scope?: "MINE" | "ALL";
+                /** @description Chỉ khóa có yêu cầu xuất bản đang chờ duyệt */
+                awaitingApproval?: boolean;
             };
             header?: never;
             path?: never;
@@ -4637,6 +4798,132 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    requestCoursePublishing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Đã gửi */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringCourse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    withdrawPublishRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã rút */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringCourse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    approvePublishRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Đã xuất bản */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringCourse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    rejectPublishRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishRejectInput"];
+            };
+        };
+        responses: {
+            /** @description Đã từ chối */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringCourse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listCourseLearners: {
@@ -6860,6 +7147,41 @@ export interface operations {
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    setExamInstructors: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag nhận từ lần đọc hoặc ghi gần nhất; sai thì 412 (8.1 khóa lạc quan) */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstructorsInput"];
+            };
+        };
+        responses: {
+            /** @description Đã đổi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
         };
     };
     publishExam: {

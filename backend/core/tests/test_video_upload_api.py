@@ -30,7 +30,7 @@ needs_ffmpeg = pytest.mark.skipif(not media_pipeline.has_ffmpeg(), reason="FFmpe
 
 @pytest.fixture
 def teach(world: World) -> World:
-    with_role(world, world.instructor, "INSTRUCTOR")
+    with_role(world, world.instructor, "TRAINING_MANAGER")
     sign_in(world, "gv@x.internal")
     return world
 

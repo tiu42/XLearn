@@ -16,54 +16,63 @@ import { errorMessage } from '@/lib/problem'
 
 import {
   instructorsQuery,
-  useSetInstructors,
-  type AuthoringCourse,
   type AuthoringInstructor,
-  type LoadedCourse,
+  type InstructorsInput,
 } from './api'
 
 const MAX_INSTRUCTORS = 20
 
-/** UC-15: who teaches the course, one of them the owner. Mounted only while open. */
+/**
+ * UC-15: who teaches the course (or a standalone exam), one of them the owner, who must be a
+ * training manager (22/12/2026). Mounted only while open; the page saves.
+ */
 export function InstructorsDialog({
-  course,
-  etag,
+  instructors,
+  of = 'khóa',
   me,
+  saving,
+  error,
   onClose,
-  onChanged,
+  onSave,
 }: {
-  course: AuthoringCourse
-  etag: string
+  instructors: AuthoringInstructor[]
+  /** What they teach, in the notes. */
+  of?: string
   me: { id: string; roles: string[] }
+  saving: boolean
+  error: Error | null
   onClose: () => void
-  /** `left`: the user can no longer open the course. */
-  onChanged: (next: LoadedCourse, left: boolean) => void
+  /** `left`: the user can no longer open it. */
+  onSave: (input: InstructorsInput, left: boolean) => void
 }) {
   const radio = useId()
-  const [people, setPeople] = useState<AuthoringInstructor[]>(course.instructors)
+  const [people, setPeople] = useState<AuthoringInstructor[]>(instructors)
   const [q, setQ] = useState('')
   const found = useQuery({ ...instructorsQuery(q), placeholderData: keepPreviousData })
-  const save = useSetInstructors(course.id)
+  const save = { isPending: saving, isError: error !== null, error }
 
   const isAdmin = me.roles.includes('ADMIN')
-  const wasIn = course.instructors.some((p) => p.id === me.id)
+  const wasIn = instructors.some((p) => p.id === me.id)
   const leaving = wasIn && !people.some((p) => p.id === me.id)
   const handingOver = !isAdmin && !leaving && !people.some((p) => p.id === me.id && p.isOwner)
   const others = found.data?.filter((p) => !people.some((chosen) => chosen.id === p.id))
   const key = (list: AuthoringInstructor[]) =>
     JSON.stringify(list.map((p) => `${p.id}${p.isOwner}`).sort())
-  const changed = key(people) !== key(course.instructors)
+  const changed = key(people) !== key(instructors)
+  const hasOwner = people.some((p) => p.isOwner)
 
   function remove(person: AuthoringInstructor) {
     const rest = people.filter((p) => p.id !== person.id)
-    // The next one in the list takes over; the user can pick another.
-    setPeople(person.isOwner ? rest.map((p, i) => ({ ...p, isOwner: i === 0 })) : rest)
+    if (!person.isOwner) return setPeople(rest)
+    // The next one who may own it takes over; the user can pick another.
+    const next = rest.find((p) => p.canOwn)
+    setPeople(rest.map((p) => ({ ...p, isOwner: p === next })))
   }
 
   function submit() {
-    save.mutate(
-      { instructors: people.map((p) => ({ userId: p.id, isOwner: p.isOwner })), etag },
-      { onSuccess: (next) => onChanged(next, leaving && !isAdmin) },
+    onSave(
+      { instructors: people.map((p) => ({ userId: p.id, isOwner: p.isOwner })) },
+      leaving && !isAdmin,
     )
   }
 
@@ -80,7 +89,9 @@ export function InstructorsDialog({
                     type="radio"
                     name={radio}
                     checked={person.isOwner}
-                    className="size-4 accent-primary"
+                    disabled={!person.canOwn}
+                    title={person.canOwn ? undefined : 'Chỉ quản lý đào tạo được phụ trách chính'}
+                    className="size-4 accent-primary disabled:opacity-40"
                     onChange={() =>
                       setPeople(people.map((p) => ({ ...p, isOwner: p.id === person.id })))
                     }
@@ -139,13 +150,18 @@ export function InstructorsDialog({
             </div>
           </section>
 
+          {hasOwner ? null : (
+            <p className="rounded-xl bg-warning-subtle p-3.5 text-[13px] leading-5 text-warning">
+              Chọn một quản lý đào tạo làm người phụ trách chính.
+            </p>
+          )}
           {leaving || handingOver ? (
             <p className="rounded-xl bg-warning-subtle p-3.5 text-[13px] leading-5 text-warning">
               {leaving
                 ? isAdmin
-                  ? 'Bạn sẽ không còn phụ trách khóa này.'
-                  : 'Bạn sẽ không còn mở được khóa này. Thay đổi chưa lưu trong trang sẽ mất.'
-                : 'Sau khi lưu, chỉ người phụ trách chính mới đổi được giảng viên của khóa.'}
+                  ? `Bạn sẽ không còn phụ trách ${of} này.`
+                  : `Bạn sẽ không còn mở được ${of} này. Thay đổi chưa lưu trong trang sẽ mất.`
+                : `Sau khi lưu, bạn chỉ còn soạn nội dung: người phụ trách chính mới đổi được người dạy và các thiết lập của ${of}.`}
             </p>
           ) : null}
           {save.isError ? (
@@ -165,7 +181,7 @@ export function InstructorsDialog({
               Hủy
             </Button>
           </DialogClose>
-          <Button size="m" disabled={!changed || save.isPending} onClick={submit}>
+          <Button size="m" disabled={!changed || !hasOwner || save.isPending} onClick={submit}>
             {save.isPending ? 'Đang lưu…' : 'Lưu'}
           </Button>
         </DialogFooter>

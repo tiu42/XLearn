@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 
 import coverPlaceholder from '@/assets/course/cover-placeholder.png'
@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 
 import type { AuthoringCourseRow } from './api'
 import { CourseActionsMenu } from './CourseActionsMenu'
+import { SavedCoursePreview } from './CoursePreview'
 import { STATUS_LABEL, STATUS_TONE, updatedLabel } from './format'
 
 const HEAD = 'px-3 py-2.5 text-left text-xs font-medium text-muted-foreground first:pl-5 last:pr-5'
@@ -26,7 +27,11 @@ function learnersCaption({ learnerCount, assignedCount }: AuthoringCourseRow): s
   return assignedCount === 0 ? 'Toàn bộ tự đăng ký' : `${assignedCount} chỉ định`
 }
 
-function Row({ course }: { course: AuthoringCourseRow }) {
+function Row({ course, manager }: { course: AuthoringCourseRow; manager: boolean }) {
+  const [previewing, setPreviewing] = useState(false)
+  // Covers the row, so the whole row opens the course with one link to tab to.
+  const cover =
+    'line-clamp-2 text-left text-sm leading-[21px] font-semibold break-words outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset'
   return (
     <tr className="relative border-t transition-colors hover:bg-muted/50">
       <td className={CELL}>
@@ -38,16 +43,30 @@ function Row({ course }: { course: AuthoringCourseRow }) {
             className="h-9 w-16 shrink-0 rounded-md object-cover"
           />
           <div className="min-w-0">
-            {/* Covers the row, so the whole row opens the course with one link to tab to. */}
-            <Link
-              to="/teach/courses/$courseId/edit"
-              params={{ courseId: course.id }}
-              className="line-clamp-2 text-sm leading-[21px] font-semibold break-words outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-            >
-              {course.title}
-            </Link>
+            {course.myRole ? (
+              <Link
+                to="/teach/courses/$courseId/edit"
+                params={{ courseId: course.id }}
+                className={cover}
+              >
+                {course.title}
+              </Link>
+            ) : (
+              // Not taught by the user: only to be looked at.
+              <button type="button" className={cover} onClick={() => setPreviewing(true)}>
+                {course.title}
+              </button>
+            )}
+            {previewing ? (
+              <SavedCoursePreview
+                course={course}
+                editable={false}
+                onBack={() => setPreviewing(false)}
+              />
+            ) : null}
             <Caption>
               {course.code} · {course.categoryName} · {course.lessonCount} bài
+              {course.myRole === 'INSTRUCTOR' ? ' · Được mời' : null}
             </Caption>
           </div>
         </div>
@@ -83,7 +102,9 @@ function Row({ course }: { course: AuthoringCourseRow }) {
       </td>
       <td className={CELL}>
         <Pill tone={STATUS_TONE[course.status]}>{STATUS_LABEL[course.status]}</Pill>
-        {course.hasUnpublishedChanges && course.status === 'PUBLISHED' ? (
+        {course.awaitingApproval ? (
+          <Caption className="mt-1 text-warning">Chờ duyệt</Caption>
+        ) : course.hasUnpublishedChanges && course.status === 'PUBLISHED' ? (
           <Caption className="mt-1 text-warning">Có bản nháp</Caption>
         ) : null}
       </td>
@@ -93,8 +114,10 @@ function Row({ course }: { course: AuthoringCourseRow }) {
       <td className={cn(CELL, 'text-right')}>
         {/* Above the link that covers the row. */}
         <CourseActionsMenu
-          course={course}
+          course={{ ...course, editable: course.myRole !== null }}
           canDelete={course.learnerCount === 0}
+          owner={course.myRole === 'OWNER'}
+          canDuplicate={manager}
           withPreview
           className="relative z-10"
         />
@@ -106,9 +129,12 @@ function Row({ course }: { course: AuthoringCourseRow }) {
 /** Figma 346:18519, the table. Scrolls sideways when the page is narrower than it. */
 export function CourseTable({
   courses,
+  manager,
   stale,
 }: {
   courses: AuthoringCourseRow[]
+  /** A training manager: may duplicate any course they see. */
+  manager: boolean
   stale?: boolean
 }) {
   return (
@@ -132,7 +158,7 @@ export function CourseTable({
         </thead>
         <tbody>
           {courses.map((course) => (
-            <Row key={course.id} course={course} />
+            <Row key={course.id} course={course} manager={manager} />
           ))}
         </tbody>
       </table>

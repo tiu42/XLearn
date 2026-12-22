@@ -24,8 +24,14 @@ const TABS = [
   { status: undefined, label: 'Tất cả', count: 'all' },
   { status: 'PUBLISHED', label: STATUS_LABEL.PUBLISHED, count: 'published' },
   { status: 'DRAFT', label: STATUS_LABEL.DRAFT, count: 'draft' },
+  { status: 'AWAITING', label: 'Chờ duyệt', count: 'awaitingApproval' },
   { status: 'ARCHIVED', label: STATUS_LABEL.ARCHIVED, count: 'archived' },
 ] as const
+
+const SCOPES = [
+  { value: undefined, label: 'Khóa của tôi' },
+  { value: 'ALL' as const, label: 'Tất cả khóa' },
+]
 
 function Stats({ stats }: { stats: AuthoringCoursesPage['stats'] | undefined }) {
   const cards = [
@@ -54,6 +60,8 @@ function Stats({ stats }: { stats: AuthoringCoursesPage['stats'] | undefined }) 
 }
 
 type CourseListPageProps = {
+  /** A training manager: creates courses and may list everyone's (22/12/2026). */
+  manager: boolean
   search: AuthoringCoursesSearch
   onSearchChange: (patch: Partial<AuthoringCoursesSearch>) => void
 }
@@ -62,34 +70,53 @@ type CourseListPageProps = {
  * SCR-I02 Khóa học của tôi (UC-15). Figma 346:18519. An admin sees every course here. The row
  * ends with a "⋯" menu instead of Figma's arrow, and shows the cover instead of an icon.
  */
-export function CourseListPage({ search, onSearchChange }: CourseListPageProps) {
+export function CourseListPage({ manager, search, onSearchChange }: CourseListPageProps) {
   const pager = useCursorPager(JSON.stringify(search))
+  const awaiting = search.status === 'AWAITING'
+  const everyone = manager && search.scope === 'ALL'
   const query = useQuery(
     authoringCoursesQuery({
       q: search.q,
-      status: search.status,
+      status: search.status === 'AWAITING' ? undefined : search.status,
+      awaitingApproval: awaiting || undefined,
       categoryId: search.category,
+      scope: everyone ? 'ALL' : undefined,
       limit: PAGE_SIZE,
       cursor: pager.cursor,
     }),
   )
   const categories = useQuery(categoriesQuery)
   const courses = query.data?.items
-  const createButton = (
+  const createButton = manager ? (
     <Button asChild size="m">
       <Link to="/teach/courses/new">
         <Plus aria-hidden />
         Tạo khóa
       </Link>
     </Button>
-  )
+  ) : undefined
   const header = (
     <div className="flex flex-wrap items-start justify-between gap-x-4">
       <PageHeader
         title="Khóa học của tôi"
-        description="Các khóa bạn phụ trách: tạo, chỉnh sửa, lưu trữ."
+        description={
+          manager
+            ? 'Các khóa bạn phụ trách: tạo, mời người đào tạo, duyệt và xuất bản, lưu trữ.'
+            : 'Các khóa bạn được mời soạn nội dung.'
+        }
       />
-      <div className="mb-6">{createButton}</div>
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        {manager ? (
+          <SegmentedControl
+            label="Phạm vi"
+            options={SCOPES.map((s) => ({ value: s.value, label: s.label, content: s.label }))}
+            value={search.scope}
+            onChange={(scope) => onSearchChange({ scope })}
+            itemClassName="px-3 text-sm font-medium aria-pressed:font-semibold"
+          />
+        ) : null}
+        {createButton}
+      </div>
     </div>
   )
 
@@ -103,8 +130,12 @@ export function CourseListPage({ search, onSearchChange }: CourseListPageProps) 
       <>
         {header}
         <EmptyState
-          title="Bạn chưa phụ trách khóa học nào"
-          description="Tạo khóa đầu tiên. Khóa mới là bản nháp, người học chưa thấy."
+          title={manager ? 'Bạn chưa phụ trách khóa học nào' : 'Bạn chưa được mời vào khóa nào'}
+          description={
+            manager
+              ? 'Tạo khóa đầu tiên. Khóa mới là bản nháp, người học chưa thấy.'
+              : 'Quản lý đào tạo phụ trách khóa sẽ mời bạn soạn nội dung.'
+          }
           action={createButton}
         />
       </>
@@ -153,7 +184,7 @@ export function CourseListPage({ search, onSearchChange }: CourseListPageProps) 
     const nextCursor = query.data?.page.nextCursor
     results = (
       <>
-        <CourseTable courses={courses} stale={query.isPlaceholderData} />
+        <CourseTable courses={courses} manager={manager} stale={query.isPlaceholderData} />
         <div className="border-t px-5 pb-4 [&>nav]:mt-0 [&>nav]:border-t-0">
           <Pagination
             page={pager.page}

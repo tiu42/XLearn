@@ -69,10 +69,13 @@ function Status({ learner }: { learner: CourseLearner }) {
 export function LearnerTable({
   courseId,
   learners,
+  editable,
   stale,
 }: {
   courseId: string
   learners: CourseLearner[]
+  /** The owner: changes due dates and removes people. */
+  editable: boolean
   stale?: boolean
 }) {
   return (
@@ -129,7 +132,7 @@ export function LearnerTable({
                 <Status learner={learner} />
               </td>
               <td className={cn(CELL, 'text-right')}>
-                {learner.status === 'REMOVED' ? null : (
+                {learner.status === 'REMOVED' || !editable ? null : (
                   <LearnerActions courseId={courseId} learner={learner} />
                 )}
               </td>

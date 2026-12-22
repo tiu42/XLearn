@@ -45,12 +45,14 @@ from xlearn_core.common.db.models.exam import (
     ExamAssignee,
     ExamAttempt,
     ExamAttemptStatus,
+    ExamInstructor,
     ExamOverride,
     ExamQuestion,
     ExamRule,
     ExamStatus,
 )
 from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus
+from xlearn_core.common.instructors import InstructorRow, course_instructors, may_own
 from xlearn_core.common.managed_courses import managed_by
 from xlearn_core.common.pagination import Cursor, after
 from xlearn_core.common.question_banks import Bank, managed_exam
@@ -641,3 +643,17 @@ async def find_override(
         select(ExamOverride).where(ExamOverride.exam_id == exam_id, ExamOverride.user_id == user_id)
     )
     return found
+
+
+async def list_instructors(db: AsyncSession, exam: Exam) -> list[InstructorRow]:
+    """Of an exam of a course, the course's; of another, its own. The owner first."""
+    if exam.course_id:
+        return await course_instructors(db, exam.course_id)
+    rows = await db.execute(
+        select(User, Department.name, ExamInstructor.is_owner, may_own())
+        .join(ExamInstructor, ExamInstructor.user_id == User.id)
+        .outerjoin(Department, Department.id == User.department_id)
+        .where(ExamInstructor.exam_id == exam.id)
+        .order_by(ExamInstructor.is_owner.desc(), ExamInstructor.assigned_at, User.id)
+    )
+    return [(user, department, is_owner, can_own) for user, department, is_owner, can_own in rows]

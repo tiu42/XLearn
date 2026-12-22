@@ -115,6 +115,25 @@ export function useCreateExam() {
   })
 }
 
+/** Who writes and grades a standalone exam, one of them its owner (22/12/2026). */
+export function useSetExamInstructors(examId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      etag,
+      ...input
+    }: components['schemas']['InstructorsInput'] & { etag: string }): Promise<LoadedExam> => {
+      const { data, error, response } = await api.PUT('/exams/{examId}/instructors', {
+        params: { path: { examId }, header: { 'If-Match': etag } },
+        body: input,
+      })
+      if (!data) throw toApiError(response, error)
+      return loaded(data, response)
+    },
+    onSuccess: (next) => remember(queryClient, next),
+  })
+}
+
 export type ExamChange =
   | { settings: ExamPatch }
   | { questions: ExamQuestionsInput }

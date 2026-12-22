@@ -109,8 +109,10 @@ function Learners({
   const departments = useQuery(departmentsQuery)
   const learners = query.data?.items
   const published = course.status === 'PUBLISHED'
+  /** Assigning and changing enrolments is the owner's (22/12/2026). */
+  const owner = course.myRole === 'OWNER'
   const filtered = Boolean(search.q || search.state || search.department || search.type)
-  const assignButton = (
+  const assignButton = owner && (
     <Button size="m" disabled={!published} onClick={() => setAssigning(true)}>
       <UserPlus aria-hidden />
       Chỉ định người học
@@ -163,8 +165,10 @@ function Learners({
           <EmptyState
             title="Khóa chưa có người học"
             description={
-              published
+              published && owner
                 ? 'Chỉ định người học theo người, phòng ban hoặc danh sách Excel.'
+                : published
+                  ? 'Người học xuất hiện ở đây khi tự đăng ký hoặc được chỉ định.'
                 : 'Người học xuất hiện ở đây sau khi khóa được xuất bản.'
             }
             action={published ? assignButton : undefined}
@@ -176,7 +180,12 @@ function Learners({
     const nextCursor = query.data?.page.nextCursor
     results = (
       <>
-        <LearnerTable courseId={courseId} learners={learners} stale={query.isPlaceholderData} />
+        <LearnerTable
+          courseId={courseId}
+          learners={learners}
+          editable={owner}
+          stale={query.isPlaceholderData}
+        />
         <div className="border-t px-5 pb-4 [&>nav]:mt-0 [&>nav]:border-t-0">
           <Pagination
             page={pager.page}
@@ -197,7 +206,7 @@ function Learners({
     <>
       <CourseHeader course={course}>{assignButton}</CourseHeader>
       <CourseTabs courseId={courseId} learnerCount={course.learnerCount} />
-      {published ? null : (
+      {published || !owner ? null : (
         <Alert variant="warning" className="mb-5">
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">

@@ -1,10 +1,11 @@
 """Tag Courses, managing courses (UC-15): thin HTTP layer over authoring.py. Admins pass the
-role check and see every course (2.1)."""
+role check and see every course (2.1). Only a training manager creates or copies a course; what
+only the owner of a course may do is checked by the services (22/12/2026)."""
 
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,8 +15,15 @@ from xlearn_core.common.course_covers import MAX_BYTES
 from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.content import CourseStatus
 from xlearn_core.common.db.session import get_session
+from xlearn_core.common.instructors import InstructorsInput
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
-from xlearn_core.modules.courses import authoring, duplication, instructors, publishing
+from xlearn_core.modules.courses import (
+    authoring,
+    duplication,
+    instructors,
+    publish_requests,
+    publishing,
+)
 from xlearn_core.modules.courses.authoring_repository import AuthoringFilter
 from xlearn_core.modules.courses.authoring_schemas import (
     AuthoringCourse,
@@ -23,7 +31,8 @@ from xlearn_core.modules.courses.authoring_schemas import (
     CourseDuplicateInput,
     CourseInput,
     CoursePatch,
-    InstructorsInput,
+    PublishRejectInput,
+    PublishRequestInput,
 )
 from xlearn_core.modules.courses.publishing_schemas import PublishCheck
 from xlearn_core.modules.courses.schemas import CourseDetail
@@ -33,7 +42,9 @@ router = APIRouter(tags=["Courses"])
 
 Db = Annotated[AsyncSession, Depends(get_session)]
 Instructor = Annotated[CurrentUser, Depends(require_roles("INSTRUCTOR"))]
+Manager = Annotated[CurrentUser, Depends(require_roles("TRAINING_MANAGER"))]
 CourseId = Annotated[uuid.UUID, Path(alias="courseId")]
+RequestId = Annotated[uuid.UUID, Path(alias="requestId")]
 
 
 def _tagged(response: Response, course: AuthoringCourse) -> AuthoringCourse:
@@ -52,8 +63,18 @@ async def list_authoring_courses(
     q: Annotated[str | None, Query(max_length=100)] = None,
     status: CourseStatus | None = None,
     category_id: Annotated[uuid.UUID | None, Query(alias="categoryId")] = None,
+    scope: Literal["MINE", "ALL"] = "MINE",
+    awaiting_approval: Annotated[bool, Query(alias="awaitingApproval")] = False,
 ) -> AuthoringCoursesPage:
-    flt = AuthoringFilter(q=clean_query(q), status=status, category_id=category_id)
+    if not {"TRAINING_MANAGER", "ADMIN"} & user.roles:
+        scope = "MINE"  # an instructor only ever sees the courses they teach
+    flt = AuthoringFilter(
+        q=clean_query(q),
+        status=status,
+        category_id=category_id,
+        scope=scope,
+        awaiting_approval=awaiting_approval,
+    )
     return await authoring.list_courses(db, user, flt, cursor=cursor, limit=limit)
 
 
@@ -61,7 +82,7 @@ async def list_authoring_courses(
     "/courses", operation_id="createCourse", response_model=AuthoringCourse, status_code=201
 )
 async def create_course(
-    user: Instructor, db: Db, response: Response, data: CourseInput
+    user: Manager, db: Db, response: Response, data: CourseInput
 ) -> AuthoringCourse:
     return _tagged(response, await authoring.create_course(db, user, data))
 
@@ -175,7 +196,7 @@ async def unarchive_course(
     status_code=201,
 )
 async def duplicate_course(
-    user: Instructor, db: Db, response: Response, course_id: CourseId, data: CourseDuplicateInput
+    user: Manager, db: Db, response: Response, course_id: CourseId, data: CourseDuplicateInput
 ) -> AuthoringCourse:
     return _tagged(response, await duplication.duplicate_course(db, user, course_id, data))
 
@@ -195,3 +216,61 @@ async def set_course_instructors(
 ) -> AuthoringCourse:
     course = await instructors.set_instructors(db, user, course_id, data, if_match)
     return _tagged(response, course)
+
+
+@router.post(
+    "/courses/{courseId}/publish-requests",
+    operation_id="requestCoursePublishing",
+    response_model=AuthoringCourse,
+    status_code=201,
+)
+async def request_course_publishing(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    course_id: CourseId,
+    data: PublishRequestInput,
+) -> AuthoringCourse:
+    course = await publish_requests.request_publishing(db, user, course_id, data)
+    return _tagged(response, course)
+
+
+@router.post(
+    "/course-publish-requests/{requestId}/withdraw",
+    operation_id="withdrawPublishRequest",
+    response_model=AuthoringCourse,
+)
+async def withdraw_publish_request(
+    user: Instructor, db: Db, response: Response, request_id: RequestId
+) -> AuthoringCourse:
+    return _tagged(response, await publish_requests.withdraw(db, user, request_id))
+
+
+@router.post(
+    "/course-publish-requests/{requestId}/approve",
+    operation_id="approvePublishRequest",
+    response_model=AuthoringCourse,
+)
+async def approve_publish_request(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    request_id: RequestId,
+    data: PublishRequestInput,
+) -> AuthoringCourse:
+    return _tagged(response, await publish_requests.approve(db, user, request_id, data))
+
+
+@router.post(
+    "/course-publish-requests/{requestId}/reject",
+    operation_id="rejectPublishRequest",
+    response_model=AuthoringCourse,
+)
+async def reject_publish_request(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    request_id: RequestId,
+    data: PublishRejectInput,
+) -> AuthoringCourse:
+    return _tagged(response, await publish_requests.reject(db, user, request_id, data))

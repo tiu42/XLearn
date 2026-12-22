@@ -5,17 +5,17 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import audit
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import CourseInstructor
 from xlearn_core.common.db.models.core import User
-from xlearn_core.common.instructors import may_teach
-from xlearn_core.common.managed_courses import managed_course
+from xlearn_core.common.instructors import InstructorsInput, may_own, may_teach
+from xlearn_core.common.managed_courses import managed_course, not_owner
 from xlearn_core.modules.courses.authoring import check_version, save, view_of
-from xlearn_core.modules.courses.authoring_schemas import AuthoringCourse, InstructorsInput
+from xlearn_core.modules.courses.authoring_schemas import AuthoringCourse
 from xlearn_shared.problem import FieldError, ProblemError
 
 
@@ -26,8 +26,9 @@ async def set_instructors(
     data: InstructorsInput,
     if_match: str,
 ) -> AuthoringCourse:
-    """Only the owner or an admin. Whoever is added, or made the owner, must be able to teach
-    today; a disabled account already there may stay."""
+    """Only the owner or an admin. Whoever is added must be able to teach today, and whoever is
+    made the owner must be a training manager or an admin (22/12/2026); a disabled account
+    already there may stay."""
     course = await managed_course(db, user, course_id, lock=True)
     current = {
         row.user_id: row
@@ -37,9 +38,7 @@ async def set_instructors(
     }
     own = current.get(user.user_id)
     if "ADMIN" not in user.roles and not (own and own.is_owner):
-        raise ProblemError(
-            403, "NOT_COURSE_OWNER", "Chỉ người phụ trách chính đổi được giảng viên của khóa"
-        )
+        raise not_owner()
     check_version(course, if_match)
 
     wanted = {i.user_id: i.is_owner for i in data.instructors}
@@ -51,12 +50,12 @@ async def set_instructors(
     }
     able = set(await db.scalars(select(User.id).where(User.id.in_(to_check), may_teach())))
     if able != to_check:
-        raise ProblemError(
-            400,
-            "VALIDATION_FAILED",
-            "Dữ liệu không hợp lệ",
-            errors=[FieldError(field="instructors", code="NOT_INSTRUCTOR")],
-        )
+        raise _invalid("NOT_INSTRUCTOR")
+    owner = next(id_ for id_, is_owner in wanted.items() if is_owner)
+    if not before.get(owner) and not await db.scalar(
+        select(exists().where(User.id == owner, may_own()))
+    ):
+        raise _invalid("NOT_TRAINING_MANAGER")
 
     if gone := before.keys() - wanted.keys():
         await db.execute(
@@ -83,6 +82,15 @@ async def set_instructors(
         after=_logged(wanted),
     )
     return await save(db, user, course)
+
+
+def _invalid(code: str) -> ProblemError:
+    return ProblemError(
+        400,
+        "VALIDATION_FAILED",
+        "Dữ liệu không hợp lệ",
+        errors=[FieldError(field="instructors", code=code)],
+    )
 
 
 def _logged(instructors: dict[uuid.UUID, bool]) -> dict[str, Any]:

@@ -17,6 +17,7 @@ from xlearn_core.common.db.models.exam import (
     ReviewMode,
     SebConfigSource,
 )
+from xlearn_core.common.instructors import AuthoringInstructor, CourseRole
 from xlearn_core.common.pagination import PageInfo
 from xlearn_core.common.schemas import ApiModel
 from xlearn_core.modules.exams.schemas import ExamQuestion, ExamResponse
@@ -339,6 +340,11 @@ class AuthoringExam(ApiModel):
     pending_grading_count: int
     is_final_exam: bool  # of its course
     can_delete: bool
+    # OWNER: sets the exam up and publishes its results; INSTRUCTOR: writes its paper and
+    # grades it (22/12/2026).
+    my_role: CourseRole
+    # Of an exam of a course: the course's, changed there. Of another: its own.
+    instructors: list[AuthoringInstructor]
     issues: list[ExamIssue]
 
 

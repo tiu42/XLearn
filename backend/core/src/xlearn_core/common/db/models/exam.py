@@ -162,6 +162,22 @@ class ExamAssignee(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ExamInstructor(Base):
+    """Who writes the paper of an exam without a course and grades it, with one owner (a
+    training manager). An exam of a course follows the course's instructors (22/12/2026)."""
+
+    __tablename__ = "exam_instructors"
+    __table_args__ = {"schema": "exam"}
+
+    exam_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam.exams.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"), primary_key=True)
+    is_owner: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    assigned_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class ExamOverride(Base):
     """Extra attempts or minutes for one candidate (UC-20 6a)."""
 

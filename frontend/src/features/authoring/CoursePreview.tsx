@@ -56,10 +56,13 @@ export function CoursePreview({
 export function SavedCoursePreview({
   course,
   notice = PREVIEW_NOTICE[course.status],
+  editable = true,
   onBack,
 }: {
   course: { id: string; status: CourseStatus }
   notice?: string
+  /** False for a course the user does not teach: it can only be looked at. */
+  editable?: boolean
   onBack: () => void
 }) {
   return (
@@ -68,11 +71,13 @@ export function SavedCoursePreview({
       backLabel="Đóng"
       onBack={onBack}
       action={
-        <Button asChild size="s">
-          <Link to="/teach/courses/$courseId/edit" params={{ courseId: course.id }}>
-            Chỉnh sửa
-          </Link>
-        </Button>
+        editable ? (
+          <Button asChild size="s">
+            <Link to="/teach/courses/$courseId/edit" params={{ courseId: course.id }}>
+              Chỉnh sửa
+            </Link>
+          </Button>
+        ) : undefined
       }
     >
       <Loaded courseId={course.id} />

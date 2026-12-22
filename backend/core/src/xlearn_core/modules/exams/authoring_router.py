@@ -1,5 +1,7 @@
 """Tag Exams, managing exams (UC-20): thin HTTP layer over authoring.py and grading.py. Admins
-pass the role check and see every exam (2.1). Learners get none of this, the .seb file included."""
+pass the role check and see every exam (2.1). Learners get none of this, the .seb file included.
+Only a training manager creates an exam; what only its owner may do is checked by the services
+(22/12/2026)."""
 
 from __future__ import annotations
 
@@ -13,9 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from xlearn_core.common.auth.deps import CurrentUser, require_roles
 from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.session import get_session
+from xlearn_core.common.instructors import InstructorsInput
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
 from xlearn_core.common.redis import get_redis
-from xlearn_core.modules.exams import authoring, grading, seb_config
+from xlearn_core.modules.exams import authoring, grading, instructors, seb_config
 from xlearn_core.modules.exams.authoring_repository import CandidateFilter, ExamFilter
 from xlearn_core.modules.exams.authoring_schemas import (
     AuthoringExam,
@@ -41,6 +44,7 @@ router = APIRouter(tags=["Exams"])
 Db = Annotated[AsyncSession, Depends(get_session)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
 Instructor = Annotated[CurrentUser, Depends(require_roles("INSTRUCTOR"))]
+Manager = Annotated[CurrentUser, Depends(require_roles("TRAINING_MANAGER"))]
 ExamId = Annotated[uuid.UUID, Path(alias="examId")]
 AttemptId = Annotated[uuid.UUID, Path(alias="attemptId")]
 IfMatch = Annotated[str, Header()]
@@ -70,7 +74,7 @@ async def list_authoring_exams(
 
 @router.post("/exams", operation_id="createExam", response_model=AuthoringExam, status_code=201)
 async def create_exam(
-    user: Instructor, db: Db, redis: RedisDep, response: Response, data: ExamInput
+    user: Manager, db: Db, redis: RedisDep, response: Response, data: ExamInput
 ) -> AuthoringExam:
     return _tagged(response, await authoring.create_exam(db, redis, user, data))
 
@@ -150,6 +154,22 @@ async def set_exam_assignees(
     return _tagged(
         response, await authoring.set_assignees(db, redis, user, exam_id, data, if_match)
     )
+
+
+@router.put(
+    "/exams/{examId}/instructors", operation_id="setExamInstructors", response_model=AuthoringExam
+)
+async def set_exam_instructors(
+    user: Instructor,
+    db: Db,
+    redis: RedisDep,
+    response: Response,
+    exam_id: ExamId,
+    data: InstructorsInput,
+    if_match: IfMatch,
+) -> AuthoringExam:
+    exam = await instructors.set_instructors(db, redis, user, exam_id, data, if_match)
+    return _tagged(response, exam)
 
 
 @router.post("/exams/{examId}/publish", operation_id="publishExam", response_model=AuthoringExam)

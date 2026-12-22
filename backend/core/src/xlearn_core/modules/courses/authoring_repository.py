@@ -5,10 +5,11 @@ from __future__ import annotations
 import uuid
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import ColumnElement, case, delete, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from xlearn_core.common.course_queries import CourseSearch, plain_search
 from xlearn_core.common.db.models.bank import Question, QuestionStatus
@@ -17,11 +18,14 @@ from xlearn_core.common.db.models.content import (
     ContentStatus,
     Course,
     CourseDepartment,
+    CourseInstructor,
+    CoursePublishRequest,
     CourseStatus,
     Lesson,
     Module,
+    PublishRequestStatus,
 )
-from xlearn_core.common.db.models.core import Department
+from xlearn_core.common.db.models.core import Department, User
 from xlearn_core.common.db.models.exam import Exam, ExamAssignee, ExamStatus
 from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus, EnrollmentType
 from xlearn_core.common.pagination import Cursor, after
@@ -36,6 +40,18 @@ class AuthoringFilter:
     q: str | None = None
     status: CourseStatus | None = None
     category_id: uuid.UUID | None = None
+    # ALL: every course, for a training manager (22/12/2026); else those one teaches.
+    scope: Literal["MINE", "ALL"] = "MINE"
+    awaiting_approval: bool = False
+
+
+def awaiting() -> ColumnElement[bool]:
+    """A course with a request to publish waiting."""
+    return Course.id.in_(
+        select(CoursePublishRequest.course_id).where(
+            CoursePublishRequest.status == PublishRequestStatus.PENDING
+        )
+    )
 
 
 @dataclass(frozen=True)
@@ -65,9 +81,9 @@ async def list_courses(
     *,
     cursor: Cursor | None,
     limit: int,
-) -> tuple[list[AuthoringRow], dict[CourseStatus, int]]:
-    """Up to ``limit`` rows after ``cursor``, last changed first, and the number of rows per
-    status whatever the status filter."""
+) -> tuple[list[AuthoringRow], dict[CourseStatus, int], int]:
+    """Up to ``limit`` rows after ``cursor``, last changed first, the number of rows per status
+    whatever the status filter, and the number awaiting approval whatever that filter."""
     conditions = [managed]
     if flt.category_id:
         # A parent category covers its children (4.7).
@@ -88,6 +104,9 @@ async def list_courses(
         select(Course.status, func.count()).where(*conditions).group_by(Course.status)
     )
     counts = {status: count for status, count in grouped}
+    waiting = await db.scalar(select(func.count()).where(*conditions, awaiting())) or 0
+    if flt.awaiting_approval:
+        conditions.append(awaiting())
 
     at: ColumnElement[Any] = Course.__table__.c.updated_at
     query = (
@@ -103,10 +122,48 @@ async def list_courses(
     if cursor:
         query = query.where(after(cursor, rank, at, Course.__table__.c.id))
     rows = await db.execute(query)
-    return [
-        AuthoringRow(course, category, Cursor(int(r), course.updated_at, course.id))
-        for course, category, r in rows
-    ], counts
+    return (
+        [
+            AuthoringRow(course, category, Cursor(int(r), course.updated_at, course.id))
+            for course, category, r in rows
+        ],
+        counts,
+        waiting,
+    )
+
+
+async def my_roles(
+    db: AsyncSession, user_id: uuid.UUID, course_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, bool]:
+    """Of the courses the user teaches among these: whether they own it."""
+    rows = await db.execute(
+        select(CourseInstructor.course_id, CourseInstructor.is_owner).where(
+            CourseInstructor.user_id == user_id, CourseInstructor.course_id.in_(course_ids)
+        )
+    )
+    return {course_id: is_owner for course_id, is_owner in rows}
+
+
+async def awaiting_ids(db: AsyncSession, course_ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    return set(await db.scalars(select(Course.id).where(Course.id.in_(course_ids), awaiting())))
+
+
+async def latest_request(
+    db: AsyncSession, course_id: uuid.UUID
+) -> tuple[CoursePublishRequest, str, str | None] | None:
+    """The latest request to publish, with the names of who asked and who decided."""
+    decider = aliased(User)
+    row = (
+        await db.execute(
+            select(CoursePublishRequest, User.full_name, decider.full_name)
+            .join(User, User.id == CoursePublishRequest.requested_by)
+            .outerjoin(decider, decider.id == CoursePublishRequest.decided_by)
+            .where(CoursePublishRequest.course_id == course_id)
+            .order_by(CoursePublishRequest.requested_at.desc(), CoursePublishRequest.id.desc())
+            .limit(1)
+        )
+    ).first()
+    return (row[0], row[1], row[2]) if row else None
 
 
 async def count_lessons(

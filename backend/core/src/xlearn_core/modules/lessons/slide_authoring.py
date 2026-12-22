@@ -20,7 +20,7 @@ from xlearn_core.common.db.models.content import (
     SlideDeck,
     SlideDeckStatus,
 )
-from xlearn_core.common.managed_courses import content_changed, lock_content, managed_lesson
+from xlearn_core.common.managed_courses import content_changed, lock_for_editing, managed_lesson
 from xlearn_core.common.media import media_view
 from xlearn_core.common.slide_decks import accepted_deck, current_deck, uploaded_draft
 from xlearn_core.common.storage import signed_url
@@ -101,7 +101,7 @@ async def _locked(
 ) -> tuple[Course, Lesson, SlideDeck | None]:
     """And the draft there is, if any."""
     course_id = (await managed_lesson(db, user, lesson_id)).course_id
-    course = await lock_content(db, user, course_id)
+    course = await lock_for_editing(db, user, course_id)
     lesson = await managed_lesson(db, user, lesson_id)
     _require_slides(lesson)
     draft = await db.scalar(

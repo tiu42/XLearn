@@ -24,6 +24,7 @@ import { LESSON_TYPES, lessonNumbers } from '@/features/authoring/outline/format
 import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
 import { usePreview } from '@/features/authoring/use-preview'
 import { useSaveFailure } from '@/features/authoring/use-save-failure'
+import { courseSummaryQuery } from '@/features/learners/api'
 import { ContentSkeleton, LoadFailed } from '@/features/lesson/LessonStates'
 import { ApiError } from '@/lib/problem'
 import { cn } from '@/lib/utils'
@@ -69,6 +70,10 @@ export function EditLessonPage({ lessonId }: { lessonId: string }) {
   const query = useQuery(authoringLessonQuery(lessonId))
   const courseId = query.data?.lesson.courseId
   const outline = useQuery({ ...outlineQuery(courseId ?? ''), enabled: courseId !== undefined })
+  const course = useQuery({
+    ...courseSummaryQuery(courseId ?? ''),
+    enabled: courseId !== undefined,
+  })
   if (query.data && outline.data) {
     return (
       <Editor
@@ -76,6 +81,7 @@ export function EditLessonPage({ lessonId }: { lessonId: string }) {
         key={query.dataUpdatedAt}
         initial={query.data}
         outline={outline.data}
+        locked={course.data?.publishRequest?.status === 'PENDING'}
         reload={() => void query.refetch()}
         reloading={query.isFetching}
       />
@@ -103,11 +109,14 @@ type VideoField = 'video' | 'publishedVideo'
 function Editor({
   initial,
   outline,
+  locked,
   reload,
   reloading,
 }: {
   initial: LoadedLesson
   outline: Outline
+  /** The course waits for its owner to publish it: nothing can be saved (22/12/2026). */
+  locked: boolean
   reload: () => void
   reloading: boolean
 }) {
@@ -262,7 +271,7 @@ function Editor({
   // Ctrl+S from anywhere on the page.
   const latest = useRef({ submit, isDirty })
   useEffect(() => {
-    latest.current = { submit, isDirty }
+    latest.current = { submit, isDirty: isDirty && !locked }
   })
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -345,11 +354,26 @@ function Editor({
             <Eye aria-hidden />
             Xem trước
           </Button>
-          <Button type="submit" size="m" title="Ctrl+S" disabled={save.isPending || !isDirty}>
+          <Button
+            type="submit"
+            size="m"
+            title="Ctrl+S"
+            disabled={save.isPending || !isDirty || locked}
+          >
             {save.isPending ? 'Đang lưu…' : saveText}
           </Button>
         </div>
       </div>
+      {locked ? (
+        <Alert role="note" variant="warning" className="mb-5">
+          <CircleAlert />
+          <AlertDescription className="text-[13px] leading-5">
+            <strong className="block font-semibold">Khóa học đang chờ duyệt xuất bản</strong>
+            Bài học chưa sửa được đến khi yêu cầu được duyệt, bị từ chối hoặc được rút ở tab Nội
+            dung của khóa.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {isConflict(save.error) ? (
         <Alert variant="warning" className="mb-5">
           <CircleAlert />

@@ -14,7 +14,7 @@ from test_course_management_api import sign_in, teaches, with_role
 
 @pytest.fixture
 def teach(world: World) -> World:
-    with_role(world, world.instructor, "INSTRUCTOR")
+    with_role(world, world.instructor, "TRAINING_MANAGER")
     sign_in(world, "gv@x.internal")
     return world
 

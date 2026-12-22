@@ -45,6 +45,14 @@ def exam(
     if row["status"] == "DRAFT":
         row["published_at"] = None
     exam_id = world.insert("exam.exams", **row)
+    if not row.get("course_id"):
+        # Its creator owns an exam without a course (22/12/2026).
+        world.execute(
+            "INSERT INTO exam.exam_instructors (exam_id, user_id, is_owner, assigned_by) "
+            "VALUES (:e, :u, true, :u)",
+            e=exam_id,
+            u=row["created_by"],
+        )
     if assigned:
         world.insert("exam.exam_assignees", exam_id=exam_id, user_id=to or world.learner)
     return exam_id

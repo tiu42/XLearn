@@ -12,9 +12,14 @@ from xlearn_core.common.db.models.content import (
     CompletionRule,
     CourseLevel,
     CourseStatus,
+    PublishRequestStatus,
     SelfEnrollScope,
 )
 from xlearn_core.common.db.models.exam import ExamStatus
+from xlearn_core.common.instructors import (
+    AuthoringInstructor,
+    CourseRole,
+)
 from xlearn_core.common.pagination import PageInfo
 from xlearn_core.common.schemas import ApiModel
 
@@ -42,6 +47,17 @@ ShortText = Annotated[
 LongText = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=20_000), AfterValidator(_no_nul)
 ]
+
+# What only the owner may change: who may join, and the certificate (22/12/2026).
+OWNER_FIELDS = frozenset(
+    {
+        "self_enroll_enabled",
+        "self_enroll_scope",
+        "department_ids",
+        "issues_certificate",
+        "certificate_validity_months",
+    }
+)
 
 _NULLABLE = {
     "short_description",
@@ -102,6 +118,8 @@ class AuthoringCourseRow(ApiModel):
     completed_pct: float | None = Field(ge=0, le=100)
     approved_question_count: int
     updated_at: datetime
+    my_role: CourseRole | None
+    awaiting_approval: bool
 
 
 class CourseStatusCounts(ApiModel):
@@ -109,6 +127,8 @@ class CourseStatusCounts(ApiModel):
     published: int
     draft: int
     archived: int
+    # Courses with a request to publish waiting, whatever their status.
+    awaiting_approval: int
 
 
 class AuthoringCourseStats(ApiModel):
@@ -134,35 +154,41 @@ class CourseExamRef(ApiModel):
     status: ExamStatus
 
 
-class AuthoringInstructor(ApiModel):
+class PersonRef(ApiModel):
     id: uuid.UUID
     full_name: str
-    email: str
-    department_name: str | None
-    is_owner: bool
 
 
-class InstructorInput(ApiModel):
+class PublishRequestView(ApiModel):
+    id: uuid.UUID
+    status: PublishRequestStatus
+    requested_by: PersonRef
+    requested_at: datetime
+    note: str | None
+    decided_by: PersonRef | None
+    decided_at: datetime | None
+    decision_note: str | None
+
+
+Note = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(_no_nul)
+]
+
+
+class PublishRequestInput(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
-    user_id: uuid.UUID
-    is_owner: bool
+    note: Note | None = None
 
 
-class InstructorsInput(ApiModel):
-    """Everyone who teaches the course from now on, exactly one of them the owner."""
-
+class PublishRejectInput(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
-    instructors: list[InstructorInput] = Field(min_length=1, max_length=20)
-
-    @model_validator(mode="after")
-    def _one_owner(self) -> Self:
-        if len({i.user_id for i in self.instructors}) != len(self.instructors):
-            raise ValueError("an instructor must not repeat")
-        if sum(i.is_owner for i in self.instructors) != 1:
-            raise ValueError("exactly one instructor owns the course")
-        return self
+    note: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=1000),
+        AfterValidator(_no_nul),
+    ]
 
 
 class CourseDuplicateInput(ApiModel):
@@ -200,3 +226,6 @@ class AuthoringCourse(ApiModel):
     approved_question_count: int
     learner_count: int
     can_delete: bool
+    my_role: CourseRole
+    # The latest request to publish, whatever became of it; null when none was ever made.
+    publish_request: PublishRequestView | None

@@ -15,23 +15,25 @@ from decimal import Decimal
 from typing import Any
 
 from redis.asyncio import Redis
-from sqlalchemy import func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit
+from xlearn_core.common import audit, instructors
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.bank import QuestionDifficulty
 from xlearn_core.common.db.models.content import Course
 from xlearn_core.common.db.models.exam import (
     Exam,
     ExamAssignee,
+    ExamInstructor,
     ExamQuestion,
     ExamRule,
     ExamStatus,
     SebConfigSource,
 )
-from xlearn_core.common.managed_courses import managed_course
+from xlearn_core.common.managed_courses import owned_course
 from xlearn_core.common.pagination import Cursor, PageInfo
+from xlearn_core.common.question_banks import owned_exam
 from xlearn_core.modules.exams import attempts, exam_lock, seb_config
 from xlearn_core.modules.exams import authoring_repository as repository
 from xlearn_core.modules.exams.authoring_repository import AttemptCounts, ExamFilter
@@ -85,7 +87,7 @@ def etag(updated_at: datetime) -> str:
     return f'"{updated_at.astimezone(UTC).isoformat()}"'
 
 
-def _check_version(exam: Exam, if_match: str) -> None:
+def check_version(exam: Exam, if_match: str) -> None:
     if if_match.removeprefix("W/") != etag(exam.updated_at):
         raise ProblemError(412, "PRECONDITION_FAILED", "Kỳ thi vừa được sửa ở nơi khác")
 
@@ -111,13 +113,31 @@ def state_of(exam: Exam, now: datetime) -> AuthoringExamState:
 
 
 async def managed(
-    db: AsyncSession, user: CurrentUser, exam_id: uuid.UUID, *, lock: bool = False
+    db: AsyncSession,
+    user: CurrentUser,
+    exam_id: uuid.UUID,
+    *,
+    lock: bool = False,
+    owner: bool = False,
 ) -> Exam:
-    """An exam the user does not manage answers 404, like one that does not exist."""
+    """An exam the user does not manage answers 404, like one that does not exist. ``owner``:
+    403 NOT_EXAM_OWNER unless the user also owns it (22/12/2026)."""
     exam = await repository.find_exam(db, user, exam_id, lock=lock)
     if exam is None:
         raise ProblemError(404, "NOT_FOUND", "Không tìm thấy kỳ thi")
+    if owner and not await owns_exam(db, user, exam.id):
+        raise not_exam_owner()
     return exam
+
+
+def not_exam_owner() -> ProblemError:
+    return ProblemError(
+        403, "NOT_EXAM_OWNER", "Chỉ quản lý đào tạo phụ trách kỳ thi mới làm được việc này"
+    )
+
+
+async def owns_exam(db: AsyncSession, user: CurrentUser, exam_id: uuid.UUID) -> bool:
+    return bool(await db.scalar(select(exists().where(Exam.id == exam_id, owned_exam(user)))))
 
 
 async def _attempt_counts(db: AsyncSession, exam: Exam) -> AttemptCounts:
@@ -284,7 +304,7 @@ def _issues(
     return out
 
 
-async def view_of(db: AsyncSession, exam: Exam) -> AuthoringExam:
+async def view_of(db: AsyncSession, user: CurrentUser, exam: Exam) -> AuthoringExam:
     now = now_utc()
     course = await db.get(Course, exam.course_id) if exam.course_id else None
     fixed = [
@@ -348,6 +368,8 @@ async def view_of(db: AsyncSession, exam: Exam) -> AuthoringExam:
         attempt_count=counts.attempts,
         pending_grading_count=counts.pending,
         is_final_exam=await repository.is_final_exam(db, exam.id),
+        my_role="OWNER" if await owns_exam(db, user, exam.id) else "INSTRUCTOR",
+        instructors=instructors.view(await repository.list_instructors(db, exam)),
         can_delete=draft and not await repository.used_by_a_course(db, exam.id),
         issues=_issues(exam, fixed, rules, float(total), candidates, now)
         if exam.status != ExamStatus.ARCHIVED
@@ -356,7 +378,7 @@ async def view_of(db: AsyncSession, exam: Exam) -> AuthoringExam:
 
 
 async def get_exam(db: AsyncSession, user: CurrentUser, exam_id: uuid.UUID) -> AuthoringExam:
-    return await view_of(db, await managed(db, user, exam_id))
+    return await view_of(db, user, await managed(db, user, exam_id))
 
 
 async def question_sources(
@@ -386,12 +408,14 @@ async def search_people(db: AsyncSession, q: str | None) -> ExamPeople:
 # ---------- Changing
 
 
-async def save(db: AsyncSession, exam: Exam, *, check: bool = False) -> AuthoringExam:
+async def save(
+    db: AsyncSession, user: CurrentUser, exam: Exam, *, check: bool = False
+) -> AuthoringExam:
     """The caller commits. ``check``: an exam learners can see must stay fit to be taken, so what
     publishing refuses is refused here too."""
     exam.updated_at = (await db.scalars(select(func.clock_timestamp()))).one()
     await db.flush()
-    view = await view_of(db, exam)
+    view = await view_of(db, user, exam)
     if check and exam.status == ExamStatus.PUBLISHED and view.issues:
         raise _not_ready(view.issues)
     return view
@@ -467,8 +491,10 @@ def _keep_seb_current(exam: Exam, changed: set[str], now: datetime) -> None:
 async def create_exam(
     db: AsyncSession, redis: Redis, user: CurrentUser, data: ExamInput
 ) -> AuthoringExam:
+    """By a training manager. An exam of a course is the course owner's; another one is its
+    creator's (22/12/2026)."""
     if data.course_id:
-        await managed_course(db, user, data.course_id)
+        await owned_course(db, user, data.course_id)
     exam = Exam(
         id=uuid7(), course_id=data.course_id, status=ExamStatus.DRAFT, created_by=user.user_id
     )
@@ -477,7 +503,14 @@ async def create_exam(
     db.add(exam)
     await db.flush()
     await db.refresh(exam)  # the defaults the database filled in
-    return await commit(db, redis, await save(db, exam))
+    if exam.course_id is None:
+        db.add(
+            ExamInstructor(
+                exam_id=exam.id, user_id=user.user_id, is_owner=True, assigned_by=user.user_id
+            )
+        )
+        await db.flush()
+    return await commit(db, redis, await save(db, user, exam))
 
 
 async def update_exam(
@@ -489,8 +522,8 @@ async def update_exam(
     if_match: str,
 ) -> AuthoringExam:
     now = now_utc()
-    exam = await managed(db, user, exam_id, lock=True)
-    _check_version(exam, if_match)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
+    check_version(exam, if_match)
     _check_not_archived(exam)
     # By the times that held until now: a later closing time must not revive an attempt.
     affected = await attempts.submit_due(db, exam, now)
@@ -502,7 +535,7 @@ async def update_exam(
         affected += await _follow_close(db, exam, now)
     if "publish_on_submit" in changed and exam.status == ExamStatus.PUBLISHED:
         await _switch_publishing(db, exam, now)
-    return await commit(db, redis, await save(db, exam), affected)
+    return await commit(db, redis, await save(db, user, exam), affected)
 
 
 async def _follow_close(db: AsyncSession, exam: Exam, now: datetime) -> list[uuid.UUID]:
@@ -526,7 +559,7 @@ async def _switch_publishing(db: AsyncSession, exam: Exam, now: datetime) -> Non
 
 async def delete_exam(db: AsyncSession, user: CurrentUser, exam_id: uuid.UUID) -> None:
     """Only a draft: nobody can have seen or taken it. A published exam is archived instead."""
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     if (
         exam.status != ExamStatus.DRAFT
         or (await _attempt_counts(db, exam)).attempts
@@ -537,6 +570,7 @@ async def delete_exam(db: AsyncSession, user: CurrentUser, exam_id: uuid.UUID) -
     await repository.clear_paper(db, exam.id)
     await repository.delete_bank(db, exam.id)
     await repository.clear_targets(db, exam.id)
+    await db.execute(delete(ExamInstructor).where(ExamInstructor.exam_id == exam.id))
     await db.delete(exam)
     await db.commit()
 
@@ -555,7 +589,7 @@ async def set_questions(
     """The whole paper. A question or topic already in it may stay even if it is no longer
     usable, which the view tells; a new one must be. A draft may be short of questions."""
     exam = await managed(db, user, exam_id, lock=True)
-    _check_version(exam, if_match)
+    check_version(exam, if_match)
     _check_not_archived(exam)
     await _check_unlocked(db, exam)
     wanted = {q.question_id for q in data.fixed}
@@ -598,7 +632,7 @@ async def set_questions(
                 points_each=Decimal(str(rule.points_each)),
             )
         )
-    return await commit(db, redis, await save(db, exam, check=True))
+    return await commit(db, redis, await save(db, user, exam, check=True))
 
 
 # ---------- Candidates (step 4)
@@ -612,8 +646,8 @@ async def set_assignees(
     data: ExamAssigneesInput,
     if_match: str,
 ) -> AuthoringExam:
-    exam = await managed(db, user, exam_id, lock=True)
-    _check_version(exam, if_match)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
+    check_version(exam, if_match)
     _check_not_archived(exam)
     await _check_unlocked(db, exam)
     courses, departments, people = (
@@ -639,7 +673,7 @@ async def set_assignees(
         db.add(ExamAssignee(id=uuid7(), exam_id=exam.id, department_id=department_id))
     for user_id in people:
         db.add(ExamAssignee(id=uuid7(), exam_id=exam.id, user_id=user_id))
-    return await commit(db, redis, await save(db, exam, check=True))
+    return await commit(db, redis, await save(db, user, exam, check=True))
 
 
 # ---------- Publishing, opening, closing, archiving (step 5)
@@ -655,10 +689,10 @@ async def publish_exam(
 ) -> AuthoringExam:
     """Candidates see it from now on, and can take it between its times."""
     now = now_utc()
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     if exam.status != ExamStatus.DRAFT:
         raise ProblemError(409, "EXAM_NOT_DRAFT", "Kỳ thi đã xuất bản")
-    issues = (await view_of(db, exam)).issues
+    issues = (await view_of(db, user, exam)).issues
     if issues:
         raise _not_ready(issues)
     exam.status = ExamStatus.PUBLISHED
@@ -666,7 +700,7 @@ async def publish_exam(
     if exam.publish_on_submit:
         exam.results_published_at = now
     audit.record(db, user.user_id, "exam.publish", "exam", exam.id)
-    return await commit(db, redis, await save(db, exam))
+    return await commit(db, redis, await save(db, user, exam))
 
 
 async def open_exam(
@@ -675,7 +709,7 @@ async def open_exam(
     """Now, whatever was scheduled. An exam already over opens again until closed by hand;
     attempts its closing ended stay submitted."""
     now = now_utc()
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     _check_published(exam)
     if state_of(exam, now) == AuthoringExamState.ONGOING:
         raise ProblemError(409, "EXAM_ALREADY_OPEN", "Kỳ thi đang mở")
@@ -685,7 +719,7 @@ async def open_exam(
         exam.close_at = None
     exam.open_at = now
     audit.record(db, user.user_id, "exam.open", "exam", exam.id, before=before, after=_times(exam))
-    return await commit(db, redis, await save(db, exam, check=True), affected)
+    return await commit(db, redis, await save(db, user, exam, check=True), affected)
 
 
 async def close_exam(
@@ -693,7 +727,7 @@ async def close_exam(
 ) -> AuthoringExam:
     """Now: every attempt in progress is submitted as it is (UC-11 4a)."""
     now = now_utc()
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     _check_published(exam)
     if state_of(exam, now) != AuthoringExamState.ONGOING:
         raise ProblemError(409, "EXAM_NOT_OPEN", "Kỳ thi không đang mở")
@@ -701,7 +735,7 @@ async def close_exam(
     exam.close_at = now
     affected = await attempts.submit_due(db, exam, now)
     audit.record(db, user.user_id, "exam.close", "exam", exam.id, before=before, after=_times(exam))
-    return await commit(db, redis, await save(db, exam), affected)
+    return await commit(db, redis, await save(db, user, exam), affected)
 
 
 def _times(exam: Exam) -> dict[str, Any]:
@@ -716,7 +750,7 @@ async def archive_exam(
 ) -> AuthoringExam:
     """Out of the candidates' list; whoever took it keeps their result."""
     now = now_utc()
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     _check_published(exam)
     if state_of(exam, now) == AuthoringExamState.ONGOING:
         raise ProblemError(409, "EXAM_ALREADY_OPEN", "Kỳ thi đang mở")
@@ -725,13 +759,13 @@ async def archive_exam(
     affected = await attempts.submit_due(db, exam, now)
     exam.status = ExamStatus.ARCHIVED
     audit.record(db, user.user_id, "exam.archive", "exam", exam.id)
-    return await commit(db, redis, await save(db, exam), affected)
+    return await commit(db, redis, await save(db, user, exam), affected)
 
 
 async def unarchive_exam(
     db: AsyncSession, redis: Redis, user: CurrentUser, exam_id: uuid.UUID
 ) -> AuthoringExam:
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     if exam.status != ExamStatus.ARCHIVED:
         raise ProblemError(409, "EXAM_NOT_ARCHIVED", "Kỳ thi chưa lưu trữ")
     exam.status = ExamStatus.PUBLISHED
@@ -739,7 +773,7 @@ async def unarchive_exam(
     exam.updated_at = (await db.scalars(select(func.clock_timestamp()))).one()
     await db.flush()
     # Not checked like a change (save): its closing time is usually past, and that is fine.
-    return await commit(db, redis, await view_of(db, exam))
+    return await commit(db, redis, await view_of(db, user, exam))
 
 
 # ---------- The .seb file (step 2, 2a)
@@ -749,24 +783,24 @@ async def generate_seb(
     db: AsyncSession, redis: Redis, user: CurrentUser, exam_id: uuid.UUID
 ) -> AuthoringExam:
     """Makes the file again, also in place of an uploaded one."""
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     _check_not_archived(exam)
     await _check_unlocked(db, exam)
     _generate_seb(exam, now_utc())
-    return await commit(db, redis, await save(db, exam))
+    return await commit(db, redis, await save(db, user, exam))
 
 
 async def upload_seb(
     db: AsyncSession, redis: Redis, user: CurrentUser, exam_id: uuid.UUID, data: bytes
 ) -> AuthoringExam:
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     _check_not_archived(exam)
     await _check_unlocked(db, exam)
     exam.seb_config_key = seb_config.key_of_file(data)
     exam.seb_config = data
     exam.seb_config_source = SebConfigSource.UPLOADED.value
     exam.seb_config_at = now_utc()
-    return await commit(db, redis, await save(db, exam))
+    return await commit(db, redis, await save(db, user, exam))
 
 
 async def seb_file(db: AsyncSession, user: CurrentUser, exam_id: uuid.UUID) -> bytes:

@@ -23,27 +23,39 @@ from xlearn_core.common.db.models.content import (
     CompletionRule,
     Course,
     CourseInstructor,
+    CoursePublishRequest,
     CourseStatus,
     MediaAsset,
     MediaKind,
     MediaStatus,
     SelfEnrollScope,
 )
+from xlearn_core.common.instructors import CourseRole, view
 from xlearn_core.common.lesson_completion import recount_course
-from xlearn_core.common.managed_courses import lock_content, managed_by, managed_course
+from xlearn_core.common.managed_courses import (
+    lock_content,
+    managed_by,
+    managed_course,
+    not_owner,
+    owned_course,
+    owns,
+    visible_to,
+)
 from xlearn_core.common.pagination import Cursor, PageInfo
 from xlearn_core.modules.courses import authoring_repository as repository
 from xlearn_core.modules.courses.authoring_repository import AuthoringFilter, LearnerCounts
 from xlearn_core.modules.courses.authoring_schemas import (
+    OWNER_FIELDS,
     AuthoringCourse,
     AuthoringCourseRow,
     AuthoringCoursesPage,
     AuthoringCourseStats,
-    AuthoringInstructor,
     CourseExamRef,
     CourseInput,
     CoursePatch,
     CourseStatusCounts,
+    PersonRef,
+    PublishRequestView,
 )
 from xlearn_core.modules.courses.repository import list_instructors
 from xlearn_core.modules.courses.schemas import CourseDetail
@@ -82,9 +94,10 @@ async def list_courses(
     db: AsyncSession, user: CurrentUser, flt: AuthoringFilter, *, cursor: str | None, limit: int
 ) -> AuthoringCoursesPage:
     managed = managed_by(user)
-    rows, counts = await repository.list_courses(
+    shown = visible_to(user) if flt.scope == "ALL" else managed
+    rows, counts, waiting = await repository.list_courses(
         db,
-        managed,
+        shown,
         flt,
         cursor=Cursor.decode(cursor) if cursor else None,
         limit=limit + 1,  # one extra row tells whether there is a next page
@@ -96,6 +109,8 @@ async def list_courses(
     learners = await repository.count_learners(db, ids)
     questions = await repository.count_approved_questions(db, ids)
     covers = await course_covers.cover_urls(db, [r.course for r in rows])
+    roles = await repository.my_roles(db, user.user_id, ids)
+    awaiting = await repository.awaiting_ids(db, ids)
     items = []
     for r in rows:
         course, learning = r.course, learners.get(r.course.id, LearnerCounts())
@@ -115,6 +130,8 @@ async def list_courses(
                 completed_pct=learning.completed_pct,
                 approved_question_count=questions.get(course.id, 0),
                 updated_at=course.updated_at,
+                my_role=_role(user, roles.get(course.id)),
+                awaiting_approval=course.id in awaiting,
             )
         )
     total = sum(counts.values())
@@ -123,15 +140,25 @@ async def list_courses(
         page=PageInfo(
             next_cursor=rows[-1].cursor.encode() if has_more else None, has_more=has_more
         ),
-        total_count=counts.get(flt.status, 0) if flt.status else total,
+        total_count=(
+            waiting if flt.awaiting_approval else counts.get(flt.status, 0) if flt.status else total
+        ),
         counts=CourseStatusCounts(
             all=total,
             published=counts.get(CourseStatus.PUBLISHED, 0),
             draft=counts.get(CourseStatus.DRAFT, 0),
             archived=counts.get(CourseStatus.ARCHIVED, 0),
+            awaiting_approval=waiting,
         ),
         stats=await _stats(db, managed),
     )
+
+
+def _role(user: CurrentUser, is_owner: bool | None) -> CourseRole | None:
+    """An admin counts as the owner of every course."""
+    if is_owner or "ADMIN" in user.roles:
+        return "OWNER"
+    return None if is_owner is None else "INSTRUCTOR"
 
 
 async def _stats(db: AsyncSession, managed: ColumnElement[bool]) -> AuthoringCourseStats:
@@ -158,7 +185,8 @@ async def view_of(db: AsyncSession, user: CurrentUser, course: Course) -> Author
     learners = await repository.count_learners(db, [course.id])
     questions = await repository.count_approved_questions(db, [course.id])
     instructors = await list_instructors(db, course.id)
-    owner_id = next((user_.id for user_, _, is_owner in instructors if is_owner), None)
+    owner_id = next((user_.id for user_, _, is_owner, _ in instructors if is_owner), None)
+    request = await repository.latest_request(db, course.id)
     return AuthoringCourse(
         id=course.id,
         slug=course.slug,
@@ -185,20 +213,32 @@ async def view_of(db: AsyncSession, user: CurrentUser, course: Course) -> Author
         ],
         issues_certificate=course.issues_certificate,
         certificate_validity_months=course.certificate_validity_months,
-        instructors=[
-            AuthoringInstructor(
-                id=u.id,
-                full_name=u.full_name,
-                email=u.email,
-                department_name=department,
-                is_owner=is_owner,
-            )
-            for u, department, is_owner in instructors
-        ],
+        instructors=view(instructors),
         can_manage_instructors="ADMIN" in user.roles or user.user_id == owner_id,
         approved_question_count=questions.get(course.id, 0),
         learner_count=learners.get(course.id, LearnerCounts()).total,
         can_delete=not await repository.is_used(db, course.id),
+        my_role=_role(user, user.user_id == owner_id) or "INSTRUCTOR",
+        publish_request=_request_view(*request) if request else None,
+    )
+
+
+def _request_view(
+    request: CoursePublishRequest, requested_by: str, decided_by: str | None
+) -> PublishRequestView:
+    return PublishRequestView(
+        id=request.id,
+        status=request.status,
+        requested_by=PersonRef(id=request.requested_by, full_name=requested_by),
+        requested_at=request.requested_at,
+        note=request.note,
+        decided_by=(
+            PersonRef(id=request.decided_by, full_name=decided_by)
+            if request.decided_by and decided_by
+            else None
+        ),
+        decided_at=request.decided_at,
+        decision_note=request.decision_note,
     )
 
 
@@ -207,8 +247,13 @@ async def get_course(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) 
 
 
 async def preview(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> CourseDetail:
-    """UC-15 step 5, whatever the status of the course. Nothing is written."""
-    course = await managed_course(db, user, course_id)
+    """UC-15 step 5, whatever the status of the course. Nothing is written. A training manager
+    may preview any course (22/12/2026)."""
+    course: Course | None = await db.scalar(
+        select(Course).where(Course.id == course_id, visible_to(user))
+    )
+    if course is None:
+        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy khóa học")
     return await preview_course(db, course, user.user_id)
 
 
@@ -331,6 +376,8 @@ async def update_course(
         await repository.lock_names(db)  # before the row, in the same order everywhere
     course = await lock_content(db, user, course_id)
     check_version(course, if_match)
+    if not await owns(db, user, course.id) and await _owner_fields_changed(db, course, patch):
+        raise not_owner()
     if patch.code and patch.code != course.code:
         await _check_code(db, patch.code)
         course.code = patch.code
@@ -341,6 +388,19 @@ async def update_course(
         # Some learners may already meet the new rule, and nothing else would tell (UC-20).
         await recount_course(db, course, datetime.now(UTC))
     return await save(db, user, course)
+
+
+async def _owner_fields_changed(db: AsyncSession, course: Course, patch: CoursePatch) -> bool:
+    """Whether the patch changes what only the owner may (22/12/2026). The same values sent back
+    by a whole form are no change."""
+    for name in OWNER_FIELDS & patch.model_fields_set:
+        value = getattr(patch, name)
+        if name == "department_ids":
+            if set(value or []) != set(await repository.list_department_ids(db, course.id)):
+                return True
+        elif value != getattr(course, name):
+            return True
+    return False
 
 
 # ---------- Cover
@@ -395,7 +455,7 @@ async def archive_course(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID
 ) -> AuthoringCourse:
     """Out of the catalog and closed to study; learners keep their history (UC-15 6c)."""
-    course = await managed_course(db, user, course_id, lock=True)
+    course = await owned_course(db, user, course_id, lock=True)
     if course.status == CourseStatus.DRAFT:
         raise ProblemError(409, "COURSE_NOT_PUBLISHED", "Khóa học chưa xuất bản")
     if course.status == CourseStatus.ARCHIVED:
@@ -409,7 +469,7 @@ async def unarchive_course(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID
 ) -> AuthoringCourse:
     """Back to published: only published courses are ever archived (21/12/2026)."""
-    course = await managed_course(db, user, course_id, lock=True)
+    course = await owned_course(db, user, course_id, lock=True)
     if course.status == CourseStatus.DRAFT:
         raise ProblemError(409, "COURSE_NOT_PUBLISHED", "Khóa học chưa xuất bản")
     if course.status == CourseStatus.PUBLISHED:
@@ -420,7 +480,7 @@ async def unarchive_course(
 
 
 async def delete_course(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> None:
-    course = await managed_course(db, user, course_id, lock=True)
+    course = await owned_course(db, user, course_id, lock=True)
     if await repository.is_used(db, course.id):
         raise ProblemError(
             409, "COURSE_IN_USE", "Khóa học đã có người học hoặc kỳ thi, chỉ lưu trữ được"

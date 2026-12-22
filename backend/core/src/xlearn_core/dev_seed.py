@@ -82,7 +82,9 @@ from xlearn_core.modules.lessons.rich_text import plain_text
 from xlearn_shared.ids import uuid7
 
 LEARNER = "learner@x.internal"
-INSTRUCTOR = "instructor@x.internal"
+INSTRUCTOR = "instructor@x.internal"  # a training manager, owns every sample course
+INVITED = "instructor2@x.internal"  # an instructor invited to the first INVITED_TO courses
+INVITED_TO = 2
 
 # code, name, parent code
 DEPARTMENTS: list[tuple[str, str, str | None]] = [
@@ -524,6 +526,15 @@ async def seed_courses(db: AsyncSession) -> int:
                 assigned_by=instructor.id,
             )
         )
+        if index < INVITED_TO and INVITED in users:
+            db.add(
+                CourseInstructor(
+                    course_id=course.id,
+                    user_id=users[INVITED].id,
+                    is_owner=False,
+                    assigned_by=instructor.id,
+                )
+            )
         for code in seed.departments:
             db.add(CourseDepartment(course_id=course.id, department_id=departments[code].id))
         for name in seed.tags:

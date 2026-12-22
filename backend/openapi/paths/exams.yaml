@@ -61,7 +61,7 @@ components:
         - Exams
         operationId: updateExam
         summary: Sửa thiết lập (UC-20 bước 2, 3a)
-        description: Chỉ đổi trường được gửi. Cần If-Match (412 nếu đã cũ). Đã có lượt làm thì chỉ đổi được openAt, closeAt, publishOnSubmit và các thiết lập xem lại; trường khác đổi giá trị → 409 EXAM_HAS_ATTEMPTS. Lượt đã hết giờ được nộp trước khi áp dụng giờ mới; closeAt mới cắt lượt đang làm. Bật publishOnSubmit công bố luôn điểm các lượt đã chấm; tắt khi đã có lượt nộp → 409 RESULTS_PUBLISHED. Đã lưu trữ → 409 EXAM_ARCHIVED.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Chỉ đổi trường được gửi. Cần If-Match (412 nếu đã cũ). Đã có lượt làm thì chỉ đổi được openAt, closeAt, publishOnSubmit và các thiết lập xem lại; trường khác đổi giá trị → 409 EXAM_HAS_ATTEMPTS. Lượt đã hết giờ được nộp trước khi áp dụng giờ mới; closeAt mới cắt lượt đang làm. Bật publishOnSubmit công bố luôn điểm các lượt đã chấm; tắt khi đã có lượt nộp → 409 RESULTS_PUBLISHED. Đã lưu trữ → 409 EXAM_ARCHIVED.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -105,7 +105,7 @@ components:
         - Exams
         operationId: deleteExam
         summary: Xóa kỳ thi nháp
-        description: Chỉ kỳ thi DRAFT chưa có lượt làm và không là kỳ thi cuối khóa; khác → 409 EXAM_IN_USE.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Chỉ kỳ thi DRAFT chưa có lượt làm và không là kỳ thi cuối khóa; khác → 409 EXAM_IN_USE.'
         x-roles:
         - INSTRUCTOR
         - ADMIN

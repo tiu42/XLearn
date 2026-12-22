@@ -104,7 +104,7 @@ def test_a_complete_course_reaches_learners(teach: World) -> None:
     assert (log["entity_id"], log["actor_user_id"]) == (course, teach.instructor)
     assert (log["before"], log["after"]) == (
         {"status": "DRAFT"},
-        {"status": "PUBLISHED", "lessonIds": [lesson], "skippedLessonIds": []},
+        {"status": "PUBLISHED", "lessonIds": [lesson], "skippedLessonIds": [], "requestId": None},
     )
 
     # Again, with nothing new: the first date stays, as the catalog is ordered by it.

@@ -62,11 +62,21 @@ export async function loadSession(queryClient: QueryClient): Promise<Me | null> 
   }
 }
 
+/** A training manager also holds the Instructor's rights (22/12/2026). */
 export function hasRole(me: Me, role: Role): boolean {
+  if (role === 'INSTRUCTOR' && me.roles.includes('TRAINING_MANAGER')) return true
   return me.roles.includes(role)
 }
 
-/** Landing page after login (UC-01 5, 5a): Admin → /admin, Instructor → /teach, else /. */
+/** Creates courses and exams and sees every course: a training manager, or an admin. */
+export function isTrainingManager(me: Me): boolean {
+  return me.roles.includes('TRAINING_MANAGER') || me.roles.includes('ADMIN')
+}
+
+/**
+ * Landing page after login (UC-01 5, 5a): Admin → /admin, Instructor and training manager →
+ * /teach, else /.
+ */
 export function homePathFor(me: Me): '/' | '/teach' | '/admin' {
   if (hasRole(me, 'ADMIN')) return '/admin'
   if (hasRole(me, 'INSTRUCTOR')) return '/teach'

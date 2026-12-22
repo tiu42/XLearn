@@ -39,8 +39,8 @@ class IssuedSession:
 
 
 def role_claims(stored: list[AppRole]) -> list[str]:
-    """Every user is a Learner (7.2); stored roles add Instructor and Admin."""
-    order = [AppRole.INSTRUCTOR, AppRole.ADMIN]
+    """Every user is a Learner (7.2); stored roles add Instructor, Training manager and Admin."""
+    order = [AppRole.INSTRUCTOR, AppRole.TRAINING_MANAGER, AppRole.ADMIN]
     return ["LEARNER", *(r.value for r in order if r in stored)]
 
 

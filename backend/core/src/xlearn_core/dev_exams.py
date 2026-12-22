@@ -36,6 +36,7 @@ from xlearn_core.common.db.models.exam import (
     ExamAttemptQuestion,
     ExamAttemptStatus,
     ExamGradingMethod,
+    ExamInstructor,
     ExamOverride,
     ExamQuestion,
     ExamRule,
@@ -324,6 +325,12 @@ async def seed_exams(db: AsyncSession) -> int:
         )
         db.add(exam)
         await db.flush()
+        if course is None:
+            db.add(
+                ExamInstructor(
+                    exam_id=exam.id, user_id=instructor.id, is_owner=True, assigned_by=instructor.id
+                )
+            )
 
         bank = Bank.of_exam(exam)  # the course's, or the exam's own
         fixed: list[Question] = []

@@ -27,7 +27,7 @@ from xlearn_core.common.db.models.content import (
 )
 from xlearn_core.common.lesson_completion import recount_course
 from xlearn_core.common.lesson_video import draft_video, published_video
-from xlearn_core.common.managed_courses import content_changed, lock_content, managed_lesson
+from xlearn_core.common.managed_courses import content_changed, lock_for_editing, managed_lesson
 from xlearn_core.common.media import media_view
 from xlearn_core.modules.lessons import checkpoint_authoring, repository, rich_text
 from xlearn_core.modules.lessons.authoring_schemas import AuthoringLesson, LessonPatch
@@ -100,7 +100,7 @@ async def update_lesson(
     db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID, patch: LessonPatch, if_match: str
 ) -> AuthoringLesson:
     course_id = (await managed_lesson(db, user, lesson_id)).course_id
-    course = await lock_content(db, user, course_id)
+    course = await lock_for_editing(db, user, course_id)
     lesson = await managed_lesson(db, user, lesson_id)
     await db.refresh(lesson)  # as it is now that nobody else can change it
     if if_match.removeprefix("W/") != etag(lesson.updated_at):
@@ -152,7 +152,7 @@ async def set_video(
     drops the draft. Needs no If-Match and leaves updated_at alone: whoever has the lesson open
     can still save the rest of it."""
     course_id = (await managed_lesson(db, user, lesson_id)).course_id
-    course = await lock_content(db, user, course_id)
+    course = await lock_for_editing(db, user, course_id)
     lesson = await managed_lesson(db, user, lesson_id)
     await db.refresh(lesson)
     _require_video(lesson, "mediaId")

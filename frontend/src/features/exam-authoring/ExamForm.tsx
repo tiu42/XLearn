@@ -59,6 +59,7 @@ export function ExamForm({
   courseLabel,
   locked = false,
   archived = false,
+  readOnly = false,
   sebConfig,
   aside,
 }: {
@@ -68,6 +69,8 @@ export function ExamForm({
   /** Taken by someone: only times, publishing and the review can change (UC-20 3a). */
   locked?: boolean
   archived?: boolean
+  /** An invited instructor: the settings are the owner's (22/12/2026). */
+  readOnly?: boolean
   /** The .seb file, once the exam exists. */
   sebConfig?: ReactNode
   /** Under the SEB card. */
@@ -80,7 +83,8 @@ export function ExamForm({
     control,
     name: ['reviewMode', 'issuesCertificate', 'requireSeb'],
   })
-  const fixed = locked || archived
+  const frozen = archived || readOnly
+  const fixed = locked || frozen
 
   const field = (
     name: TextName,
@@ -141,11 +145,11 @@ export function ExamForm({
           <div className="grid gap-3.5 sm:grid-cols-2">
             {field('openAt', 'Mở lúc', 'Giờ Việt Nam. Để trống: mở bằng tay.', {
               type: 'datetime-local',
-              readOnly: archived,
+              readOnly: frozen,
             })}
             {field('closeAt', 'Đóng lúc', 'Để trống: đóng bằng tay.', {
               type: 'datetime-local',
-              readOnly: archived,
+              readOnly: frozen,
             })}
             {field('durationMinutes', 'Thời lượng (phút)', 'Hết giờ hoặc kỳ thi đóng thì tự nộp.', {
               inputMode: 'numeric',
@@ -201,7 +205,7 @@ export function ExamForm({
             control={control}
             name="publishOnSubmit"
             render={({ field: { value, onChange } }) => (
-              <fieldset className="flex flex-col gap-3" disabled={archived}>
+              <fieldset className="flex flex-col gap-3" disabled={frozen}>
                 <legend className="mb-2 text-sm leading-[21px] font-semibold">Công bố điểm</legend>
                 {PUBLISHING.map((option) => (
                   <label
@@ -240,7 +244,7 @@ export function ExamForm({
                   ref={ref}
                   name={name}
                   value={value}
-                  disabled={archived}
+                  disabled={frozen}
                   onChange={onChange}
                   onBlur={onBlur}
                 >
@@ -254,7 +258,7 @@ export function ExamForm({
             />
           </FormField>
           {reviewMode === 'NEVER' ? null : (
-            <fieldset className="flex flex-col gap-3" disabled={archived}>
+            <fieldset className="flex flex-col gap-3" disabled={frozen}>
               <legend className="mb-2 text-sm leading-[21px] font-semibold">
                 Nội dung được xem lại
               </legend>

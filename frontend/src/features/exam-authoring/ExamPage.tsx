@@ -176,17 +176,32 @@ export function ExamHeader({
               </>
             ) : null}
           </p>
-          <ExamActions
-            exam={exam}
-            hasUnsavedChanges={isDirty}
-            onDone={setNotice}
-            onDeleted={() => void navigate({ to: '/teach/exams', replace: true })}
-          />
+          {/* Publishing, opening, closing and scores are the owner's (22/12/2026). */}
+          {exam.myRole === 'OWNER' ? (
+            <ExamActions
+              exam={exam}
+              hasUnsavedChanges={isDirty}
+              onDone={setNotice}
+              onDeleted={() => void navigate({ to: '/teach/exams', replace: true })}
+            />
+          ) : null}
           {children}
         </div>
       </div>
       <ExamTabs exam={exam} />
     </>
+  )
+}
+
+/** What only the owner of the exam changes (22/12/2026). */
+export function OwnerOnlyNotice({ what }: { what: string }) {
+  return (
+    <Alert variant="warning" role="note" className="mb-5">
+      <CircleAlert />
+      <AlertDescription className="text-[13px] leading-5">
+        {what} do quản lý đào tạo phụ trách kỳ thi thay đổi. Bạn soạn đề và chấm bài.
+      </AlertDescription>
+    </Alert>
   )
 }
 

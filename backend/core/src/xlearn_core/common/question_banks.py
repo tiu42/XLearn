@@ -16,19 +16,48 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.bank import Question
 from xlearn_core.common.db.models.content import Course, Topic
-from xlearn_core.common.db.models.exam import Exam
-from xlearn_core.common.managed_courses import lock_content, managed_by, managed_course
+from xlearn_core.common.db.models.exam import Exam, ExamInstructor
+from xlearn_core.common.managed_courses import (
+    lock_content,
+    managed_by,
+    managed_course,
+    owned_by,
+)
 from xlearn_shared.problem import ProblemError
 
 
 def managed_exam(user: CurrentUser) -> ColumnElement[bool]:
-    """The exams of the courses one manages, and one's own exams without a course; an admin
-    manages all of them."""
+    """Exams whose paper one writes and grades: those of the courses one teaches, and those
+    without a course one was invited to (exam_instructors); an admin manages all of them."""
     if "ADMIN" in user.roles:
         return true()
     return or_(
         Exam.course_id.in_(select(Course.id).where(managed_by(user))),
-        and_(Exam.course_id.is_(None), Exam.created_by == user.user_id),
+        and_(
+            Exam.course_id.is_(None),
+            Exam.id.in_(
+                select(ExamInstructor.exam_id).where(ExamInstructor.user_id == user.user_id)
+            ),
+        ),
+    )
+
+
+def owned_exam(user: CurrentUser) -> ColumnElement[bool]:
+    """Exams one owns (22/12/2026): those of the courses one owns, and those without a course
+    one is the owner of. The owner sets them up, opens and closes them, picks the candidates and
+    publishes the results."""
+    if "ADMIN" in user.roles:
+        return true()
+    return or_(
+        Exam.course_id.in_(select(Course.id).where(owned_by(user))),
+        and_(
+            Exam.course_id.is_(None),
+            Exam.id.in_(
+                select(ExamInstructor.exam_id).where(
+                    ExamInstructor.user_id == user.user_id, ExamInstructor.is_owner
+                )
+            ),
+        ),
     )
 
 

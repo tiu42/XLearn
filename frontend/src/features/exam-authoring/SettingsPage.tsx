@@ -1,19 +1,34 @@
 import { useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Check, Copy } from 'lucide-react'
+import { useNavigate, useRouteContext } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 
 import { Button } from '@/components/ui/button'
 import { FormCard } from '@/features/authoring/CourseForm'
+import { InstructorsDialog } from '@/features/authoring/InstructorsDialog'
 import { LeaveGuard } from '@/features/authoring/LeaveGuard'
 import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
 import { useSaveFailure } from '@/features/authoring/use-save-failure'
 import { formatPoints, formatTimeDay } from '@/features/exam/format'
 
-import { downloadSebConfig, useSaveExam, useSetSebConfig, type AuthoringExam } from './api'
+import {
+  downloadSebConfig,
+  useSaveExam,
+  useSetExamInstructors,
+  useSetSebConfig,
+  type AuthoringExam,
+} from './api'
 import { examError, isConflict, isLocked } from './errors'
 import { ExamForm } from './ExamForm'
-import { ConflictNotice, ExamHeader, ExamPage, LockedNotice, type ExamPageProps } from './ExamPage'
+import {
+  ConflictNotice,
+  ExamHeader,
+  ExamPage,
+  LockedNotice,
+  OwnerOnlyNotice,
+  type ExamPageProps,
+} from './ExamPage'
 import { examSchema, showServerErrors, toPatch, toValues, type ExamValues } from './form'
 
 /** SCR-I11, tab "Cấu hình" (UC-20 steps 1, 2 and 6). Figma 349:19166. */
@@ -31,6 +46,12 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
   })
   const { isDirty } = form.formState
   const { failure, clear, showInvalid, showError } = useSaveFailure()
+  /** Settings are the owner's; an invited instructor only reads them (22/12/2026). */
+  const owner = exam.myRole === 'OWNER'
+  const { me } = useRouteContext({ from: '/teach' })
+  const navigate = useNavigate()
+  const [changingInstructors, setChangingInstructors] = useState(false)
+  const setInstructors = useSetExamInstructors(exam.id)
 
   const submit = form.handleSubmit(async (values) => {
     setNotice(null)
@@ -56,18 +77,60 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
       <SaveFailedToast failure={failure} title="Chưa lưu được kỳ thi" onClose={clear} />
       <LeaveGuard isDirty={() => isDirty} of="kỳ thi" />
       <ExamHeader exam={exam} notice={notice} setNotice={setNotice} isDirty={isDirty}>
-        <Button type="submit" size="m" disabled={save.isPending || !isDirty}>
-          {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
-        </Button>
+        {owner && !exam.course ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="m"
+            className="border-input bg-surface"
+            onClick={() => {
+              setInstructors.reset()
+              setChangingInstructors(true)
+            }}
+          >
+            Người phụ trách
+          </Button>
+        ) : null}
+        {owner ? (
+          <Button type="submit" size="m" disabled={save.isPending || !isDirty}>
+            {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
+          </Button>
+        ) : null}
       </ExamHeader>
+      {owner ? null : <OwnerOnlyNotice what="Thiết lập kỳ thi" />}
+      {changingInstructors ? (
+        <InstructorsDialog
+          instructors={exam.instructors}
+          of="kỳ thi"
+          me={me}
+          saving={setInstructors.isPending}
+          error={setInstructors.error}
+          onClose={() => setChangingInstructors(false)}
+          onSave={(input, left) =>
+            setInstructors.mutate(
+              { ...input, etag },
+              {
+                onSuccess: () => {
+                  // The page starts again with the new version.
+                  if (left) void navigate({ to: '/teach/exams', replace: true })
+                  else setNotice('Đã đổi người phụ trách.')
+                },
+              },
+            )
+          }
+        />
+      ) : null}
       <ConflictNotice error={save.error} reload={reload} />
       <LockedNotice exam={exam} />
       <ExamForm
         form={form}
         locked={exam.attemptCount > 0}
         archived={exam.state === 'ARCHIVED'}
+        readOnly={!owner}
         courseLabel={exam.course ? `${exam.course.code} · ${exam.course.title}` : 'Kỳ thi độc lập'}
-        sebConfig={<SebConfig exam={exam} hasUnsavedChanges={isDirty} onDone={setNotice} />}
+        sebConfig={
+          <SebConfig exam={exam} owner={owner} hasUnsavedChanges={isDirty} onDone={setNotice} />
+        }
         aside={<Summary exam={exam} />}
       />
     </form>
@@ -77,10 +140,12 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
 /** UC-20 step 6: the file made here or uploaded, and its Config Key. Learners never get it. */
 function SebConfig({
   exam,
+  owner,
   hasUnsavedChanges,
   onDone,
 }: {
   exam: AuthoringExam
+  owner: boolean
   hasUnsavedChanges: boolean
   onDone: (notice: string) => void
 }) {
@@ -161,7 +226,7 @@ function SebConfig({
           Tệp .seb và Config Key được tạo khi bạn lưu.
         </p>
       )}
-      {isLocked(exam) ? null : (
+      {isLocked(exam) || !owner ? null : (
         <div className="flex flex-wrap gap-2">
           {config ? (
             <Button

@@ -29,6 +29,9 @@ class AppRole(enum.StrEnum):
     """Stored roles. LEARNER is implicit for every user and never stored (7.2)."""
 
     INSTRUCTOR = "INSTRUCTOR"
+    # Owns courses and exams: creates them, invites instructors, assigns learners, publishes
+    # (22/12/2026).
+    TRAINING_MANAGER = "TRAINING_MANAGER"
     ADMIN = "ADMIN"
 
 

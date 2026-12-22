@@ -22,7 +22,7 @@ from xlearn_core.common.db.models.learning import (
     EnrollmentType,
 )
 from xlearn_core.common.due import due_state, today_in_vietnam
-from xlearn_core.common.managed_courses import managed_course
+from xlearn_core.common.managed_courses import managed_course, owned_course
 from xlearn_core.common.pagination import Cursor, PageInfo
 from xlearn_core.modules.learning import learner_repository as repository
 from xlearn_core.modules.learning.learner_repository import LearnersFilter
@@ -125,7 +125,7 @@ async def list_learners(
 async def list_assignable(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, q: str | None, *, limit: int
 ) -> list[AssignableUser]:
-    await managed_course(db, user, course_id)
+    await owned_course(db, user, course_id)
     return [
         AssignableUser(
             id=u.id,
@@ -271,7 +271,7 @@ async def preview_assignment(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: AssignLearnersInput
 ) -> AssignLearnersResult:
     """What ``assign_learners`` would do now. Nothing is written."""
-    _check_published(await managed_course(db, user, course_id))
+    _check_published(await owned_course(db, user, course_id))
     _check_due_date(data.due_date)
     people = await _find_people(db, data)
     return _result(await _plan(db, course_id, people, lock=False), people)
@@ -283,7 +283,7 @@ async def assign_learners(
     """New learners join, those who joined by themselves become ASSIGNED and keep their
     progress (7b), removed ones come back to it (7f), assigned ones are left alone (7c)."""
     # Locked: nobody can join, archive the course or assign to it until this is done.
-    _check_published(await managed_course(db, user, course_id, lock=True))
+    _check_published(await owned_course(db, user, course_id, lock=True))
     _check_due_date(data.due_date)
     people = await _find_people(db, data)
     plan = await _plan(db, course_id, people, lock=True)
@@ -396,11 +396,11 @@ async def _assign_departments(
 async def _open_enrollment(
     db: AsyncSession, user: CurrentUser, enrollment_id: uuid.UUID
 ) -> Enrollment:
-    """Locked until commit; 404 unless the user manages its course."""
+    """Locked until commit; 404 unless the user teaches its course, 403 unless they own it."""
     enrollment = await db.get(Enrollment, enrollment_id, with_for_update=True)
     if enrollment is None:
         raise ProblemError(404, "NOT_FOUND", "Không tìm thấy người học")
-    await managed_course(db, user, enrollment.course_id)
+    await owned_course(db, user, enrollment.course_id)
     return enrollment
 
 

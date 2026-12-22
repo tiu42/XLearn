@@ -67,7 +67,7 @@ components:
         tags: [Courses]
         operationId: listAuthoringCourses
         summary: 'Khóa tôi phụ trách (Admin thấy tất cả)'
-        description: 'Sửa gần nhất lên trước; có q thì xếp theo khớp mã > tiêu đề > tag > phần còn lại. counts đếm theo q và categoryId, không theo status; stats không theo bộ lọc nào.'
+        description: 'Sửa gần nhất lên trước; có q thì xếp theo khớp mã > tiêu đề > tag > phần còn lại. counts đếm theo q, categoryId và scope, không theo status hay awaitingApproval; stats chỉ tính khóa tôi phụ trách, không theo bộ lọc nào. scope=ALL (quyết định 22/12/2026) cho Quản lý đào tạo và Admin xem mọi khóa; Instructor luôn chỉ thấy khóa mình dạy.'
         x-roles: [INSTRUCTOR, ADMIN]
         x-uc: [UC-15]
         x-db-table: content.courses, content.course_instructors, learning.enrollments
@@ -77,6 +77,8 @@ components:
           - { name: q, in: query, description: 'Tìm không phân biệt dấu trong mã, tiêu đề, mô tả, tag, tên giảng viên', schema: { type: string, maxLength: 100 } }
           - { name: status, in: query, schema: { $ref: '#/components/schemas/CourseStatus' } }
           - { name: categoryId, in: query, description: Danh mục cấp 1 gồm cả danh mục con, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+          - { name: scope, in: query, description: 'MINE: khóa tôi dạy hoặc phụ trách; ALL: mọi khóa (chỉ Quản lý đào tạo, Admin)', schema: { type: string, enum: [MINE, ALL], default: MINE } }
+          - { name: awaitingApproval, in: query, description: Chỉ khóa có yêu cầu xuất bản đang chờ duyệt, schema: { type: boolean, default: false } }
         responses:
           '200': { description: Khóa tôi phụ trách, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCoursesPage' } } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
@@ -88,6 +90,7 @@ components:
         tags: [Courses]
         operationId: getAuthoringCourse
         summary: 'Thông tin khóa để sửa'
+        description: 'Cho người dạy khóa (myRole INSTRUCTOR) và người phụ trách (OWNER); Admin xem mọi khóa như OWNER.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -104,7 +107,7 @@ components:
         tags: [Courses]
         operationId: previewCourse
         summary: 'Xem trước trang khóa học dưới góc nhìn người học chưa tham gia (UC-15 bước 5)'
-        description: 'Bổ sung ngoài 8.9 (quyết định 21/12/2026). Xem được khóa ở mọi trạng thái, gồm cả bài nháp (isDraft); không tạo enrollment hay tiến độ.'
+        description: 'Bổ sung ngoài 8.9 (quyết định 21/12/2026). Xem được khóa ở mọi trạng thái, gồm cả bài nháp (isDraft); không tạo enrollment hay tiến độ. Quản lý đào tạo xem trước được mọi khóa (22/12/2026); Instructor chỉ khóa mình dạy.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -120,8 +123,8 @@ components:
         tags: [Courses]
         operationId: createCourse
         summary: 'Tạo khóa học nháp (người tạo là owner)'
-        description: 'Bỏ trống code thì hệ thống sinh K0001, K0002… Slug sinh từ title và không đổi về sau. Mã trùng trả 409 COURSE_CODE_TAKEN.'
-        x-roles: [INSTRUCTOR, ADMIN]
+        description: 'Chỉ Quản lý đào tạo và Admin (22/12/2026). Bỏ trống code thì hệ thống sinh K0001, K0002… Slug sinh từ title và không đổi về sau. Mã trùng trả 409 COURSE_CODE_TAKEN.'
+        x-roles: [TRAINING_MANAGER, ADMIN]
         x-uc: [UC-15]
         x-db-table: content.courses, content.course_instructors, content.course_departments
         requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CourseInput' } } } }
@@ -137,7 +140,7 @@ components:
         tags: [Courses]
         operationId: updateCourse
         summary: 'Sửa thông tin khóa'
-        description: 'Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ngay (quyết định 21/12/2026). departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN.'
+        description: 'Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ngay (quyết định 21/12/2026). departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN. selfEnrollEnabled, selfEnrollScope, departmentIds, issuesCertificate, certificateValidityMonths chỉ người phụ trách đổi được (22/12/2026): người dạy gửi giá trị khác hiện tại trả 403 NOT_COURSE_OWNER, gửi lại đúng giá trị cũ thì không sao.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -156,7 +159,7 @@ components:
         tags: [Courses]
         operationId: deleteCourse
         summary: 'Xóa mềm khóa chưa từng có người học (UC-15 6c)'
-        description: 'Khóa đã có người học (kể cả đã gỡ) hoặc kỳ thi trả 409 COURSE_IN_USE: chỉ lưu trữ được.'
+        description: 'Chỉ người phụ trách (403 NOT_COURSE_OWNER). Khóa đã có người học (kể cả đã gỡ) hoặc kỳ thi trả 409 COURSE_IN_USE: chỉ lưu trữ được.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -230,7 +233,7 @@ components:
         tags: [Courses]
         operationId: publishCourse
         summary: 'Xuất bản hoặc xuất bản lại khóa (UC-15 bước 6, 6a, 6b)'
-        description: 'Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.'
+        description: 'Chỉ người phụ trách (403 NOT_COURSE_OWNER, 22/12/2026); người dạy gửi yêu cầu duyệt (requestCoursePublishing). Yêu cầu đang chờ được duyệt luôn. Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -249,7 +252,7 @@ components:
         tags: [Courses]
         operationId: archiveCourse
         summary: 'Lưu trữ khóa đã xuất bản (UC-15 6c)'
-        description: 'Ẩn khỏi danh mục, đóng bài học, giữ lịch sử học. Khóa nháp trả 409 COURSE_NOT_PUBLISHED.'
+        description: 'Chỉ người phụ trách (403 NOT_COURSE_OWNER). Ẩn khỏi danh mục, đóng bài học, giữ lịch sử học. Khóa nháp trả 409 COURSE_NOT_PUBLISHED.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -267,7 +270,7 @@ components:
         tags: [Courses]
         operationId: unarchiveCourse
         summary: 'Khôi phục khóa đã lưu trữ về Đã xuất bản'
-        description: 'Bổ sung ngoài 8.9 (quyết định 21/12/2026). Khóa nháp trả 409 COURSE_NOT_PUBLISHED.'
+        description: 'Bổ sung ngoài 8.9 (quyết định 21/12/2026). Chỉ người phụ trách (403 NOT_COURSE_OWNER). Khóa nháp trả 409 COURSE_NOT_PUBLISHED.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -285,10 +288,9 @@ components:
         tags: [Courses]
         operationId: duplicateCourse
         summary: 'Nhân bản khóa học thành khóa nháp mới (UC-15 1b)'
-        description: 'Người gọi là người phụ trách của khóa mới. Sao chép thông tin, chương và bài (thành nháp), chủ đề, cấu hình quiz (bỏ thời gian mở/đóng), mốc câu hỏi giữa video và học liệu; không sao chép người học, lượt làm, kỳ thi, chứng chỉ. includeQuestionBank=false thì bỏ câu hỏi cố định của quiz và mốc giữa video. Điều kiện hoàn thành cần kỳ thi đổi về ALL_LESSONS.'
-        x-roles: [INSTRUCTOR]
+        description: 'Chỉ Quản lý đào tạo và Admin, từ mọi khóa họ xem được (22/12/2026). Người gọi là người phụ trách của khóa mới. Sao chép thông tin, chương và bài (thành nháp), chủ đề, cấu hình quiz (bỏ thời gian mở/đóng), mốc câu hỏi giữa video và học liệu; không sao chép người học, lượt làm, kỳ thi, chứng chỉ. includeQuestionBank=false thì bỏ câu hỏi cố định của quiz và mốc giữa video. Điều kiện hoàn thành cần kỳ thi đổi về ALL_LESSONS.'
+        x-roles: [TRAINING_MANAGER, ADMIN]
         x-uc: [UC-15]
-        x-scope: course
         x-db-table: content.*, bank.questions, bank.question_versions
         requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CourseDuplicateInput' } } } }
         responses:
@@ -303,7 +305,7 @@ components:
         tags: [Courses]
         operationId: setCourseInstructors
         summary: 'Đặt lại danh sách giảng viên phụ trách'
-        description: 'Chỉ người phụ trách chính hoặc Admin, người khác trả 403 NOT_COURSE_OWNER. Đúng một người isOwner. Người được thêm phải đang hoạt động và có vai trò Instructor hoặc Admin (400, field instructors, mã NOT_INSTRUCTOR).'
+        description: 'Chỉ người phụ trách chính hoặc Admin, người khác trả 403 NOT_COURSE_OWNER. Đúng một người isOwner. Người được thêm phải đang hoạt động và có vai trò Instructor, Quản lý đào tạo hoặc Admin (400, field instructors, mã NOT_INSTRUCTOR); người mới được giao làm phụ trách phải là Quản lý đào tạo hoặc Admin (mã NOT_TRAINING_MANAGER, 22/12/2026).'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -318,6 +320,80 @@ components:
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
           '412': { $ref: '../common.yaml#/components/responses/PreconditionFailed' }
+    coursePublishRequests:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      post:
+        tags: [Courses]
+        operationId: requestCoursePublishing
+        summary: 'Gửi yêu cầu xuất bản cho người phụ trách duyệt'
+        description: 'Bổ sung 22/12/2026. Người dạy khóa gửi khi đạt kiểm tra (422 PUBLISH_CHECK_FAILED như publishCourse). Đang có yêu cầu chờ → 409 PUBLISH_REQUEST_PENDING; khóa đã xuất bản không có gì mới → 409 NOTHING_TO_PUBLISH; khóa lưu trữ → 409 COURSE_ARCHIVED. Trong lúc chờ, chương và bài không sửa được (409 PUBLISH_REQUEST_PENDING ở saveOutline, updateLesson, video, slide); thông tin khóa và ngân hàng câu hỏi vẫn sửa được.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.course_publish_requests, ops.audit_logs
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublishRequestInput' } } } }
+        responses:
+          '201': { description: Đã gửi, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    publishRequestWithdraw:
+      parameters: [ { name: requestId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } } ]
+      post:
+        tags: [Courses]
+        operationId: withdrawPublishRequest
+        summary: 'Rút yêu cầu xuất bản để sửa tiếp'
+        description: 'Bổ sung 22/12/2026. Người dạy khóa. Yêu cầu đã được duyệt, từ chối hoặc rút → 409 REQUEST_NOT_PENDING.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-db-table: content.course_publish_requests, ops.audit_logs
+        responses:
+          '200': { description: Đã rút, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    publishRequestApprove:
+      parameters: [ { name: requestId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } } ]
+      post:
+        tags: [Courses]
+        operationId: approvePublishRequest
+        summary: 'Duyệt và xuất bản'
+        description: 'Bổ sung 22/12/2026. Chỉ người phụ trách (403 NOT_COURSE_OWNER). Như publishCourse; yêu cầu không còn chờ → 409 REQUEST_NOT_PENDING. note là ghi chú cho người gửi (tùy chọn).'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-db-table: content.course_publish_requests, content.courses, content.lessons, ops.audit_logs
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublishRequestInput' } } } }
+        responses:
+          '200': { description: Đã xuất bản, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    publishRequestReject:
+      parameters: [ { name: requestId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } } ]
+      post:
+        tags: [Courses]
+        operationId: rejectPublishRequest
+        summary: 'Từ chối yêu cầu xuất bản, kèm lý do'
+        description: 'Bổ sung 22/12/2026. Chỉ người phụ trách (403 NOT_COURSE_OWNER). Yêu cầu không còn chờ → 409 REQUEST_NOT_PENDING. Nội dung khóa mở lại để sửa.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-db-table: content.course_publish_requests, ops.audit_logs
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublishRejectInput' } } } }
+        responses:
+          '200': { description: Đã từ chối, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
     authoringOutline:
       parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
       get:
@@ -481,17 +557,50 @@ components:
             required: [userId, isOwner]
             properties:
               userId: { $ref: '../common.yaml#/components/schemas/Uuid' }
-              isOwner: { type: boolean, description: Đúng một người là phụ trách chính }
+              isOwner: { type: boolean, description: 'Đúng một người là phụ trách chính, phải là Quản lý đào tạo hoặc Admin' }
+    PublishRequestInput:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: [string, 'null'], maxLength: 1000 }
+    PublishRejectInput:
+      type: object
+      additionalProperties: false
+      required: [note]
+      properties:
+        note: { type: string, minLength: 1, maxLength: 1000, description: Lý do từ chối }
+    PublishRequestStatus: { type: string, enum: [PENDING, APPROVED, REJECTED, WITHDRAWN] }
+    PersonRef:
+      type: object
+      required: [id, fullName]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        fullName: { type: string }
+    PublishRequest:
+      type: object
+      x-db-table: content.course_publish_requests
+      required: [id, status, requestedBy, requestedAt, note, decidedBy, decidedAt, decisionNote]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        status: { $ref: '#/components/schemas/PublishRequestStatus' }
+        requestedBy: { $ref: '#/components/schemas/PersonRef' }
+        requestedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        note: { type: [string, 'null'] }
+        decidedBy: { oneOf: [ { $ref: '#/components/schemas/PersonRef' }, { type: 'null' } ], description: 'Người duyệt, từ chối hoặc rút' }
+        decidedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        decisionNote: { type: [string, 'null'], description: Lý do từ chối hoặc ghi chú khi duyệt }
+    CourseRole: { type: string, enum: [OWNER, INSTRUCTOR], description: 'OWNER: Quản lý đào tạo phụ trách khóa (Admin luôn là OWNER); INSTRUCTOR: người đào tạo được mời soạn nội dung (22/12/2026)' }
     AuthoringInstructor:
       type: object
       x-db-table: content.course_instructors
-      required: [id, fullName, email, departmentName, isOwner]
+      required: [id, fullName, email, departmentName, isOwner, canOwn]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         fullName: { type: string }
         email: { type: string }
         departmentName: { type: [string, 'null'] }
         isOwner: { type: boolean }
+        canOwn: { type: boolean, description: 'Quản lý đào tạo hoặc Admin: được làm người phụ trách (22/12/2026)' }
     CourseStatus: { type: string, enum: [DRAFT, PUBLISHED, ARCHIVED] }
     CourseInput:
       type: object
@@ -533,7 +642,7 @@ components:
     AuthoringCourseRow:
       type: object
       x-db-table: content.courses
-      required: [id, code, title, coverUrl, categoryName, lessonCount, status, hasUnpublishedChanges, selfEnrollEnabled, learnerCount, assignedCount, completedPct, approvedQuestionCount, updatedAt]
+      required: [id, code, title, coverUrl, categoryName, lessonCount, status, hasUnpublishedChanges, selfEnrollEnabled, learnerCount, assignedCount, completedPct, approvedQuestionCount, updatedAt, myRole, awaitingApproval]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         code: { type: string }
@@ -549,6 +658,8 @@ components:
         completedPct: { type: [number, 'null'], minimum: 0, maximum: 100, description: Tỉ lệ người học đã hoàn thành; null khi chưa có người học }
         approvedQuestionCount: { type: integer, description: Câu hỏi APPROVED của khóa }
         updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        myRole: { oneOf: [ { $ref: '#/components/schemas/CourseRole' }, { type: 'null' } ], description: null khi Quản lý đào tạo xem khóa không phải của mình (scope=ALL) }
+        awaitingApproval: { type: boolean, description: Có yêu cầu xuất bản đang chờ duyệt }
     AuthoringCoursesPage:
       type: object
       required: [items, page, totalCount, counts, stats]
@@ -558,12 +669,13 @@ components:
         totalCount: { type: integer, description: Tổng số khóa khớp mọi bộ lọc }
         counts:
           type: object
-          required: [all, published, draft, archived]
+          required: [all, published, draft, archived, awaitingApproval]
           properties:
             all: { type: integer }
             published: { type: integer }
             draft: { type: integer }
             archived: { type: integer }
+            awaitingApproval: { type: integer, description: Khóa có yêu cầu xuất bản đang chờ, mọi trạng thái }
         stats:
           type: object
           required: [publishedCount, unpublishedChangesCount, draftCount, activeLearnerCount, activeAssignedCount, completedPct]
@@ -585,7 +697,7 @@ components:
     AuthoringCourse:
       type: object
       x-db-table: content.courses
-      required: [id, slug, code, title, shortDescription, description, coverUrl, categoryId, level, estimatedMinutes, status, hasUnpublishedChanges, publishedAt, updatedAt, selfEnrollEnabled, selfEnrollScope, departmentIds, completionRule, finalExamId, exams, issuesCertificate, certificateValidityMonths, instructors, canManageInstructors, learnerCount, approvedQuestionCount, canDelete]
+      required: [id, slug, code, title, shortDescription, description, coverUrl, categoryId, level, estimatedMinutes, status, hasUnpublishedChanges, publishedAt, updatedAt, selfEnrollEnabled, selfEnrollScope, departmentIds, completionRule, finalExamId, exams, issuesCertificate, certificateValidityMonths, instructors, canManageInstructors, learnerCount, approvedQuestionCount, canDelete, myRole, publishRequest]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         slug: { type: string }
@@ -614,6 +726,8 @@ components:
         learnerCount: { type: integer, description: Enrollment ACTIVE + COMPLETED }
         approvedQuestionCount: { type: integer, description: Câu hỏi APPROVED của khóa }
         canDelete: { type: boolean, description: 'false khi đã từng có người học hoặc có kỳ thi (UC-15 6c)' }
+        myRole: { $ref: '#/components/schemas/CourseRole' }
+        publishRequest: { oneOf: [ { $ref: '#/components/schemas/PublishRequest' }, { type: 'null' } ], description: 'Yêu cầu xuất bản gần nhất, bất kể kết quả; null khi chưa từng có' }
     CourseLevel: { type: string, enum: [BASIC, INTERMEDIATE, ADVANCED] }
     EnrollmentType: { type: string, enum: [SELF, ASSIGNED] }
     EnrollmentStatus: { type: string, enum: [ACTIVE, COMPLETED, REMOVED] }

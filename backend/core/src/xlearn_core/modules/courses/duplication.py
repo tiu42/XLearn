@@ -49,13 +49,14 @@ from xlearn_core.common.db.models.content import (
     VideoCheckpoint,
 )
 from xlearn_core.common.draft_quiz import DraftSlot
-from xlearn_core.common.managed_courses import managed_course
+from xlearn_core.common.managed_courses import visible_to
 from xlearn_core.common.slide_decks import accepted, has_slides, newest_first
 from xlearn_core.modules.courses.authoring import new_code, new_slug, save
 from xlearn_core.modules.courses.authoring_repository import lock_names
 from xlearn_core.modules.courses.authoring_schemas import AuthoringCourse, CourseDuplicateInput
 from xlearn_shared.db_base import Base
 from xlearn_shared.ids import uuid7
+from xlearn_shared.problem import ProblemError
 
 type IdMap = dict[uuid.UUID, uuid.UUID]
 
@@ -74,8 +75,14 @@ async def _all[M](db: AsyncSession, query: Select[M]) -> Sequence[M]:
 async def duplicate_course(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: CourseDuplicateInput
 ) -> AuthoringCourse:
+    """By a training manager, from any course they may see (22/12/2026): a course of another
+    one makes a good starting point too."""
     await lock_names(db)  # before the row, in the same order everywhere
-    source = await managed_course(db, user, course_id, lock=True)
+    source: Course | None = await db.scalar(
+        select(Course).where(Course.id == course_id, visible_to(user)).with_for_update(of=Course)
+    )
+    if source is None:
+        raise ProblemError(404, "NOT_FOUND", "Không tìm thấy khóa học")
     course = _copy(
         source,
         id=uuid7(),

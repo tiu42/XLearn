@@ -42,7 +42,7 @@ def teaches(world: World, course_id: uuid.UUID) -> uuid.UUID:
 @pytest.fixture
 def teach(world: World) -> World:
     """The world, signed in as its instructor."""
-    with_role(world, world.instructor, "INSTRUCTOR")
+    with_role(world, world.instructor, "TRAINING_MANAGER")
     sign_in(world, "gv@x.internal")
     return world
 
@@ -283,7 +283,13 @@ def test_list_counts_filters_and_stats(teach: World) -> None:
     teach.enroll(old, user_id=people[3], status="ACTIVE")
 
     page = teach.get("/authoring/courses")
-    assert page["counts"] == {"all": 4, "published": 2, "draft": 1, "archived": 1}
+    assert page["counts"] == {
+        "all": 4,
+        "published": 2,
+        "draft": 1,
+        "archived": 1,
+        "awaitingApproval": 0,
+    }
     assert page["stats"] == {
         "publishedCount": 2,
         "unpublishedChangesCount": 1,
@@ -342,7 +348,11 @@ def test_preview_shows_drafts_and_writes_nothing(teach: World) -> None:
 
 
 def test_preview_is_for_who_teaches_the_course(teach: World) -> None:
+    """Or for any training manager (22/12/2026)."""
     other = teach.course("Của người khác")
+    assert teach.client.get(f"/authoring/courses/{other}/preview").status_code == 200
+    with_role(teach, teach.user("gv2@x.internal", "Lê Hai"), "INSTRUCTOR")
+    sign_in(teach, "gv2@x.internal")
     assert teach.client.get(f"/authoring/courses/{other}/preview").status_code == 404
 
 

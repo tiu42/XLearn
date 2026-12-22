@@ -26,6 +26,12 @@ async def list_departments(db: AsyncSession, *, include_inactive: bool) -> list[
 
 async def list_instructors(db: AsyncSession, q: str | None, *, limit: int) -> list[InstructorOut]:
     return [
-        InstructorOut(id=u.id, full_name=u.full_name, email=u.email, department_name=department)
-        for u, department in await repository.list_instructors(db, q, limit=limit)
+        InstructorOut(
+            id=u.id,
+            full_name=u.full_name,
+            email=u.email,
+            department_name=department,
+            can_own=can_own,
+        )
+        for u, department, can_own in await repository.list_instructors(db, q, limit=limit)
     ]

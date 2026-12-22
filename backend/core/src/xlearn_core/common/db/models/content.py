@@ -224,6 +224,36 @@ class CourseInstructor(Base):
     )
 
 
+class PublishRequestStatus(enum.StrEnum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class CoursePublishRequest(Base):
+    """An instructor asks the owner of the course to publish it (22/12/2026). At most one
+    PENDING per course; while it is pending the content of the course cannot change."""
+
+    __tablename__ = "course_publish_requests"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.courses.id"))
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    note: Mapped[str | None] = mapped_column(String(1000))
+    status: Mapped[PublishRequestStatus] = mapped_column(
+        pg_enum(PublishRequestStatus, "publish_request_status", "content"),
+        server_default=PublishRequestStatus.PENDING.value,
+    )
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(String(1000))
+
+
 class Module(Base):
     __tablename__ = "modules"
     __table_args__ = {"schema": "content"}

@@ -1,5 +1,9 @@
 """The courses an instructor manages (UC-15). Shared by the Courses module (editing), the
-Learning module (learners of a course) and the Lessons module (previewing, editing)."""
+Learning module (learners of a course) and the Lessons module (previewing, editing).
+
+Two levels since 22/12/2026: whoever teaches a course (``managed_by``) writes its content; only
+its owner, the training manager in charge (``owned_by``), creates, deletes, archives and
+publishes it, invites its instructors and assigns its learners. An admin passes both."""
 
 from __future__ import annotations
 
@@ -14,9 +18,11 @@ from xlearn_core.common.db.models.content import (
     ContentStatus,
     Course,
     CourseInstructor,
+    CoursePublishRequest,
     CourseStatus,
     Lesson,
     Module,
+    PublishRequestStatus,
 )
 from xlearn_core.common.slide_decks import waits_for_publishing
 from xlearn_shared.problem import ProblemError
@@ -32,6 +38,61 @@ def managed_by(user: CurrentUser) -> ColumnElement[bool]:
             select(CourseInstructor.course_id).where(CourseInstructor.user_id == user.user_id)
         ),
     )
+
+
+def owned_by(user: CurrentUser) -> ColumnElement[bool]:
+    """Courses the user owns, or all for an admin (22/12/2026)."""
+    if "ADMIN" in user.roles:
+        return Course.deleted_at.is_(None)
+    return and_(
+        Course.deleted_at.is_(None),
+        Course.id.in_(
+            select(CourseInstructor.course_id).where(
+                CourseInstructor.user_id == user.user_id, CourseInstructor.is_owner
+            )
+        ),
+    )
+
+
+def visible_to(user: CurrentUser) -> ColumnElement[bool]:
+    """Courses the user may list and preview: a training manager sees every course, to follow
+    the others' (22/12/2026); anyone else those they teach."""
+    if {"TRAINING_MANAGER", "ADMIN"} & user.roles:
+        return Course.deleted_at.is_(None)
+    return managed_by(user)
+
+
+def not_owner() -> ProblemError:
+    return ProblemError(
+        403, "NOT_COURSE_OWNER", "Chỉ quản lý đào tạo phụ trách khóa mới làm được việc này"
+    )
+
+
+async def owns(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> bool:
+    if "ADMIN" in user.roles:
+        return True
+    return bool(
+        await db.scalar(
+            select(
+                exists().where(
+                    CourseInstructor.course_id == course_id,
+                    CourseInstructor.user_id == user.user_id,
+                    CourseInstructor.is_owner,
+                )
+            )
+        )
+    )
+
+
+async def owned_course(
+    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, *, lock: bool = False
+) -> Course:
+    """404 for a course the user does not teach, 403 NOT_COURSE_OWNER for one they teach but
+    do not own."""
+    course = await managed_course(db, user, course_id, lock=lock)
+    if not await owns(db, user, course.id):
+        raise not_owner()
+    return course
 
 
 async def managed_course(
@@ -63,8 +124,35 @@ async def lock_content(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID
     return course
 
 
-async def managed_lesson(db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID) -> Lesson:
-    """A lesson of a course the user manages, published or not; archived ones are gone."""
+async def pending_request(db: AsyncSession, course_id: uuid.UUID) -> CoursePublishRequest | None:
+    request: CoursePublishRequest | None = await db.scalar(
+        select(CoursePublishRequest).where(
+            CoursePublishRequest.course_id == course_id,
+            CoursePublishRequest.status == PublishRequestStatus.PENDING,
+        )
+    )
+    return request
+
+
+async def lock_for_editing(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> Course:
+    """``lock_content``, for changing the chapters and lessons: refused while a request to
+    publish them waits (409 PUBLISH_REQUEST_PENDING), so the owner publishes what was asked
+    for (22/12/2026). The information of the course and its question bank stay open."""
+    course = await lock_content(db, user, course_id)
+    if await pending_request(db, course.id):
+        raise ProblemError(
+            409,
+            "PUBLISH_REQUEST_PENDING",
+            "Khóa học đang chờ duyệt xuất bản, rút yêu cầu để sửa tiếp",
+        )
+    return course
+
+
+async def managed_lesson(
+    db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID, *, visible: bool = False
+) -> Lesson:
+    """A lesson of a course the user manages, published or not; archived ones are gone.
+    ``visible``: of any course the user may preview (``visible_to``)."""
     lesson: Lesson | None = await db.scalar(
         select(Lesson)
         .join(Module, Module.id == Lesson.module_id)
@@ -73,7 +161,7 @@ async def managed_lesson(db: AsyncSession, user: CurrentUser, lesson_id: uuid.UU
             Lesson.id == lesson_id,
             Lesson.status != ContentStatus.ARCHIVED,
             Module.status != ContentStatus.ARCHIVED,
-            managed_by(user),
+            visible_to(user) if visible else managed_by(user),
         )
     )
     if lesson is None:

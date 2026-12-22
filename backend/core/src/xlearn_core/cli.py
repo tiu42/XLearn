@@ -26,12 +26,13 @@ from xlearn_shared.ids import uuid7
 DEV_PASSWORD = "Hoc-tap-moi-ngay-2026"
 DEV_USERS: list[tuple[str, str, list[AppRole], bool]] = [
     ("admin@x.internal", "Quản trị viên", [AppRole.ADMIN], False),
-    ("instructor@x.internal", "Trần Giảng Viên", [AppRole.INSTRUCTOR], False),
+    # A training manager: owns the sample courses and exams (22/12/2026).
+    ("instructor@x.internal", "Trần Giảng Viên", [AppRole.TRAINING_MANAGER], False),
     ("learner@x.internal", "Nguyễn Minh Anh", [], False),
     ("multi@x.internal", "Lê Đa Vai Trò", [AppRole.INSTRUCTOR, AppRole.ADMIN], False),
     # Must change the password at first login (UC-01 6a).
     ("newbie@x.internal", "Phạm Nhân Viên Mới", [], True),
-    # People to assign to courses (UC-15 step 7), and one more to share a course with.
+    # People to assign to courses (UC-15 step 7), and an instructor invited to two of them.
     ("instructor2@x.internal", "Hoàng Thu Trang", [AppRole.INSTRUCTOR], False),
     ("an.le@x.internal", "Lê Hoài An", [], False),
     ("binh.vu@x.internal", "Vũ Thanh Bình", [], False),

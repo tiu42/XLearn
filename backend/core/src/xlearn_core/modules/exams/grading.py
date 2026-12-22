@@ -324,7 +324,7 @@ async def publish_results(
 ) -> AuthoringExam:
     """UC-20 step 6. Publishing again is harmless."""
     now = now_utc()
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     if exam.status == ExamStatus.DRAFT:
         raise ProblemError(409, "EXAM_NOT_PUBLISHED", "Kỳ thi chưa xuất bản")
     affected = await attempts.submit_due(db, exam, now)
@@ -341,7 +341,7 @@ async def publish_results(
     await attempts.publish_results(db, exam, now)
     if first_time:
         audit.record(db, user.user_id, "exam.publish_results", "exam", exam.id)
-    return await commit(db, redis, await save(db, exam), affected)
+    return await commit(db, redis, await save(db, user, exam), affected)
 
 
 # ---------- Extra attempts and time (6d)
@@ -353,7 +353,7 @@ async def set_override(
     """Replaces what the candidate had. Extra minutes also reach an attempt in progress, never
     past the closing time."""
     now = now_utc()
-    exam = await managed(db, user, exam_id, lock=True)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
     if exam.status != ExamStatus.PUBLISHED:
         raise ProblemError(409, "EXAM_NOT_PUBLISHED", "Kỳ thi chưa xuất bản hoặc đã lưu trữ")
     if not await repository.is_candidate(db, exam.id, data.user_id):

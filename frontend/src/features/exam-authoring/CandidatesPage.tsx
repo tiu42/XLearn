@@ -22,7 +22,14 @@ import {
   type ExamPerson,
 } from './api'
 import { examError, isConflict, isLocked } from './errors'
-import { ConflictNotice, ExamHeader, ExamPage, LockedNotice, type ExamPageProps } from './ExamPage'
+import {
+  ConflictNotice,
+  ExamHeader,
+  ExamPage,
+  LockedNotice,
+  OwnerOnlyNotice,
+  type ExamPageProps,
+} from './ExamPage'
 
 type Course = { id: string; title: string; candidateCount: number }
 type Targets = { courses: Course[]; departmentIds: string[]; people: ExamPerson[] }
@@ -56,7 +63,9 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
   const [saved] = useState(() => toTargets(exam))
   const [targets, setTargets] = useState(saved)
   const { failure, clear, showError } = useSaveFailure()
-  const locked = isLocked(exam)
+  /** Candidates are the owner's to choose (22/12/2026). */
+  const owner = exam.myRole === 'OWNER'
+  const locked = isLocked(exam) || !owner
   const isDirty = JSON.stringify(idsOf(targets)) !== JSON.stringify(idsOf(saved))
   const change = (patch: Partial<Targets>) => setTargets((now) => ({ ...now, ...patch }))
 
@@ -79,12 +88,15 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
       <SaveFailedToast failure={failure} title="Chưa lưu được thí sinh" onClose={clear} />
       <LeaveGuard isDirty={() => isDirty} of="danh sách thí sinh" />
       <ExamHeader exam={exam} notice={notice} setNotice={setNotice} isDirty={isDirty}>
-        <form onSubmit={(event) => void submit(event)}>
-          <Button type="submit" size="m" disabled={locked || save.isPending || !isDirty}>
-            {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
-          </Button>
-        </form>
+        {owner ? (
+          <form onSubmit={(event) => void submit(event)}>
+            <Button type="submit" size="m" disabled={locked || save.isPending || !isDirty}>
+              {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
+            </Button>
+          </form>
+        ) : null}
       </ExamHeader>
+      {owner ? null : <OwnerOnlyNotice what="Danh sách thí sinh" />}
       <ConflictNotice error={save.error} reload={reload} />
       <LockedNotice exam={exam} />
       <p className="mb-4 text-sm" aria-live="polite">

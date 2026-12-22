@@ -62,6 +62,10 @@ paths:
   /courses/{courseId}/outline: { $ref: './paths/courses.yaml#/components/pathItems/courseOutline' }
   /courses/{courseId}/duplicate: { $ref: './paths/courses.yaml#/components/pathItems/courseDuplicate' }
   /courses/{courseId}/instructors: { $ref: './paths/courses.yaml#/components/pathItems/courseInstructors' }
+  /courses/{courseId}/publish-requests: { $ref: './paths/courses.yaml#/components/pathItems/coursePublishRequests' }
+  /course-publish-requests/{requestId}/withdraw: { $ref: './paths/courses.yaml#/components/pathItems/publishRequestWithdraw' }
+  /course-publish-requests/{requestId}/approve: { $ref: './paths/courses.yaml#/components/pathItems/publishRequestApprove' }
+  /course-publish-requests/{requestId}/reject: { $ref: './paths/courses.yaml#/components/pathItems/publishRequestReject' }
   /courses/{courseId}/learners: { $ref: './paths/learning.yaml#/components/pathItems/courseLearners' }
   /courses/{courseId}/assignable-users: { $ref: './paths/learning.yaml#/components/pathItems/assignableUsers' }
   /courses/{courseId}/assignments: { $ref: './paths/learning.yaml#/components/pathItems/courseAssignments' }
@@ -120,6 +124,7 @@ paths:
   /exams/{examId}/questions: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsQuestions' }
   /exam-candidates/search: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examCandidatesSearch' }
   /exams/{examId}/assignees: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsAssignees' }
+  /exams/{examId}/instructors: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsInstructors' }
   /exams/{examId}/publish: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsPublish' }
   /exams/{examId}/open: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsOpen' }
   /exams/{examId}/close: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsClose' }

@@ -10,7 +10,7 @@ from pydantic import ConfigDict, EmailStr, Field
 
 from xlearn_core.common.schemas import ApiModel
 
-Role = Literal["LEARNER", "INSTRUCTOR", "ADMIN"]
+Role = Literal["LEARNER", "INSTRUCTOR", "TRAINING_MANAGER", "ADMIN"]
 
 
 class LoginRequest(ApiModel):

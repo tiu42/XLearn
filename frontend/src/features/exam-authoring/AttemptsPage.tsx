@@ -300,7 +300,7 @@ function Row({
                 </Button>
               )
             })}
-          {exam.state === 'ARCHIVED' ? null : (
+          {exam.state === 'ARCHIVED' || exam.myRole !== 'OWNER' ? null : (
             <Button
               variant="ghost"
               size="s"

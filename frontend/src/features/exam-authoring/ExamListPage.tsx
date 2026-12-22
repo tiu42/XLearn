@@ -67,9 +67,12 @@ function Stats({ stats }: { stats: AuthoringExamsPage['stats'] | undefined }) {
 
 /** SCR-I10 Kỳ thi (UC-20). Figma 349:18729. An admin sees every exam here. */
 export function ExamListPage({
+  manager,
   search,
   onSearchChange,
 }: {
+  /** A training manager: creates exams (22/12/2026). */
+  manager: boolean
   search: ExamsSearch
   onSearchChange: (patch: Partial<ExamsSearch>) => void
 }) {
@@ -85,14 +88,14 @@ export function ExamListPage({
   )
   const courses = useQuery(authoringCoursesQuery({ limit: 100 }))
   const exams = query.data?.items
-  const createButton = (
+  const createButton = manager ? (
     <Button asChild size="m">
       <Link to="/teach/exams/new">
         <Plus aria-hidden />
         Tạo kỳ thi
       </Link>
     </Button>
-  )
+  ) : undefined
   const header = (
     <div className="flex flex-wrap items-start justify-between gap-x-4">
       <PageHeader title="Kỳ thi" description="Tạo đề, gán thí sinh, chấm bài và công bố điểm." />
@@ -112,7 +115,11 @@ export function ExamListPage({
         <EmptyState
           icon={<ClipboardCheck />}
           title="Bạn chưa phụ trách kỳ thi nào"
-          description="Tạo kỳ thi đầu tiên. Kỳ thi mới là bản nháp, thí sinh chưa thấy."
+          description={
+            manager
+              ? 'Tạo kỳ thi đầu tiên. Kỳ thi mới là bản nháp, thí sinh chưa thấy.'
+              : 'Kỳ thi của các khóa bạn soạn, hoặc kỳ thi bạn được mời, sẽ hiện ở đây.'
+          }
           action={createButton}
         />
       </>

@@ -47,7 +47,7 @@ from xlearn_core.common.lesson_completion import recount_course
 from xlearn_core.common.managed_courses import (
     content_changed,
     has_unpublished_changes,
-    lock_content,
+    lock_for_editing,
     managed_course,
 )
 from xlearn_core.common.slide_decks import newest_first
@@ -361,7 +361,7 @@ async def save_outline(
 ) -> AuthoringOutline:
     """The chapters and lessons as the instructor wants them, all of it or nothing (21/12/2026).
     What is not named goes (6a), what is not known is new, an archived lesson named comes back."""
-    course = await lock_content(db, user, course_id)
+    course = await lock_for_editing(db, user, course_id)
     before = await _view(db, course)
     if if_match.removeprefix("W/") != etag(before):
         raise ProblemError(412, "PRECONDITION_FAILED", "Nội dung khóa vừa được sửa ở nơi khác")

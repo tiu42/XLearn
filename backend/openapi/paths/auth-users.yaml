@@ -110,7 +110,7 @@ components:
         tags: [Users]
         operationId: listInstructors
         summary: 'Người có thể phụ trách khóa học, theo tên'
-        description: 'Tài khoản đang hoạt động có vai trò Instructor hoặc Admin.'
+        description: 'Tài khoản đang hoạt động có vai trò Instructor, Quản lý đào tạo hoặc Admin.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-db-table: core.users, core.user_roles
@@ -126,12 +126,13 @@ components:
     Instructor:
       type: object
       x-db-table: core.users
-      required: [id, fullName, email, departmentName]
+      required: [id, fullName, email, departmentName, canOwn]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         fullName: { type: string }
         email: { type: string }
         departmentName: { type: [string, 'null'] }
+        canOwn: { type: boolean, description: 'Quản lý đào tạo hoặc Admin: được giao làm người phụ trách khóa, kỳ thi (22/12/2026)' }
     Department:
       type: object
       x-db-table: core.departments

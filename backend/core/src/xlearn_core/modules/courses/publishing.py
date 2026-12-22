@@ -26,11 +26,13 @@ from xlearn_core.common.db.models.content import (
     CheckpointStatus,
     ContentStatus,
     Course,
+    CoursePublishRequest,
     CourseStatus,
     Lesson,
     LessonRevision,
     LessonType,
     Module,
+    PublishRequestStatus,
     Resource,
     ResourceKind,
     SlideDeckStatus,
@@ -39,7 +41,14 @@ from xlearn_core.common.db.models.content import (
 from xlearn_core.common.db.models.learning import Enrollment, LessonProgress, ProgressStatus
 from xlearn_core.common.draft_checkpoints import CheckpointContent, DraftCheckpoint
 from xlearn_core.common.lesson_completion import recount_course
-from xlearn_core.common.managed_courses import content_changed, lock_content, managed_course
+from xlearn_core.common.managed_courses import (
+    content_changed,
+    lock_content,
+    managed_course,
+    not_owner,
+    owns,
+    pending_request,
+)
 from xlearn_core.common.question_content import QuestionContent, columns_of
 from xlearn_core.modules.courses.authoring import view_of
 from xlearn_core.modules.courses.authoring_schemas import AuthoringCourse
@@ -73,21 +82,8 @@ def _issue(issue: Issue) -> PublishIssue:
     )
 
 
-async def publish_course(
-    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID
-) -> AuthoringCourse:
-    course = await lock_content(db, user, course_id)
-    if course.status == CourseStatus.ARCHIVED:
-        raise ProblemError(409, "COURSE_ARCHIVED", "Khóa học đang được lưu trữ")
-    # Learners finish the request they are in, then wait. In id order, like every other writer
-    # of progress.
-    await db.execute(
-        select(Enrollment.id)
-        .where(Enrollment.course_id == course.id)
-        .order_by(Enrollment.id)
-        .with_for_update()
-    )
-    result = await check(db, course)
+def refuse_if_blocked(result: Check) -> None:
+    """422 PUBLISH_CHECK_FAILED, one error per issue (UC-15 6a)."""
     if result.blocking:
         raise ProblemError(
             422,
@@ -101,6 +97,36 @@ async def publish_course(
                 for issue in result.blocking
             ],
         )
+
+
+async def publish_course(
+    db: AsyncSession,
+    user: CurrentUser,
+    course_id: uuid.UUID,
+    *,
+    request_id: uuid.UUID | None = None,
+    note: str | None = None,
+) -> AuthoringCourse:
+    """By the owner only (22/12/2026). A request to publish that waits is approved by it;
+    ``request_id``: only if that one still waits (409 REQUEST_NOT_PENDING)."""
+    course = await lock_content(db, user, course_id)
+    if not await owns(db, user, course.id):
+        raise not_owner()
+    request = await pending_request(db, course.id)
+    if request_id is not None and (request is None or request.id != request_id):
+        raise ProblemError(409, "REQUEST_NOT_PENDING", "Yêu cầu này đã được xử lý")
+    if course.status == CourseStatus.ARCHIVED:
+        raise ProblemError(409, "COURSE_ARCHIVED", "Khóa học đang được lưu trữ")
+    # Learners finish the request they are in, then wait. In id order, like every other writer
+    # of progress.
+    await db.execute(
+        select(Enrollment.id)
+        .where(Enrollment.course_id == course.id)
+        .order_by(Enrollment.id)
+        .with_for_update()
+    )
+    result = await check(db, course)
+    refuse_if_blocked(result)
 
     now: datetime = (await db.scalars(select(func.clock_timestamp()))).one()
     before = course.status
@@ -118,7 +144,12 @@ async def publish_course(
         course.published_by = user.user_id
     await recount_course(db, course, now)
     await content_changed(db, course)
-    _record(db, user, course, before, result, changed)
+    if request:
+        request.status = PublishRequestStatus.APPROVED
+        request.decided_by = user.user_id
+        request.decided_at = now
+        request.decision_note = note
+    _record(db, user, course, before, result, changed, request)
     await db.flush()
     view = await view_of(db, user, course)
     await db.commit()
@@ -132,6 +163,7 @@ def _record(
     before: CourseStatus,
     result: Check,
     changed: list[Lesson],
+    request: CoursePublishRequest | None,
 ) -> None:
     ready = {lesson.id for lesson in result.ready}
     audit.record(
@@ -147,6 +179,7 @@ def _record(
             "skippedLessonIds": [
                 str(lesson.id) for lesson in result.lessons if lesson.id not in ready
             ],
+            "requestId": str(request.id) if request else None,
         },
     )
 

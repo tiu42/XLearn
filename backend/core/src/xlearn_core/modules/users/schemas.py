@@ -21,3 +21,5 @@ class InstructorOut(ApiModel):
     full_name: str
     email: str
     department_name: str | None
+    # A training manager or an admin: may be made the owner of a course or an exam.
+    can_own: bool

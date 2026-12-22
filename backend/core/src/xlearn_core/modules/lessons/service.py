@@ -94,9 +94,10 @@ def _slide(row: Row[Slide, str]) -> SlideLearnerView:
 async def preview_lesson(
     db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID
 ) -> LessonPreview:
-    """UC-15 step 5: any lesson of a course the user manages, its draft when it has one.
-    Nothing is written, no order of lessons is kept and the video can be moved freely."""
-    lesson = await managed_lesson(db, user, lesson_id)
+    """UC-15 step 5: any lesson of a course the user may preview (a training manager: any
+    course), its draft when it has one. Nothing is written, no order of lessons is kept and the
+    video can be moved freely."""
+    lesson = await managed_lesson(db, user, lesson_id, visible=True)
     revision_id = lesson.draft_revision_id or lesson.published_revision_id
     revision = await repository.find_revision(db, revision_id) if revision_id else None
     video = None

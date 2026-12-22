@@ -53,13 +53,15 @@ async def get_current_user(
 
 
 def require_roles(*roles: str) -> Callable[..., Awaitable[CurrentUser]]:
-    """Minimum role (x-roles). Admin passes every role check (2.1: technical rights)."""
+    """Minimum role (x-roles). Admin passes every role check (2.1: technical rights); a training
+    manager passes the Instructor's (22/12/2026)."""
     wanted = frozenset(roles)
 
     async def dependency(
         user: Annotated[CurrentUser, Depends(get_current_user)],
     ) -> CurrentUser:
-        if "LEARNER" in wanted or "ADMIN" in user.roles or wanted & user.roles:
+        held = user.roles | ({"INSTRUCTOR"} if "TRAINING_MANAGER" in user.roles else set())
+        if "LEARNER" in wanted or "ADMIN" in user.roles or wanted & held:
             return user
         raise ProblemError(403, "FORBIDDEN", "Bạn không có quyền thực hiện thao tác này")
 

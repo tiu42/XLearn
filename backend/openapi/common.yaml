@@ -88,7 +88,7 @@ components:
         hasMore: { type: boolean }
     Role:
       type: string
-      enum: [LEARNER, INSTRUCTOR, ADMIN]
+      enum: [LEARNER, INSTRUCTOR, TRAINING_MANAGER, ADMIN]
     Problem:
       type: object
       description: RFC 9457 + mở rộng của Xlearn (8.3)

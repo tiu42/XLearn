@@ -1,6 +1,6 @@
 import type { LinkProps } from '@tanstack/react-router'
 
-import type { Me } from '@/features/auth/api'
+import { hasRole, type Me } from '@/features/auth/api'
 
 export type Space = 'learn' | 'teach' | 'admin'
 
@@ -27,6 +27,10 @@ export const SPACES: SpaceInfo[] = [
 /** Spaces the user's roles open. Admin can open the Teaching space too (2.1). */
 export function spacesOf(me: Me): SpaceInfo[] {
   return SPACES.filter(
-    (s) => !s.needs || me.roles.includes(s.needs) || me.roles.includes('ADMIN'),
+    (s) => !s.needs || hasRole(me, s.needs) || me.roles.includes('ADMIN'),
+  ).map((s) =>
+    s.id === 'teach' && me.roles.includes('TRAINING_MANAGER')
+      ? { ...s, role: 'Training Manager', description: 'Quản lý đào tạo' }
+      : s,
   )
 }

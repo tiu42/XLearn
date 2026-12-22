@@ -18,7 +18,7 @@ from test_video_lesson_api import MINUTE, give_video, video_lesson
 
 @pytest.fixture
 def teach(world: World) -> World:
-    with_role(world, world.instructor, "INSTRUCTOR")
+    with_role(world, world.instructor, "TRAINING_MANAGER")
     sign_in(world, "gv@x.internal")
     return world
 
@@ -205,10 +205,23 @@ def test_duplicate_drops_the_exam_rule(teach: World) -> None:
     assert copy["exams"] == []
 
 
-def test_duplicate_only_own_courses(teach: World) -> None:
-    assert duplicate(teach, teach.course("Của người khác")).status_code == 404
+def test_duplicate_is_for_training_managers(teach: World) -> None:
+    """From any course they may see (22/12/2026); an instructor does not copy courses."""
+    other = duplicate(teach, teach.course("Của người khác"))
+    assert other.status_code == 201
+    assert other.json()["myRole"] == "OWNER"
     mine = teaches(teach, teach.course("A"))
     assert duplicate(teach, mine, title="ab").status_code == 400
+    invited = teach.user("gv2@x.internal", "Lê Hai")
+    with_role(teach, invited, "INSTRUCTOR")
+    teach.execute(
+        "INSERT INTO content.course_instructors (course_id, user_id, is_owner, assigned_by) "
+        "VALUES (:c, :u, false, :u)",
+        c=mine,
+        u=invited,
+    )
+    sign_in(teach, "gv2@x.internal")
+    assert duplicate(teach, mine).status_code == 403
     sign_in(teach, "minh.anh@x.internal")
     assert duplicate(teach, mine).status_code == 403
 
@@ -227,6 +240,10 @@ def test_change_instructors(teach: World) -> None:
     course = teaches(teach, teach.course("A"))
     second = teach.user("gv2@x.internal", "Lê Hai", department_id=teach.it)
     with_role(teach, second, "INSTRUCTOR")
+    # Only a training manager can be handed the course.
+    refused = set_instructors(teach, course, second, teach.instructor)
+    assert refused.json()["errors"][0]["code"] == "NOT_TRAINING_MANAGER"
+    with_role(teach, second, "TRAINING_MANAGER")
 
     res = set_instructors(teach, course, teach.instructor, second)
     assert res.status_code == 200, res.text
@@ -235,11 +252,13 @@ def test_change_instructors(teach: World) -> None:
         ("Lê Hai", False),
     ]
     assert res.json()["canManageInstructors"] is True
+    assert res.json()["myRole"] == "OWNER"
     assert set_instructors(teach, course, second, etag='"cũ"'.encode().hex()).status_code == 412
 
     # Hands the course over, and may no longer change who teaches it.
     handed = set_instructors(teach, course, second, teach.instructor)
     assert handed.json()["canManageInstructors"] is False
+    assert handed.json()["myRole"] == "INSTRUCTOR"
     refused = set_instructors(teach, course, teach.instructor)
     assert (refused.status_code, refused.json()["code"]) == (403, "NOT_COURSE_OWNER")
 
@@ -319,8 +338,12 @@ def test_preview_video_and_slides(teach: World) -> None:
 
 
 def test_preview_only_own_lessons(teach: World) -> None:
+    """A training manager previews any course's lessons; an instructor only theirs."""
     [lesson] = teach.lessons(teach.course("Của người khác"), "PUBLISHED")
     path = f"/authoring/lessons/{lesson}/preview"
+    assert teach.client.get(path).status_code == 200
+    with_role(teach, teach.user("gv2@x.internal", "Lê Hai"), "INSTRUCTOR")
+    sign_in(teach, "gv2@x.internal")
     assert teach.client.get(path).status_code == 404
     sign_in(teach, "minh.anh@x.internal")
     assert teach.client.get(path).status_code == 403

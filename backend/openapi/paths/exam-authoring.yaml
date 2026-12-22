@@ -60,9 +60,9 @@ components:
         - Exams
         operationId: createExam
         summary: Tạo kỳ thi ở trạng thái nháp (UC-20 bước 2)
-        description: courseId chỉ chọn được lúc tạo; bỏ trống là kỳ thi không gắn khóa, lấy câu hỏi từ mọi khóa người tạo phụ trách. requireSeb = true thì sinh luôn tệp .seb.
+        description: 'Chỉ Quản lý đào tạo và Admin (22/12/2026). courseId chỉ chọn được lúc tạo, phải là khóa người gọi phụ trách (403 NOT_COURSE_OWNER); bỏ trống là kỳ thi không gắn khóa, có ngân hàng câu hỏi riêng, người tạo là người phụ trách. requireSeb = true thì sinh luôn tệp .seb.'
         x-roles:
-        - INSTRUCTOR
+        - TRAINING_MANAGER
         - ADMIN
         x-uc:
         - UC-20
@@ -238,7 +238,7 @@ components:
         - Exams
         operationId: setExamAssignees
         summary: Đặt thí sinh theo khóa, phòng ban, từng người (UC-20 bước 4)
-        description: Thay toàn bộ. Cần If-Match. Thí sinh là hợp của các đối tượng, không trùng; phòng ban gồm cả cấp dưới, khóa gồm người học ACTIVE/COMPLETED. Nhóm người dùng chờ UC-22. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Thay toàn bộ. Cần If-Match. Thí sinh là hợp của các đối tượng, không trùng; phòng ban gồm cả cấp dưới, khóa gồm người học ACTIVE/COMPLETED. Nhóm người dùng chờ UC-22. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -279,13 +279,58 @@ components:
             $ref: ../common.yaml#/components/responses/PreconditionFailed
           '422':
             $ref: ../common.yaml#/components/responses/UnprocessableEntity
+    examsInstructors:
+      put:
+        tags:
+        - Exams
+        operationId: setExamInstructors
+        summary: Đặt lại người soạn đề và chấm của kỳ thi không gắn khóa
+        description: 'Bổ sung 22/12/2026. Chỉ người phụ trách kỳ thi hoặc Admin (403 NOT_EXAM_OWNER). Kỳ thi của khóa → 409 EXAM_HAS_COURSE (đổi người dạy ở khóa). Cần If-Match. Đúng một người isOwner, phải là Quản lý đào tạo hoặc Admin (400 NOT_TRAINING_MANAGER); người được thêm phải có vai trò Instructor, Quản lý đào tạo hoặc Admin và đang hoạt động (400 NOT_INSTRUCTOR).'
+        x-roles:
+        - INSTRUCTOR
+        - ADMIN
+        x-uc:
+        - UC-20
+        x-no-ai: true
+        parameters:
+        - name: examId
+          in: path
+          required: true
+          schema:
+            $ref: ../common.yaml#/components/schemas/Uuid
+        - $ref: ../common.yaml#/components/parameters/IfMatch
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                $ref: ./courses.yaml#/components/schemas/InstructorsInput
+        responses:
+          '200':
+            description: Đã đổi
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/AuthoringExam'
+          '400':
+            $ref: ../common.yaml#/components/responses/BadRequest
+          '401':
+            $ref: ../common.yaml#/components/responses/Unauthorized
+          '403':
+            $ref: ../common.yaml#/components/responses/Forbidden
+          '404':
+            $ref: ../common.yaml#/components/responses/NotFound
+          '409':
+            $ref: ../common.yaml#/components/responses/Conflict
+          '412':
+            $ref: ../common.yaml#/components/responses/PreconditionFailed
     examsPublish:
       post:
         tags:
         - Exams
         operationId: publishExam
         summary: Xuất bản kỳ thi (UC-20 bước 5)
-        description: Chỉ từ DRAFT (khác → 409 EXAM_NOT_DRAFT). Thiếu câu, không có thí sinh hoặc giờ đóng đã qua → 422 EXAM_NOT_READY kèm errors (code của ExamIssueCode).
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Chỉ từ DRAFT (khác → 409 EXAM_NOT_DRAFT). Thiếu câu, không có thí sinh hoặc giờ đóng đã qua → 422 EXAM_NOT_READY kèm errors (code của ExamIssueCode).'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -321,7 +366,7 @@ components:
         - Exams
         operationId: openExam
         summary: Mở kỳ thi ngay (UC-20 bước 5)
-        description: Ghi giờ hiện tại vào openAt. Kỳ thi đã đóng thì mở lại, closeAt về null; lượt đã bị nộp khi đóng vẫn là đã nộp. Đang mở → 409 EXAM_ALREADY_OPEN.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Ghi giờ hiện tại vào openAt. Kỳ thi đã đóng thì mở lại, closeAt về null; lượt đã bị nộp khi đóng vẫn là đã nộp. Đang mở → 409 EXAM_ALREADY_OPEN.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -357,7 +402,7 @@ components:
         - Exams
         operationId: closeExam
         summary: Đóng kỳ thi ngay (UC-20 bước 5)
-        description: Ghi giờ hiện tại vào closeAt và nộp mọi lượt đang làm. Không đang mở → 409 EXAM_NOT_OPEN.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Ghi giờ hiện tại vào closeAt và nộp mọi lượt đang làm. Không đang mở → 409 EXAM_NOT_OPEN.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -391,7 +436,7 @@ components:
         - Exams
         operationId: archiveExam
         summary: Lưu trữ kỳ thi
-        description: Thí sinh không còn thấy, trừ người đã làm (vẫn xem được kết quả). Đang mở → 409 EXAM_ALREADY_OPEN; là kỳ thi cuối khóa → 409 EXAM_IN_USE.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Thí sinh không còn thấy, trừ người đã làm (vẫn xem được kết quả). Đang mở → 409 EXAM_ALREADY_OPEN; là kỳ thi cuối khóa → 409 EXAM_IN_USE.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -425,7 +470,7 @@ components:
         - Exams
         operationId: unarchiveExam
         summary: Bỏ lưu trữ kỳ thi
-        description: Trở lại PUBLISHED với giờ mở, đóng cũ.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Trở lại PUBLISHED với giờ mở, đóng cũ.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -491,7 +536,7 @@ components:
         - Exams
         operationId: generateSebConfig
         summary: Sinh lại tệp .seb và Config Key (UC-20 2a)
-        description: Tệp mở trang kỳ thi ở toàn màn hình; Config Key tính theo thuật toán của SEB và lưu ở exams.seb_config_key. Thay cả tệp đã tải lên. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Tệp mở trang kỳ thi ở toàn màn hình; Config Key tính theo thuật toán của SEB và lưu ở exams.seb_config_key. Thay cả tệp đã tải lên. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -524,7 +569,7 @@ components:
         - Exams
         operationId: uploadSebConfig
         summary: Tải lên tệp .seb tự cấu hình (UC-20 2a)
-        description: Thân request là nội dung tệp, tối đa 1 MB (413 SEB_FILE_TOO_LARGE). Không phải tệp .seb → 422 SEB_FILE_INVALID; tệp mã hóa → 422 SEB_FILE_ENCRYPTED; chưa bật gửi khóa trong header → 422 SEB_KEYS_NOT_SENT.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Thân request là nội dung tệp, tối đa 1 MB (413 SEB_FILE_TOO_LARGE). Không phải tệp .seb → 422 SEB_FILE_INVALID; tệp mã hóa → 422 SEB_FILE_ENCRYPTED; chưa bật gửi khóa trong header → 422 SEB_KEYS_NOT_SENT.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -656,7 +701,7 @@ components:
         - Exams
         operationId: publishExamResults
         summary: Công bố điểm (UC-20 bước 6)
-        description: Còn câu chờ chấm → 409 PENDING_GRADING kèm pendingAnswerCount. Cấp chứng chỉ cho người đạt, xét hoàn thành khóa có kỳ thi cuối khóa. Gọi lại không cấp trùng.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Còn câu chờ chấm → 409 PENDING_GRADING kèm pendingAnswerCount. Cấp chứng chỉ cho người đạt, xét hoàn thành khóa có kỳ thi cuối khóa. Gọi lại không cấp trùng.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -690,7 +735,7 @@ components:
         - Exams
         operationId: setExamOverride
         summary: Cấp thêm lượt, thêm thời gian cho một thí sinh (UC-20 6a)
-        description: Thay giá trị cũ của người đó, bắt buộc lý do, ghi audit_logs. Phút thêm áp dụng cả lượt đang làm, không quá closeAt. Không phải thí sinh → 404.
+        description: 'Chỉ người phụ trách kỳ thi (403 NOT_EXAM_OWNER, 22/12/2026). Thay giá trị cũ của người đó, bắt buộc lý do, ghi audit_logs. Phút thêm áp dụng cả lượt đang làm, không quá closeAt. Không phải thí sinh → 404.'
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -929,6 +974,13 @@ components:
           type: boolean
         canDelete:
           type: boolean
+        myRole:
+          $ref: ./courses.yaml#/components/schemas/CourseRole
+        instructors:
+          type: array
+          items:
+            $ref: ./courses.yaml#/components/schemas/AuthoringInstructor
+          description: 'Kỳ thi của khóa: người dạy khóa (đổi ở khóa học). Kỳ thi không gắn khóa: người được mời soạn đề và chấm, người phụ trách đứng đầu (22/12/2026).'
         issues:
           items:
             $ref: '#/components/schemas/ExamIssue'
@@ -972,6 +1024,8 @@ components:
       - pendingGradingCount
       - isFinalExam
       - canDelete
+      - myRole
+      - instructors
       - issues
     CandidateState:
       type: string

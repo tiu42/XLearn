@@ -78,6 +78,7 @@ export function CourseForm({
   course,
   cover,
   onChangeInstructors,
+  ownerFields = true,
 }: {
   form: UseFormReturn<CourseValues>
   /** The course being edited; none while creating one. */
@@ -85,6 +86,8 @@ export function CourseForm({
   cover: ReactNode
   /** Left out when the user may not (only the owner and admins). */
   onChangeInstructors?: () => void
+  /** False for an invited instructor: self-enrolment and certificates are read-only. */
+  ownerFields?: boolean
 }) {
   const uid = useId()
   const { control, register } = form
@@ -313,99 +316,107 @@ export function CourseForm({
           {cover}
         </FormCard>
 
-        <FormCard
-          title="Cho phép tự đăng ký"
-          hint="Khóa hiện trong Danh mục khóa học và người học tự tham gia được."
-          action={
-            <Controller
-              control={control}
-              name="selfEnrollEnabled"
-              render={({ field }) => (
-                <Switch
-                  ref={field.ref}
-                  aria-label="Cho phép tự đăng ký"
-                  className="mt-0.5"
-                  checked={field.value}
-                  onBlur={field.onBlur}
-                  onCheckedChange={field.onChange}
-                />
-              )}
-            />
-          }
-        >
-          {selfEnroll ? (
-            <>
-              <FormField id={id('scope')} label="Đối tượng được tự đăng ký">
-                <Select id={id('scope')} {...register('selfEnrollScope')}>
-                  <option value="COMPANY">Toàn công ty</option>
-                  <option value="DEPARTMENTS">Chỉ các phòng ban được chọn</option>
+        {/* Who may join and what they get: the owner's (22/12/2026). */}
+        <fieldset disabled={!ownerFields} className="contents">
+          {ownerFields ? null : (
+            <p className="text-[13px] leading-5 text-muted-foreground">
+              Tự đăng ký và chứng chỉ do quản lý đào tạo phụ trách khóa thiết lập.
+            </p>
+          )}
+          <FormCard
+            title="Cho phép tự đăng ký"
+            hint="Khóa hiện trong Danh mục khóa học và người học tự tham gia được."
+            action={
+              <Controller
+                control={control}
+                name="selfEnrollEnabled"
+                render={({ field }) => (
+                  <Switch
+                    ref={field.ref}
+                    aria-label="Cho phép tự đăng ký"
+                    className="mt-0.5"
+                    checked={field.value}
+                    onBlur={field.onBlur}
+                    onCheckedChange={field.onChange}
+                  />
+                )}
+              />
+            }
+          >
+            {selfEnroll ? (
+              <>
+                <FormField id={id('scope')} label="Đối tượng được tự đăng ký">
+                  <Select id={id('scope')} {...register('selfEnrollScope')}>
+                    <option value="COMPANY">Toàn công ty</option>
+                    <option value="DEPARTMENTS">Chỉ các phòng ban được chọn</option>
+                  </Select>
+                </FormField>
+                {scope === 'DEPARTMENTS' ? (
+                  <Controller
+                    control={control}
+                    name="departmentIds"
+                    render={({ field }) => (
+                      <div className="flex flex-col gap-1.5">
+                        <DepartmentPicker
+                          ref={field.ref}
+                          label="Phòng ban được tự đăng ký"
+                          value={field.value}
+                          onChange={field.onChange}
+                          invalid={Boolean(errors.departmentIds)}
+                          describedBy={id('departments')}
+                        />
+                        <p
+                          id={id('departments')}
+                          className={cn(
+                            'text-[13px] leading-5 text-muted-foreground',
+                            errors.departmentIds && 'text-destructive',
+                          )}
+                        >
+                          {errors.departmentIds?.message ??
+                            'Chọn một phòng ban là gồm cả các phòng ban trực thuộc.'}
+                        </p>
+                      </div>
+                    )}
+                  />
+                ) : null}
+              </>
+            ) : null}
+          </FormCard>
+
+          <FormCard
+            title="Cấp chứng chỉ khi hoàn thành"
+            hint="Thay đổi chỉ áp dụng cho chứng chỉ cấp sau này."
+            action={
+              <Controller
+                control={control}
+                name="issuesCertificate"
+                render={({ field }) => (
+                  <Switch
+                    ref={field.ref}
+                    aria-label="Cấp chứng chỉ khi hoàn thành"
+                    className="mt-0.5"
+                    checked={field.value}
+                    onBlur={field.onBlur}
+                    onCheckedChange={field.onChange}
+                  />
+                )}
+              />
+            }
+          >
+            {certificate ? (
+              <FormField id={id('validity')} label="Thời hạn chứng chỉ">
+                <Select id={id('validity')} {...register('certificateValidityMonths')}>
+                  <option value="">Vô thời hạn</option>
+                  {validity.map((n) => (
+                    <option key={n} value={n}>
+                      {n} tháng
+                    </option>
+                  ))}
                 </Select>
               </FormField>
-              {scope === 'DEPARTMENTS' ? (
-                <Controller
-                  control={control}
-                  name="departmentIds"
-                  render={({ field }) => (
-                    <div className="flex flex-col gap-1.5">
-                      <DepartmentPicker
-                        ref={field.ref}
-                        label="Phòng ban được tự đăng ký"
-                        value={field.value}
-                        onChange={field.onChange}
-                        invalid={Boolean(errors.departmentIds)}
-                        describedBy={id('departments')}
-                      />
-                      <p
-                        id={id('departments')}
-                        className={cn(
-                          'text-[13px] leading-5 text-muted-foreground',
-                          errors.departmentIds && 'text-destructive',
-                        )}
-                      >
-                        {errors.departmentIds?.message ??
-                          'Chọn một phòng ban là gồm cả các phòng ban trực thuộc.'}
-                      </p>
-                    </div>
-                  )}
-                />
-              ) : null}
-            </>
-          ) : null}
-        </FormCard>
-
-        <FormCard
-          title="Cấp chứng chỉ khi hoàn thành"
-          hint="Thay đổi chỉ áp dụng cho chứng chỉ cấp sau này."
-          action={
-            <Controller
-              control={control}
-              name="issuesCertificate"
-              render={({ field }) => (
-                <Switch
-                  ref={field.ref}
-                  aria-label="Cấp chứng chỉ khi hoàn thành"
-                  className="mt-0.5"
-                  checked={field.value}
-                  onBlur={field.onBlur}
-                  onCheckedChange={field.onChange}
-                />
-              )}
-            />
-          }
-        >
-          {certificate ? (
-            <FormField id={id('validity')} label="Thời hạn chứng chỉ">
-              <Select id={id('validity')} {...register('certificateValidityMonths')}>
-                <option value="">Vô thời hạn</option>
-                {validity.map((n) => (
-                  <option key={n} value={n}>
-                    {n} tháng
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-          ) : null}
-        </FormCard>
+            ) : null}
+          </FormCard>
+        </fieldset>
       </div>
     </div>
   )

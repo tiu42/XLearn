@@ -15,13 +15,11 @@ from xlearn_core.common.db.models.content import (
     Category,
     ContentStatus,
     Course,
-    CourseInstructor,
     CourseLevel,
     Lesson,
     Module,
     QuizSlot,
 )
-from xlearn_core.common.db.models.core import Department, User
 from xlearn_core.common.db.models.learning import (
     Enrollment,
     EnrollmentStatus,
@@ -29,6 +27,7 @@ from xlearn_core.common.db.models.learning import (
     LessonProgress,
     ProgressStatus,
 )
+from xlearn_core.common.instructors import InstructorRow, course_instructors
 from xlearn_core.common.pagination import Cursor, after
 
 
@@ -163,15 +162,6 @@ async def count_quiz_questions(db: AsyncSession, course_id: uuid.UUID) -> dict[u
     return {lesson_id: count for lesson_id, count in rows}
 
 
-async def list_instructors(
-    db: AsyncSession, course_id: uuid.UUID
-) -> list[tuple[User, str | None, bool]]:
+async def list_instructors(db: AsyncSession, course_id: uuid.UUID) -> list[InstructorRow]:
     """With department names and whether they own the course, the owner first."""
-    rows = await db.execute(
-        select(User, Department.name, CourseInstructor.is_owner)
-        .join(CourseInstructor, CourseInstructor.user_id == User.id)
-        .outerjoin(Department, Department.id == User.department_id)
-        .where(CourseInstructor.course_id == course_id)
-        .order_by(CourseInstructor.is_owner.desc(), CourseInstructor.assigned_at, User.id)
-    )
-    return [(user, department, is_owner) for user, department, is_owner in rows]
+    return await course_instructors(db, course_id)

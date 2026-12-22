@@ -50,17 +50,25 @@ const TEXT: Record<
 
 const ITEM = 'gap-2.5 px-2.5 py-2'
 
-/** "⋯": preview and duplicate, then archive, restore or delete, each asked about first (UC-15). */
+/**
+ * "⋯": preview and duplicate, then archive, restore or delete, each asked about first (UC-15).
+ * Duplicating is for a training manager, the rest for the course's owner (22/12/2026).
+ */
 export function CourseActionsMenu({
   course,
   canDelete,
+  owner,
+  canDuplicate,
   withPreview = false,
   hasUnsavedChanges,
   onDone,
   className,
 }: {
-  course: DuplicableCourse & { status: CourseStatus }
+  /** `editable` false: the course is only seen, not taught (a training manager's "Tất cả"). */
+  course: DuplicableCourse & { status: CourseStatus; editable?: boolean }
   canDelete: boolean
+  owner: boolean
+  canDuplicate: boolean
   /** The edit page has its own button, for what is in the form. */
   withPreview?: boolean
   hasUnsavedChanges?: boolean
@@ -78,6 +86,8 @@ export function CourseActionsMenu({
   const [duplicating, setDuplicating] = useState(false)
   /** A new form each time it opens. */
   const [copies, setCopies] = useState(0)
+
+  if (!withPreview && !owner && !canDuplicate) return null
 
   function ask(next: CourseAction) {
     mutation.reset()
@@ -106,43 +116,48 @@ export function CourseActionsMenu({
               Xem trước
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem
-            className={ITEM}
-            onSelect={() => {
-              setCopies(copies + 1)
-              setDuplicating(true)
-            }}
-          >
-            <Copy />
-            Nhân bản
-          </DropdownMenuItem>
-          {course.status === 'PUBLISHED' ? (
+          {canDuplicate ? (
+            <DropdownMenuItem
+              className={ITEM}
+              onSelect={() => {
+                setCopies(copies + 1)
+                setDuplicating(true)
+              }}
+            >
+              <Copy />
+              Nhân bản
+            </DropdownMenuItem>
+          ) : null}
+          {owner && course.status === 'PUBLISHED' ? (
             <DropdownMenuItem className={ITEM} onSelect={() => ask('archive')}>
               <Archive />
               Lưu trữ
             </DropdownMenuItem>
           ) : null}
-          {course.status === 'ARCHIVED' ? (
+          {owner && course.status === 'ARCHIVED' ? (
             <DropdownMenuItem className={ITEM} onSelect={() => ask('unarchive')}>
               <ArchiveRestore />
               Khôi phục
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem
-            variant="destructive"
-            className={ITEM}
-            disabled={!canDelete}
-            onSelect={() => ask('delete')}
-          >
-            <Trash2 />
-            {canDelete ? 'Xóa' : 'Xóa (đã có người học hoặc kỳ thi)'}
-          </DropdownMenuItem>
+          {owner ? (
+            <DropdownMenuItem
+              variant="destructive"
+              className={ITEM}
+              disabled={!canDelete}
+              onSelect={() => ask('delete')}
+            >
+              <Trash2 />
+              {canDelete ? 'Xóa' : 'Xóa (đã có người học hoặc kỳ thi)'}
+            </DropdownMenuItem>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
 
       {previewing ? (
         <SavedCoursePreview
           course={course}
+          editable={course.editable}
           onBack={() => {
             setPreviewing(false)
             setTimeout(() => trigger.current?.focus({ preventScroll: true }))
