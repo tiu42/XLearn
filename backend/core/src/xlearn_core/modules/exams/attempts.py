@@ -19,7 +19,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import certificates, question_grading
+from xlearn_core.common import certificates, lesson_completion, question_grading
 from xlearn_core.common.db.models.bank import QuestionType
 from xlearn_core.common.db.models.exam import (
     Exam,
@@ -85,10 +85,11 @@ async def start(
     """The attempt in progress if there is one (4b), else a new one; and whether it is new.
     The caller commits."""
     now = now_utc()
+    check_seb((await find_exam(db, exam_id, user_id, now)).exam, seb)
+    await repository.lock_candidate(db, exam_id, user_id)
+    await repository.share_exam(db, exam_id)
     found = await find_exam(db, exam_id, user_id, now)
     exam = found.exam
-    check_seb(exam, seb)
-    await repository.lock_candidate(db, exam.id, user_id)
 
     attempts = await repository.my_attempts(db, exam.id, user_id)
     current = next((a for a in attempts if a.status == ExamAttemptStatus.IN_PROGRESS), None)
@@ -279,8 +280,9 @@ async def submit(
 ) -> None:
     """Grades every question automatically. A SHORT_TEXT answer that matches no accepted answer
     waits for the instructor (6a): the attempt is PENDING_GRADING, without score or result,
-    until UC-20 grades it. A passed attempt gives the exam's certificate if the results are
-    already published (UC-13). The caller holds the attempt FOR UPDATE and commits."""
+    until UC-20 grades it. A passed attempt gives the exam's certificate (UC-13) and may finish
+    the course, if the results are already published. The caller holds the attempt FOR UPDATE and
+    commits."""
     total = Decimal(0)
     pending = False
     for row in await repository.list_paper(db, attempt.id):
@@ -328,8 +330,41 @@ async def submit(
         attempt.score = total
         attempt.passed = passed(total, attempt.max_score or Decimal(0), exam.pass_score_pct)
     await db.flush()
-    if attempt.status == ExamAttemptStatus.GRADED:
+    if attempt.passed:
         await certificates.issue_for_exam(db, exam, attempt, submitted_at)
+        await lesson_completion.finish_by_exam(db, exam, [attempt.user_id], submitted_at)
+
+
+async def submit_due(db: AsyncSession, exam: Exam, now: datetime) -> list[uuid.UUID]:
+    """Every attempt at the exam whose time is up, submitted as it was; whose they were. For the
+    instructor's side: before the exam changes, and when it is closed by hand. The caller
+    commits, then refreshes the exam lock of those users."""
+    due = [
+        attempt
+        for attempt in await repository.lock_in_progress(db, exam.id)
+        if now >= deadline(attempt, exam)
+    ]
+    for attempt in due:
+        await expire_if_due(db, exam, attempt, now)
+    return [attempt.user_id for attempt in due]
+
+
+async def running(db: AsyncSession, exam: Exam) -> list[uuid.UUID]:
+    """Who has an attempt at the exam in progress."""
+    return [attempt.user_id for attempt in await repository.lock_in_progress(db, exam.id)]
+
+
+async def publish_results(db: AsyncSession, exam: Exam, now: datetime) -> None:
+    """Every graded attempt shows its score from now on, passed ones give their certificate and
+    may finish the course (UC-20 step 6). Again later: only what is missing. The caller holds
+    the exam and commits."""
+    if exam.results_published_at is None or exam.results_published_at > now:
+        exam.results_published_at = now
+        await db.flush()
+    passed_attempts = await repository.list_passed(db, exam.id)
+    for attempt in passed_attempts:
+        await certificates.issue_for_exam(db, exam, attempt, now)
+    await lesson_completion.finish_by_exam(db, exam, {a.user_id for a in passed_attempts}, now)
 
 
 def passed(score: Decimal, max_score: Decimal, pass_score_pct: Decimal) -> bool:

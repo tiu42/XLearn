@@ -50,7 +50,8 @@ Tài khoản dev (`seed-dev`), mật khẩu chung `Hoc-tap-moi-ngay-2026`:
 Hà Nội) đã tham gia 6 khóa. Chạy lại không tạo trùng. Ảnh của các bài slide mẫu được tải lên SeaweedFS (:8333).
 
 Tải video lên bài học cần Content Worker đang chạy và FFmpeg (`ffmpeg`, `ffprobe`) trong PATH, hoặc đặt
-`XL_AI_FFMPEG_PATH`, `XL_AI_FFPROBE_PATH` trong `backend/.env`.
+`XL_AI_FFMPEG_PATH`, `XL_AI_FFPROBE_PATH` trong `backend/.env`. Bài slide hiện chỉ nhận tệp PDF; Content Worker
+vẫn biết chuyển PPTX bằng LibreOffice, nhưng API chưa nhận PPTX cho tới khi LibreOffice được đóng gói cùng worker.
 
 Mở web từ máy khác (demo trong LAN): đặt `XL_CORE_S3_PUBLIC_URL=http://<IP máy chạy>:8333` trong
 `backend/.env` để trình duyệt tải được ảnh slide.

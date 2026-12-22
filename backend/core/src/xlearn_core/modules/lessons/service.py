@@ -8,6 +8,7 @@ import uuid
 from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import draft_quiz
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import LessonType, Slide
 from xlearn_core.common.db.models.learning import ProgressStatus
@@ -113,7 +114,7 @@ async def preview_lesson(
         if lesson.type == LessonType.SLIDES
         else []
     )
-    quiz = await repository.find_quiz(db, lesson.id) if lesson.type == LessonType.QUIZ else None
+    quiz = await draft_quiz.current(db, lesson) if lesson.type == LessonType.QUIZ else None
     return LessonPreview(
         lesson=LessonLearnerView(
             id=lesson.id,
@@ -139,14 +140,14 @@ async def preview_lesson(
         ),
         slides=[_slide(row) for row in slides],
         quiz=QuizPreview(
-            question_count=quiz[1],
-            total_points=float(quiz[2]),
-            pass_score=float(quiz[0].pass_score),
-            time_limit_minutes=quiz[0].time_limit_minutes,
-            max_attempts=quiz[0].max_attempts,
-            grading_method=quiz[0].grading_method,
-            opens_at=quiz[0].opens_at,
-            closes_at=quiz[0].closes_at,
+            question_count=len(quiz.slots),
+            total_points=float(quiz.total_points),
+            pass_score=float(quiz.settings.pass_score),
+            time_limit_minutes=quiz.settings.time_limit_minutes,
+            max_attempts=quiz.settings.max_attempts,
+            grading_method=quiz.settings.grading_method,
+            opens_at=quiz.settings.opens_at,
+            closes_at=quiz.settings.closes_at,
         )
         if quiz
         else None,

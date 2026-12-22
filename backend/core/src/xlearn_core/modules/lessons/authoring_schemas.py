@@ -8,10 +8,12 @@ from typing import Any, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
-from xlearn_core.common.db.models.content import ContentStatus, LessonType
+from xlearn_core.common.db.models.content import ContentStatus, LessonType, SlideDeckStatus
 from xlearn_core.common.draft_checkpoints import CheckpointContent, DraftCheckpoint
+from xlearn_core.common.draft_quiz import QuizDraft
 from xlearn_core.common.media import MediaAssetView
 from xlearn_core.common.schemas import ApiModel, ContentTitle
+from xlearn_core.modules.quizzes.authoring_schemas import AuthoringQuiz
 
 
 class AuthoringCheckpoint(ApiModel):
@@ -62,6 +64,7 @@ class AuthoringLesson(ApiModel):
     video: MediaAssetView | None
     published_video: MediaAssetView | None
     checkpoints: list[AuthoringCheckpoint]
+    quiz: AuthoringQuiz | None
     updated_at: datetime
 
 
@@ -83,6 +86,7 @@ class LessonPatch(ApiModel):
     body: dict[str, Any] | None = None
     allow_seek_forward: bool | None = None
     checkpoints: list[DraftCheckpoint] | None = None  # the whole list
+    quiz: QuizDraft | None = None  # settings and questions
 
     @model_validator(mode="after")
     def _null_only_where_allowed(self) -> Self:
@@ -90,3 +94,36 @@ class LessonPatch(ApiModel):
             if getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         return self
+
+
+class LessonSlidesInput(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    media_id: uuid.UUID
+
+
+class AuthoringSlide(ApiModel):
+    position: int
+    image_url: str
+    text_content: str
+    speaker_notes: str | None  # only for instructors (Q-59)
+
+
+class AuthoringSlideDeck(ApiModel):
+    id: uuid.UUID
+    version: int
+    status: SlideDeckStatus
+    source: MediaAssetView | None  # the uploaded file
+    slides: list[AuthoringSlide]  # empty until it has been processed
+
+
+class PublishedSlideDeck(ApiModel):
+    id: uuid.UUID
+    version: int
+    original_filename: str | None
+    slide_count: int
+
+
+class LessonSlides(ApiModel):
+    deck: AuthoringSlideDeck | None  # the newest: the draft, else what learners have
+    published: PublishedSlideDeck | None

@@ -9,14 +9,15 @@ never changes once it is ready.
 from __future__ import annotations
 
 import uuid
-from collections import defaultdict
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, and_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import draft_checkpoints
+from xlearn_core.common import draft_checkpoints, draft_quiz
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.bank import (
     Question,
@@ -35,10 +36,10 @@ from xlearn_core.common.db.models.content import (
     CourseTag,
     Lesson,
     LessonRevision,
+    LessonType,
     Module,
     Quiz,
     QuizSlot,
-    QuizSlotKind,
     Resource,
     ResourceKind,
     Slide,
@@ -47,7 +48,9 @@ from xlearn_core.common.db.models.content import (
     Topic,
     VideoCheckpoint,
 )
+from xlearn_core.common.draft_quiz import DraftSlot
 from xlearn_core.common.managed_courses import managed_course
+from xlearn_core.common.slide_decks import accepted, has_slides, newest_first
 from xlearn_core.modules.courses.authoring import new_code, new_slug, save
 from xlearn_core.modules.courses.authoring_repository import lock_names
 from xlearn_core.modules.courses.authoring_schemas import AuthoringCourse, CourseDuplicateInput
@@ -229,6 +232,7 @@ async def _copy_lessons(
             published_revision_id=None,
             draft_revision_id=None,
             draft_checkpoints=None,  # _copy_checkpoints
+            draft_quiz=None,  # _copy_quizzes
         )
         for lesson in originals
     }
@@ -279,7 +283,8 @@ async def _copy_lessons(
 
 
 async def _copy_lesson_media(db: AsyncSession, user: CurrentUser, lessons: IdMap) -> None:
-    """Videos and attachments, and the slides learners see (or the latest draft of them)."""
+    """Videos and attachments, and the slides learners see (or the newest of a lesson they do not
+    have yet, once it has its pages)."""
     for resource in await _all(db, select(Resource).where(Resource.lesson_id.in_(lessons))):
         db.add(_copy(resource, id=uuid7(), lesson_id=lessons[resource.lesson_id]))
 
@@ -287,12 +292,17 @@ async def _copy_lesson_media(db: AsyncSession, user: CurrentUser, lessons: IdMap
     for deck in await _all(
         db,
         select(SlideDeck)
-        .distinct(SlideDeck.lesson_id)
-        .where(SlideDeck.lesson_id.in_(lessons), SlideDeck.status != SlideDeckStatus.SUPERSEDED)
+        .ext(distinct_on(SlideDeck.lesson_id))
+        .join(Lesson, Lesson.id == SlideDeck.lesson_id)
+        .where(
+            SlideDeck.lesson_id.in_(lessons),
+            SlideDeck.status != SlideDeckStatus.SUPERSEDED,
+            has_slides,
+        )
         .order_by(
             SlideDeck.lesson_id,
-            (SlideDeck.status == SlideDeckStatus.ACCEPTED).desc(),
-            SlideDeck.version.desc(),
+            and_(Lesson.status != ContentStatus.DRAFT, accepted).desc(),
+            *newest_first,
         ),
     ):
         decks[deck.id] = uuid7()
@@ -314,44 +324,48 @@ async def _copy_lesson_media(db: AsyncSession, user: CurrentUser, lessons: IdMap
 async def _copy_quizzes(
     db: AsyncSession, user: CurrentUser, lessons: IdMap, topics: IdMap, questions: IdMap
 ) -> None:
-    """Without its dates, which belong to the last run of the course. A fixed question goes
-    away with its slot when it was not copied."""
-    slots: dict[uuid.UUID, list[QuizSlot]] = defaultdict(list)
-    for slot in await _all(
-        db,
-        select(QuizSlot).where(QuizSlot.lesson_id.in_(lessons)).order_by(QuizSlot.position),
+    """What learners have, or the draft of a quiz they do not have yet, like the video. Without
+    its dates, which belong to the last run of the course. A fixed question goes away with its
+    slot when it was not copied."""
+    copies: dict[uuid.UUID, list[DraftSlot]] = {}
+    for lesson in await _all(
+        db, select(Lesson).where(Lesson.id.in_(lessons), Lesson.type == LessonType.QUIZ)
     ):
-        if slot.kind == QuizSlotKind.QUESTION:
-            if slot.question_id not in questions:
-                continue
-        elif slot.topic_id not in topics:
-            continue
-        slots[slot.lesson_id].append(slot)
-
-    for quiz in await _all(db, select(Quiz).where(Quiz.lesson_id.in_(lessons))):
-        kept = slots[quiz.lesson_id]
-        db.add(
-            _copy(
-                quiz,
-                lesson_id=lessons[quiz.lesson_id],
-                opens_at=None,
-                closes_at=None,
-                # Still within reach of the questions left.
-                pass_score=min(quiz.pass_score, sum(slot.points for slot in kept)),
-                updated_by=user.user_id,
-            )
+        quiz = (
+            await draft_quiz.current(db, lesson)
+            if lesson.status == ContentStatus.DRAFT
+            else await draft_quiz.published(db, lesson.id)
         )
+        if quiz is None:
+            continue
+        kept = [
+            slot
+            for slot in quiz.slots
+            if (slot.question_id in questions if slot.question_id else slot.topic_id in topics)
+        ]
+        copies[lesson.id] = kept
+        settings = {
+            **quiz.settings.model_dump(),
+            "opens_at": None,
+            "closes_at": None,
+            # Still within reach of the questions left.
+            "pass_score": min(
+                quiz.settings.pass_score, sum((slot.points for slot in kept), Decimal(0))
+            ),
+        }
+        db.add(Quiz(lesson_id=lessons[lesson.id], updated_by=user.user_id, **settings))
     await db.flush()
-    for lesson_id, kept in slots.items():
+    for lesson_id, kept in copies.items():
         for position, slot in enumerate(kept, start=1):
             db.add(
-                _copy(
-                    slot,
+                QuizSlot(
                     id=uuid7(),
                     lesson_id=lessons[lesson_id],
                     position=position,
+                    kind=slot.kind,
                     question_id=questions[slot.question_id] if slot.question_id else None,
                     topic_id=topics[slot.topic_id] if slot.topic_id else None,
+                    points=slot.points,
                 )
             )
 

@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
+import { CircleAlert } from 'lucide-react'
 
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Pill } from '@/components/app/course/Pill'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 
 import type { AuthoringCourse } from './api'
 import { STATUS_LABEL, STATUS_TONE, updatedLabel } from './format'
@@ -34,8 +36,18 @@ export function CourseHeader({
             </span>
           }
         />
-        <div className="mb-6 flex items-center gap-3">{children}</div>
+        <div className="mb-6 flex flex-wrap items-center gap-3">{children}</div>
       </div>
+      {course.status === 'PUBLISHED' && course.hasUnpublishedChanges ? (
+        <Alert role="note" variant="warning" className="mb-5">
+          <CircleAlert />
+          <AlertDescription className="text-[13px] leading-5">
+            <strong className="block font-semibold">Bạn đang sửa bản nháp</strong>
+            Người học vẫn thấy bản đã xuất bản. Bài mới và nội dung vừa sửa chỉ đến người học khi
+            bạn xuất bản lại ở tab Nội dung.
+          </AlertDescription>
+        </Alert>
+      ) : null}
     </>
   )
 }

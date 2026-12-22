@@ -1,5 +1,6 @@
-"""Lesson progress and what finishing a lesson does to the course (UC-05, UC-06, UC-08).
-Shared by the Learning module (learning events) and the Quizzes module (quiz attempts)."""
+"""Lesson progress, and when a course is finished: by its lessons, by its final exam or by both
+(UC-05, UC-06, UC-08, UC-20). Shared by the Learning module (learning events), the Quizzes module
+(quiz attempts) and the Exams module (results)."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from xlearn_core.common.db.models.content import (
     Lesson,
     Module,
 )
+from xlearn_core.common.db.models.exam import Exam, ExamAttempt, ExamAttemptStatus
 from xlearn_core.common.db.models.learning import (
     Enrollment,
     EnrollmentStatus,
@@ -110,7 +112,10 @@ async def _update_course_progress(db: AsyncSession, opened: OpenLesson, now: dat
     if enrollment.status == EnrollmentStatus.COMPLETED:
         return
     done, total = await count_for_completion(db, enrollment)
-    await _set_course_progress(db, enrollment, opened.course, done, total, now)
+    passed = await _passed_final_exam(db, opened.course, [enrollment.user_id], now)
+    await _set_course_progress(
+        db, enrollment, opened.course, done, total, now, exam_passed=enrollment.user_id in passed
+    )
 
 
 async def recount_course(db: AsyncSession, course: Course, now: datetime) -> None:
@@ -129,24 +134,109 @@ async def recount_course(db: AsyncSession, course: Course, now: datetime) -> Non
             .execution_options(populate_existing=True)
         )
     ).all()
-    lessons = await _counted_lessons(db, course.id)
-    if not lessons:
+    await _evaluate(db, course, enrollments, now)
+
+
+async def finish_by_exam(
+    db: AsyncSession, exam: Exam, user_ids: Collection[uuid.UUID], now: datetime
+) -> None:
+    """After the results of ``exam`` were published, or an attempt was graded once they are:
+    completes the course it is the final exam of, for those who now meet its rule."""
+    if not user_ids or exam.results_published_at is None or exam.results_published_at > now:
         return
+    await db.flush()
+    courses = (
+        await db.scalars(
+            select(Course)
+            .where(
+                Course.final_exam_id == exam.id,
+                Course.completion_rule != CompletionRule.ALL_LESSONS,
+                Course.status != CourseStatus.DRAFT,
+            )
+            .order_by(Course.id)
+        )
+    ).all()
+    for course in courses:
+        enrollments = (
+            await db.scalars(
+                select(Enrollment)
+                .where(
+                    Enrollment.course_id == course.id,
+                    Enrollment.user_id.in_(user_ids),
+                    Enrollment.status == EnrollmentStatus.ACTIVE,
+                )
+                .order_by(Enrollment.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        await _evaluate(db, course, enrollments, now)
+
+
+async def _passed_final_exam(
+    db: AsyncSession, course: Course, user_ids: Collection[uuid.UUID], now: datetime
+) -> set[uuid.UUID]:
+    """Who passed the final exam of the course in some attempt, as far as published results
+    tell. Not asked when the rule needs no exam."""
+    if course.completion_rule == CompletionRule.ALL_LESSONS or course.final_exam_id is None:
+        return set()
+    rows = await db.scalars(
+        select(ExamAttempt.user_id)
+        .join(Exam, Exam.id == ExamAttempt.exam_id)
+        .where(
+            Exam.id == course.final_exam_id,
+            Exam.results_published_at <= now,
+            ExamAttempt.user_id.in_(user_ids),
+            ExamAttempt.status == ExamAttemptStatus.GRADED,
+            ExamAttempt.passed.is_(True),
+        )
+        .distinct()
+    )
+    return set(rows)
+
+
+async def _evaluate(
+    db: AsyncSession, course: Course, enrollments: Collection[Enrollment], now: datetime
+) -> None:
+    lessons = await _counted_lessons(db, course.id)
+    if not enrollments or (not lessons and course.completion_rule != CompletionRule.PASS_EXAM):
+        return
+    passed = await _passed_final_exam(db, course, [e.user_id for e in enrollments], now)
     counts = await db.execute(
         _count_done(lessons).add_columns(LessonProgress.user_id).group_by(LessonProgress.user_id)
     )
     done = {user_id: count for count, user_id in counts}
     for enrollment in enrollments:
         await _set_course_progress(
-            db, enrollment, course, done.get(enrollment.user_id, 0), len(lessons), now
+            db,
+            enrollment,
+            course,
+            done.get(enrollment.user_id, 0),
+            len(lessons),
+            now,
+            exam_passed=enrollment.user_id in passed,
         )
 
 
 async def _set_course_progress(
-    db: AsyncSession, enrollment: Enrollment, course: Course, done: int, total: int, now: datetime
+    db: AsyncSession,
+    enrollment: Enrollment,
+    course: Course,
+    done: int,
+    total: int,
+    now: datetime,
+    *,
+    exam_passed: bool,
 ) -> None:
-    enrollment.progress_pct = round(Decimal(100 * done) / total, 2)
-    if done == total and course.completion_rule == CompletionRule.ALL_LESSONS:
+    """The progress is that of the lessons, whatever the rule."""
+    if total:
+        enrollment.progress_pct = round(Decimal(100 * done) / total, 2)
+    finished = {
+        CompletionRule.ALL_LESSONS: done == total,
+        CompletionRule.PASS_EXAM: exam_passed,
+        CompletionRule.ALL_LESSONS_AND_EXAM: done == total and exam_passed,
+    }[course.completion_rule]
+    if finished:
         enrollment.status = EnrollmentStatus.COMPLETED
         enrollment.completed_at = now
         await certificates.issue_for_course(db, enrollment.user_id, course, now)

@@ -31,6 +31,8 @@ tags:
     description: Tải video lên object storage và theo dõi xử lý (UC-16 2a)
   - name: Enrollment & Progress
     description: Khóa học của tôi (UC-02), tự tham gia khóa (UC-04), sự kiện học (UC-06), chứng chỉ của tôi (UC-13)
+  - name: Question Bank
+    description: Ngân hàng câu hỏi của khóa, topic, nhập Excel/CSV (UC-19)
   - name: Quizzes
     description: Làm quiz kiểu Moodle (UC-08) và câu hỏi giữa video (UC-05). Không gọi AI
   - name: Exams
@@ -51,6 +53,8 @@ paths:
   /courses: { $ref: './paths/courses.yaml#/components/pathItems/courses' }
   /courses/{courseId}: { $ref: './paths/courses.yaml#/components/pathItems/courseById' }
   /courses/{courseId}/cover: { $ref: './paths/courses.yaml#/components/pathItems/courseCover' }
+  /authoring/courses/{courseId}/publish-check: { $ref: './paths/courses.yaml#/components/pathItems/coursePublishCheck' }
+  /courses/{courseId}/publish: { $ref: './paths/courses.yaml#/components/pathItems/coursePublish' }
   /courses/{courseId}/archive: { $ref: './paths/courses.yaml#/components/pathItems/courseArchive' }
   /courses/{courseId}/unarchive: { $ref: './paths/courses.yaml#/components/pathItems/courseUnarchive' }
   /course-slugs/{slug}: { $ref: './paths/courses.yaml#/components/pathItems/courseBySlug' }
@@ -65,6 +69,7 @@ paths:
   /enrollments/{enrollmentId}: { $ref: './paths/learning.yaml#/components/pathItems/enrollmentById' }
   /enrollments/{enrollmentId}/remove: { $ref: './paths/learning.yaml#/components/pathItems/enrollmentRemove' }
   /authoring/lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/authoringLessonById' }
+  /authoring/lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/authoringLessonSlides' }
   /authoring/lessons/{lessonId}/preview: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonPreview' }
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
@@ -81,6 +86,18 @@ paths:
   /certificates/{certificateId}: { $ref: './paths/learning.yaml#/components/pathItems/certificateById' }
   /certificates/{certificateId}/pdf: { $ref: './paths/learning.yaml#/components/pathItems/certificatePdf' }
   /certificate-verifications/{code}: { $ref: './paths/learning.yaml#/components/pathItems/certificateVerify' }
+  /courses/{courseId}/topics: { $ref: './paths/question-bank.yaml#/components/pathItems/courseTopics' }
+  /topics/{topicId}: { $ref: './paths/question-bank.yaml#/components/pathItems/topicById' }
+  /courses/{courseId}/questions: { $ref: './paths/question-bank.yaml#/components/pathItems/courseQuestions' }
+  /courses/{courseId}/question-imports: { $ref: './paths/question-bank.yaml#/components/pathItems/questionImports' }
+  /courses/{courseId}/question-imports/preview: { $ref: './paths/question-bank.yaml#/components/pathItems/questionImportPreview' }
+  /exams/{examId}/bank/topics: { $ref: './paths/question-bank.yaml#/components/pathItems/examTopics' }
+  /exams/{examId}/bank/questions: { $ref: './paths/question-bank.yaml#/components/pathItems/examQuestions' }
+  /exams/{examId}/bank/question-imports: { $ref: './paths/question-bank.yaml#/components/pathItems/examQuestionImports' }
+  /exams/{examId}/bank/question-imports/preview: { $ref: './paths/question-bank.yaml#/components/pathItems/examQuestionImportPreview' }
+  /questions/{questionId}: { $ref: './paths/question-bank.yaml#/components/pathItems/questionById' }
+  /questions/{questionId}/status: { $ref: './paths/question-bank.yaml#/components/pathItems/questionStatus' }
+  /questions/{questionId}/versions: { $ref: './paths/question-bank.yaml#/components/pathItems/questionVersions' }
   /lessons/{lessonId}/quiz/intro: { $ref: './paths/quizzes.yaml#/components/pathItems/quizIntro' }
   /lessons/{lessonId}/quiz/attempts: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptsByLesson' }
   /quiz-attempts/{attemptId}: { $ref: './paths/quizzes.yaml#/components/pathItems/quizAttemptById' }
@@ -96,6 +113,23 @@ paths:
   /exam-attempts/{attemptId}/answers/{position}: { $ref: './paths/exams.yaml#/components/pathItems/examAnswer' }
   /exam-attempts/{attemptId}/submit: { $ref: './paths/exams.yaml#/components/pathItems/examSubmit' }
   /exam-attempts/{attemptId}/review: { $ref: './paths/exams.yaml#/components/pathItems/examReview' }
+  /authoring/exams: { $ref: './paths/exam-authoring.yaml#/components/pathItems/authoringExams' }
+  /exams: { $ref: './paths/exam-authoring.yaml#/components/pathItems/exams' }
+  /authoring/exams/{examId}: { $ref: './paths/exam-authoring.yaml#/components/pathItems/authoringExamById' }
+  /exams/{examId}/question-sources: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsQuestionSources' }
+  /exams/{examId}/questions: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsQuestions' }
+  /exam-candidates/search: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examCandidatesSearch' }
+  /exams/{examId}/assignees: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsAssignees' }
+  /exams/{examId}/publish: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsPublish' }
+  /exams/{examId}/open: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsOpen' }
+  /exams/{examId}/close: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsClose' }
+  /exams/{examId}/archive: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsArchive' }
+  /exams/{examId}/unarchive: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsUnarchive' }
+  /exams/{examId}/seb-config: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsSebConfig' }
+  /authoring/exam-attempts/{attemptId}: { $ref: './paths/exam-authoring.yaml#/components/pathItems/authoringExamAttempts' }
+  /exam-attempts/{attemptId}/answers/{position}/grade: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examAttemptsAnswersGrade' }
+  /exams/{examId}/results/publish: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsResultsPublish' }
+  /exams/{examId}/overrides: { $ref: './paths/exam-authoring.yaml#/components/pathItems/examsOverrides' }
 components:
   securitySchemes:
     bearerAuth:

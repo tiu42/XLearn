@@ -57,6 +57,53 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      put:
+        tags: [Lessons]
+        operationId: setLessonSlides
+        summary: 'Đặt tệp trình chiếu vừa tải lên làm bản nháp của bài (UC-16 2d)'
+        description: 'Tệp PDF do chính người gọi tải lên và đã gửi đủ; thành một phiên bản mới, Content Worker chuyển từng trang thành ảnh ở nền. Người học vẫn xem bộ slide cũ cho tới lần xuất bản sau. Không đổi ETag của bài. Tệp đã dùng cho bộ slide khác → 409 MEDIA_IN_USE.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.slide_decks, content.media_assets
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LessonSlidesInput' } } } }
+        responses:
+          '200': { description: Slide của bài, content: { application/json: { schema: { $ref: '#/components/schemas/LessonSlides' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+      delete:
+        tags: [Lessons]
+        operationId: dropLessonSlidesDraft
+        summary: 'Bỏ bộ slide nháp, giữ bộ của bản xuất bản'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.slide_decks
+        responses:
+          '200': { description: Slide của bài, content: { application/json: { schema: { $ref: '#/components/schemas/LessonSlides' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    authoringLessonSlides:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      get:
+        tags: [Lessons]
+        operationId: getAuthoringSlides
+        summary: 'Bộ slide mới nhất của bài, kèm ghi chú thuyết minh (cho Instructor)'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.slide_decks, content.slides, content.media_assets
+        responses:
+          '200': { description: Slide của bài, content: { application/json: { schema: { $ref: '#/components/schemas/LessonSlides' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
     lessonPreview:
       parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
       get:
@@ -147,8 +194,8 @@ components:
       post:
         tags: [Media]
         operationId: createUpload
-        summary: 'Bắt đầu tải một video lên theo từng phần'
-        description: 'MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.'
+        summary: 'Bắt đầu tải một video hoặc tệp trình chiếu lên theo từng phần'
+        description: 'Video: MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Slide: PDF, tối đa 50 MB (PPTX chưa nhận: cần LibreOffice ở Content Worker; xuất ra PDF trước). Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-16]
         x-db-table: content.media_assets
@@ -158,7 +205,7 @@ components:
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
-          '413': { description: 'Video quá 4 GB (FILE_TOO_LARGE)', content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '413': { description: 'Video quá 4 GB, tệp trình chiếu quá 50 MB (FILE_TOO_LARGE)', content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
           '415': { description: 'Định dạng không hỗ trợ (UNSUPPORTED_MEDIA_TYPE)', content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
     mediaParts:
       parameters: [ { $ref: '#/components/parameters/MediaId' } ]
@@ -275,9 +322,54 @@ components:
         sizeBytes: { type: integer }
         durationMs: { type: [integer, 'null'] }
         processingPct: { type: integer, minimum: 0, maximum: 100 }
-        failureCode: { type: [string, 'null'], description: 'UNREADABLE, NO_VIDEO, PROCESSING_FAILED, UPLOAD_CANCELED, UPLOAD_EXPIRED' }
+        failureCode: { type: [string, 'null'], description: 'UNREADABLE, NO_VIDEO, PASSWORD_PROTECTED, EMPTY, TOO_MANY_PAGES (quá 300 trang), CONVERTER_MISSING (máy chủ chưa có LibreOffice), PROCESSING_FAILED, UPLOAD_CANCELED, UPLOAD_EXPIRED' }
         url: { type: [string, 'null'], format: uri, description: 'URL có chữ ký để phát, hết hạn sau 6 giờ; null khi chưa READY' }
         createdAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+    LessonSlidesInput:
+      type: object
+      additionalProperties: false
+      required: [mediaId]
+      properties:
+        mediaId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+    LessonSlides:
+      type: object
+      x-db-table: content.slide_decks, content.slides
+      required: [deck, published]
+      properties:
+        deck:
+          description: 'Bộ mới nhất: bản nháp, không có thì bộ người học đang xem'
+          oneOf: [ { $ref: '#/components/schemas/AuthoringSlideDeck' }, { type: 'null' } ]
+        published:
+          oneOf:
+            - type: object
+              required: [id, version, originalFilename, slideCount]
+              properties:
+                id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+                version: { type: integer }
+                originalFilename: { type: [string, 'null'] }
+                slideCount: { type: integer }
+            - { type: 'null' }
+    AuthoringSlideDeck:
+      type: object
+      required: [id, version, status, source, slides]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        version: { type: integer }
+        status: { type: string, enum: [DRAFT, ACCEPTED, SUPERSEDED] }
+        source:
+          description: Tệp đã tải lên và tình trạng xử lý
+          oneOf: [ { $ref: '#/components/schemas/MediaAsset' }, { type: 'null' } ]
+        slides:
+          type: array
+          description: Rỗng khi tệp chưa xử lý xong
+          items:
+            type: object
+            required: [position, imageUrl, textContent, speakerNotes]
+            properties:
+              position: { type: integer }
+              imageUrl: { type: string, format: uri }
+              textContent: { type: string }
+              speakerNotes: { type: [string, 'null'], description: Chỉ Instructor xem được (Q-59) }
     LessonVideoInput:
       type: object
       additionalProperties: false
@@ -287,7 +379,7 @@ components:
     AuthoringLesson:
       type: object
       x-db-table: content.lessons, content.lesson_revisions
-      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, allowSeekForward, video, publishedVideo, checkpoints, updatedAt]
+      required: [id, courseId, moduleId, title, type, status, isRequired, estimatedMinutes, prerequisiteLessonId, body, revisionNo, savedAt, publishedRevisionNo, publishedAt, allowSeekForward, video, publishedVideo, checkpoints, quiz, updatedAt]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
@@ -311,6 +403,9 @@ components:
           description: 'Bài VIDEO: video của bản xuất bản'
           oneOf: [ { $ref: '#/components/schemas/MediaAsset' }, { type: 'null' } ]
         checkpoints: { type: array, items: { $ref: '#/components/schemas/AuthoringCheckpoint' }, description: 'Bài VIDEO: các mốc câu hỏi theo thời gian, bản nháp, không có thì bản đã xuất bản' }
+        quiz:
+          description: 'Bài QUIZ: bản nháp, không có thì bản đã xuất bản'
+          oneOf: [ { $ref: './quizzes.yaml#/components/schemas/AuthoringQuiz' }, { type: 'null' } ]
         updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
     CheckpointContent:
       type: object
@@ -390,6 +485,7 @@ components:
         body: { type: object, description: 'Chỉ bài TEXT; khối và nhãn lạ bị từ chối, thuộc tính lạ bị bỏ, mỗi khối ngoài cùng có attrs.id' }
         allowSeekForward: { type: boolean, description: 'Chỉ bài VIDEO; lưu nháp, chờ lần xuất bản sau' }
         checkpoints: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/CheckpointInput' }, description: 'Chỉ bài VIDEO; cả danh sách mốc, lưu nháp' }
+        quiz: { $ref: './quizzes.yaml#/components/schemas/QuizDraft' }
     LessonPreview:
       type: object
       required: [lesson, slides, quiz, checkpointQuestions]

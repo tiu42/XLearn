@@ -19,15 +19,7 @@ from xlearn_core.common.db.models.bank import (
     QuestionUsage,
     QuestionVersion,
 )
-from xlearn_core.common.db.models.content import (
-    CheckpointStatus,
-    ContentStatus,
-    Lesson,
-    QuizSlot,
-    Topic,
-    VideoCheckpoint,
-)
-from xlearn_core.common.db.models.exam import ExamQuestion
+from xlearn_core.common.db.models.content import Lesson, Topic, VideoCheckpoint
 from xlearn_core.common.draft_checkpoints import (
     MAX_CHECKPOINTS,
     DraftCheckpoint,
@@ -40,6 +32,7 @@ from xlearn_core.common.draft_checkpoints import (
 )
 from xlearn_core.common.lesson_video import draft_video, is_playable, published_video
 from xlearn_core.common.managed_courses import managed_course
+from xlearn_core.common.question_uses import uses_of
 from xlearn_core.common.video_checkpoints import ASKED_TYPES, CheckpointMarker, CheckpointState
 from xlearn_core.modules.lessons.authoring_schemas import (
     AuthoringCheckpoint,
@@ -68,7 +61,7 @@ async def view(db: AsyncSession, lesson: Lesson) -> list[AuthoringCheckpoint]:
     items = await current(db, lesson)
     ids = {item.question_id for item in items if item.question_id}
     bank = await bank_questions(db, lesson.course_id, ids)
-    uses = await _uses_elsewhere(db, lesson.id, ids)
+    uses = await _uses_elsewhere(db, lesson.course_id, lesson.id, ids)
     result = []
     for item in items:
         asked = bank.get(item.question_id) if item.question_id else None
@@ -92,34 +85,13 @@ async def view(db: AsyncSession, lesson: Lesson) -> list[AuthoringCheckpoint]:
 
 
 async def _uses_elsewhere(
-    db: AsyncSession, lesson_id: uuid.UUID, ids: Collection[uuid.UUID]
+    db: AsyncSession, course_id: uuid.UUID, lesson_id: uuid.UUID | None, ids: Collection[uuid.UUID]
 ) -> Counter[uuid.UUID]:
     """In how many other lessons and exams each question is: editing it changes them too."""
-    uses: Counter[uuid.UUID] = Counter()
-    if not ids:
-        return uses
-    for query in (
-        select(QuizSlot.question_id, func.count(QuizSlot.lesson_id.distinct()))
-        .join(Lesson, Lesson.id == QuizSlot.lesson_id)
-        .where(QuizSlot.question_id.in_(ids), Lesson.status != ContentStatus.ARCHIVED)
-        .group_by(QuizSlot.question_id),
-        select(VideoCheckpoint.question_id, func.count(VideoCheckpoint.lesson_id.distinct()))
-        .join(Lesson, Lesson.id == VideoCheckpoint.lesson_id)
-        .where(
-            VideoCheckpoint.question_id.in_(ids),
-            VideoCheckpoint.lesson_id != lesson_id,
-            VideoCheckpoint.status == CheckpointStatus.ACTIVE,
-            Lesson.status != ContentStatus.ARCHIVED,
-        )
-        .group_by(VideoCheckpoint.question_id),
-        select(ExamQuestion.question_id, func.count())
-        .where(ExamQuestion.question_id.in_(ids))
-        .group_by(ExamQuestion.question_id),
-    ):
-        for question_id, count in await db.execute(query):
-            if question_id is not None:
-                uses[question_id] += count
-    return uses
+    uses = await uses_of(db, course_id, ids)
+    return Counter(
+        {id_: sum(use.id != lesson_id for use in places) for id_, places in uses.items()}
+    )
 
 
 async def save(db: AsyncSession, lesson: Lesson, sent: list[DraftCheckpoint]) -> None:
@@ -254,7 +226,7 @@ async def list_questions(
         query.order_by(Question.created_at.desc(), Question.id.desc()).limit(CHOICES)
     )
     items = [(question, content_of(question, version)) for question, version in rows]
-    uses = await _uses_elsewhere(db, uuid.UUID(int=0), [question.id for question, _ in items])
+    uses = await _uses_elsewhere(db, course_id, None, [question.id for question, _ in items])
     topics = await db.scalars(
         select(Topic).where(Topic.course_id == course_id).order_by(Topic.position, Topic.name)
     )

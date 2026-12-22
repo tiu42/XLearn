@@ -10,11 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.auth.deps import AuthenticatedUser, CurrentUser, require_roles
 from xlearn_core.common.db.session import get_session
-from xlearn_core.modules.lessons import authoring, checkpoint_authoring, service
+from xlearn_core.modules.lessons import authoring, checkpoint_authoring, service, slide_authoring
 from xlearn_core.modules.lessons.authoring_schemas import (
     AuthoringLesson,
     CheckpointQuestionChoices,
     LessonPatch,
+    LessonSlides,
+    LessonSlidesInput,
     LessonVideoInput,
 )
 from xlearn_core.modules.lessons.schemas import (
@@ -116,6 +118,40 @@ async def drop_lesson_video_draft(
     lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
 ) -> AuthoringLesson:
     return _tagged(response, await authoring.set_video(db, user, lesson_id, None))
+
+
+@router.get(
+    "/authoring/lessons/{lessonId}/slides",
+    operation_id="getAuthoringSlides",
+    response_model=LessonSlides,
+)
+async def get_authoring_slides(
+    user: Instructor, db: Db, lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")]
+) -> LessonSlides:
+    return await slide_authoring.get_slides(db, user, lesson_id)
+
+
+@router.put(
+    "/lessons/{lessonId}/slides", operation_id="setLessonSlides", response_model=LessonSlides
+)
+async def set_lesson_slides(
+    user: Instructor,
+    db: Db,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+    data: LessonSlidesInput,
+) -> LessonSlides:
+    return await slide_authoring.set_slides(db, user, lesson_id, data.media_id)
+
+
+@router.delete(
+    "/lessons/{lessonId}/slides",
+    operation_id="dropLessonSlidesDraft",
+    response_model=LessonSlides,
+)
+async def drop_lesson_slides_draft(
+    user: Instructor, db: Db, lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")]
+) -> LessonSlides:
+    return await slide_authoring.drop_draft(db, user, lesson_id)
 
 
 @router.get(

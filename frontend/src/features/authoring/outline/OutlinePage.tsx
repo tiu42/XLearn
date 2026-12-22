@@ -15,6 +15,7 @@ import { SavedCoursePreview } from '../CoursePreview'
 import { CourseTabs } from '../CourseTabs'
 import { PREVIEW_NOTICE } from '../format'
 import { LeaveGuard } from '../LeaveGuard'
+import { PublishButton } from '../publishing/PublishButton'
 import { SaveFailedToast } from '../SaveFailedToast'
 import { usePreview } from '../use-preview'
 import { useSaveFailure } from '../use-save-failure'
@@ -232,9 +233,27 @@ function Content({
             Bỏ thay đổi
           </Button>
         ) : null}
-        <Button size="m" disabled={!canSave} onClick={requestSave}>
+        <Button
+          size="m"
+          variant="outline"
+          className="border-input bg-surface"
+          disabled={!canSave}
+          onClick={requestSave}
+        >
           {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
         </Button>
+        <PublishButton
+          course={course}
+          hasUnsavedChanges={isDirty}
+          onPublished={() => {
+            clear()
+            setNotice('Đã xuất bản khóa học.')
+          }}
+          onError={(error) => {
+            setFailedAt('Chưa xuất bản được')
+            showError(error)
+          }}
+        />
       </CourseHeader>
       <CourseTabs courseId={course.id} learnerCount={course.learnerCount} />
 
@@ -289,7 +308,7 @@ function Content({
           {course.status === 'PUBLISHED' ? (
             <p className="mt-4 text-[13px] leading-5 text-muted-foreground">
               Khóa đã xuất bản: tên, thứ tự và việc xóa có hiệu lực với người học ngay khi lưu. Bài
-              mới và nội dung vừa sửa chỉ đến người học ở lần xuất bản tới.
+              mới và nội dung vừa sửa chỉ đến người học khi bạn xuất bản lại.
             </p>
           ) : null}
         </section>

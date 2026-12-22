@@ -18,6 +18,7 @@ from xlearn_core.common.db.models.content import (
     Lesson,
     Module,
 )
+from xlearn_core.common.slide_decks import waits_for_publishing
 from xlearn_shared.problem import ProblemError
 
 
@@ -91,6 +92,8 @@ def has_unpublished_changes() -> ColumnElement[bool]:
         Lesson.draft_video_id.is_not(None),
         Lesson.draft_allow_seek_forward.is_not(None),
         Lesson.draft_checkpoints.is_not(None),
+        Lesson.draft_quiz.is_not(None),
+        waits_for_publishing(),
     )
 
 

@@ -12,11 +12,13 @@ from xlearn_core.modules.auth.router import router as auth_router
 from xlearn_core.modules.courses.authoring_router import router as authoring_router
 from xlearn_core.modules.courses.outline_router import router as outline_router
 from xlearn_core.modules.courses.router import router as courses_router
+from xlearn_core.modules.exams.authoring_router import router as exam_authoring_router
 from xlearn_core.modules.exams.router import router as exams_router
 from xlearn_core.modules.learning.learner_router import router as learner_router
 from xlearn_core.modules.learning.router import router as learning_router
 from xlearn_core.modules.lessons.router import router as lessons_router
 from xlearn_core.modules.media.router import router as media_router
+from xlearn_core.modules.questions.router import router as questions_router
 from xlearn_core.modules.quizzes.router import router as quizzes_router
 from xlearn_core.modules.users.router import router as users_router
 from xlearn_shared.problem import ProblemError, install_problem_handlers
@@ -40,8 +42,10 @@ app.include_router(lessons_router)
 app.include_router(media_router)
 app.include_router(learning_router)
 app.include_router(learner_router)
+app.include_router(questions_router)
 app.include_router(quizzes_router)
 app.include_router(exams_router)
+app.include_router(exam_authoring_router)
 
 
 @app.get("/health", operation_id="getHealth", tags=["Health"])

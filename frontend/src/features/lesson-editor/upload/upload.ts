@@ -1,5 +1,5 @@
 /**
- * Sends a large file in parts straight to object storage (UC-16 2a). A part that fails is sent
+ * Sends a large file in parts straight to object storage (UC-16 2a, 2d). A part that fails is sent
  * again, for as long as the network is away; only the parts not there yet are.
  */
 import { api } from '@/lib/api'
@@ -81,7 +81,7 @@ export async function persist<T>(
 }
 
 /** Resolves with the id of the uploaded file, which the server then processes. */
-export async function uploadVideo(
+export async function uploadFile(
   file: File,
   signal: AbortSignal,
   onProgress: (progress: UploadProgress) => void,

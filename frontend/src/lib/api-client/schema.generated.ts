@@ -302,6 +302,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/authoring/courses/{courseId}/publish-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Kiểm tra trước khi xuất bản (UC-15 6a)
+         * @description Bổ sung ngoài 8.9: cùng cách kiểm tra với publishCourse, trên bản mới nhất của từng bài (bản nháp nếu có), kèm chi tiết để hiển thị. issues chặn xuất bản; skipped là lỗi của bài tùy chọn, không chặn: bài đó giữ nguyên trạng thái, bản nháp của nó chưa đến người học.
+         */
+        get: operations["checkCoursePublishing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xuất bản hoặc xuất bản lại khóa (UC-15 bước 6, 6a, 6b)
+         * @description Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.
+         */
+        post: operations["publishCourse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/courses/{courseId}/archive": {
         parameters: {
             query?: never;
@@ -598,6 +642,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/authoring/lessons/{lessonId}/slides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        /** Bộ slide mới nhất của bài, kèm ghi chú thuyết minh (cho Instructor) */
+        get: operations["getAuthoringSlides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/authoring/lessons/{lessonId}/preview": {
         parameters: {
             query?: never;
@@ -723,8 +786,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Bắt đầu tải một video lên theo từng phần
-         * @description MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.
+         * Bắt đầu tải một video hoặc tệp trình chiếu lên theo từng phần
+         * @description Video: MP4, M4V, MOV, WebM hoặc MKV, tối đa 4 GB. Slide: PDF, tối đa 50 MB (PPTX chưa nhận: cần LibreOffice ở Content Worker; xuất ra PDF trước). Mỗi phần dài partSizeBytes (phần cuối ngắn hơn), gửi bằng PUT tới URL của signUploadParts.
          */
         post: operations["createUpload"];
         delete?: never;
@@ -814,9 +877,14 @@ export interface paths {
          * @description Người học xem ảnh từng trang (Q-59). Quyền xem và mã lỗi như getLesson; bài không phải SLIDES → 404. Chưa có bộ slide ACCEPTED thì slides rỗng.
          */
         get: operations["getLessonSlides"];
-        put?: never;
+        /**
+         * Đặt tệp trình chiếu vừa tải lên làm bản nháp của bài (UC-16 2d)
+         * @description Tệp PDF do chính người gọi tải lên và đã gửi đủ; thành một phiên bản mới, Content Worker chuyển từng trang thành ảnh ở nền. Người học vẫn xem bộ slide cũ cho tới lần xuất bản sau. Không đổi ETag của bài. Tệp đã dùng cho bộ slide khác → 409 MEDIA_IN_USE.
+         */
+        put: operations["setLessonSlides"];
         post?: never;
-        delete?: never;
+        /** Bỏ bộ slide nháp, giữ bộ của bản xuất bản */
+        delete: operations["dropLessonSlidesDraft"];
         options?: never;
         head?: never;
         patch?: never;
@@ -941,6 +1009,249 @@ export interface paths {
          * @description Mọi nhân viên đã đăng nhập (không công khai như Q-11 ghi, theo UC-14 3a). Mã không khớp chứng chỉ nào → 404. Chứng chỉ đã thu hồi vẫn trả về với result REVOKED để người kiểm tra biết; EXPIRED khi đã qua expiresAt.
          */
         get: operations["verifyCertificate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /** Topic của khóa kèm số câu hỏi */
+        get: operations["listTopics"];
+        put?: never;
+        /** Thêm topic; tên trùng (không phân biệt hoa thường, dấu) trả 409 TOPIC_NAME_TAKEN */
+        post: operations["createTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/topics/{topicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Xóa topic chưa dùng ở đâu; đang có câu hỏi, quiz hoặc kỳ thi dùng thì 409 TOPIC_IN_USE */
+        delete: operations["deleteTopic"];
+        options?: never;
+        head?: never;
+        /** Đổi tên topic */
+        patch: operations["renameTopic"];
+        trace?: never;
+    };
+    "/courses/{courseId}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /** Ngân hàng câu hỏi của khóa, mới nhất trước (UC-19 bước 2, 2a) */
+        get: operations["listQuestions"];
+        put?: never;
+        /** Soạn câu hỏi; DRAFT, hoặc APPROVED khi approve = true (UC-19 bước 3–5) */
+        post: operations["createQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/question-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhập các dòng hợp lệ của file (UC-19 3a); dòng lỗi bị bỏ qua
+         * @description Trình duyệt đọc file Excel/CSV và gửi nội dung từng dòng dưới dạng chữ. Câu có source = IMPORT.
+         */
+        post: operations["importQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/question-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Kiểm tra các dòng trước khi nhập; không ghi gì */
+        post: operations["previewQuestionImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/bank/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /** Topic của ngân hàng kỳ thi kèm số câu hỏi: ngân hàng của khóa nếu kỳ thi gắn khóa, ngân hàng riêng nếu không */
+        get: operations["listExamTopics"];
+        put?: never;
+        /** Thêm topic vào ngân hàng của kỳ thi; tên trùng trả 409 TOPIC_NAME_TAKEN */
+        post: operations["createExamTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/bank/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /** Ngân hàng câu hỏi của kỳ thi, mới nhất trước: của khóa nếu kỳ thi gắn khóa, riêng nếu không */
+        get: operations["listExamQuestions"];
+        put?: never;
+        /** Soạn câu trong ngân hàng của kỳ thi; ngân hàng riêng luôn ghi usage EXAM */
+        post: operations["createExamQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/bank/question-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhập câu vào ngân hàng của kỳ thi (UC-19 3a); ngân hàng riêng chỉ có câu usage EXAM
+         * @description Trình duyệt đọc file Excel/CSV và gửi nội dung từng dòng dưới dạng chữ. Câu có source = IMPORT.
+         */
+        post: operations["importExamQuestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/bank/question-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Kiểm tra các dòng trước khi nhập vào ngân hàng của kỳ thi; không ghi gì */
+        post: operations["previewExamQuestionImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/questions/{questionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        /** Câu hỏi: phiên bản hiện tại, nơi đang dùng, thống kê */
+        get: operations["getQuestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa câu hỏi; nội dung khác bản hiện tại thì tạo phiên bản mới (UC-19 5a)
+         * @description Lượt làm đã có giữ phiên bản cũ. Loại câu không đổi được.
+         */
+        patch: operations["updateQuestion"];
+        trace?: never;
+    };
+    "/questions/{questionId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Duyệt, chuyển về nháp hoặc ngưng dùng (UC-19 bước 5, 5b) */
+        put: operations["setQuestionStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/questions/{questionId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        /** Các phiên bản, mới nhất trước */
+        get: operations["listQuestionVersions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1159,15 +1470,23 @@ export interface paths {
         };
         /**
          * Chi tiết kỳ thi (SCR-L20): quy chế, cách vào thi, các lượt của tôi
-         * @description Chỉ thí sinh (cùng quy tắc với listMyExams) mới thấy; kỳ thi khác trả 404 như không tồn tại. Kỳ thi yêu cầu SEB mà request không mang hash đúng (X-SafeExamBrowser-ConfigKeyHash với exams.seb_config_key, hoặc X-SafeExamBrowser-RequestHash với một khóa trong exams.seb_browser_exam_keys, tính trên URL đầy đủ mà trình duyệt gửi) trả 403 SEB_REQUIRED, chỉ kèm tên kỳ thi (UC-10 3b). Bản cho Instructor (Exam) có ở UC-20.
+         * @description Chỉ thí sinh (cùng quy tắc với listMyExams) mới thấy; kỳ thi khác trả 404 như không tồn tại. Kỳ thi yêu cầu SEB mà request không mang hash đúng (X-SafeExamBrowser-ConfigKeyHash với exams.seb_config_key, hoặc X-SafeExamBrowser-RequestHash với một khóa trong exams.seb_browser_exam_keys, tính trên URL đầy đủ mà trình duyệt gửi) trả 403 SEB_REQUIRED, chỉ kèm tên kỳ thi (UC-10 3b). Bản cho Instructor: getAuthoringExam.
          */
         get: operations["getExam"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Xóa kỳ thi nháp
+         * @description Chỉ kỳ thi DRAFT chưa có lượt làm và không là kỳ thi cuối khóa; khác → 409 EXAM_IN_USE.
+         */
+        delete: operations["deleteExam"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Sửa thiết lập (UC-20 bước 2, 3a)
+         * @description Chỉ đổi trường được gửi. Cần If-Match (412 nếu đã cũ). Đã có lượt làm thì chỉ đổi được openAt, closeAt, publishOnSubmit và các thiết lập xem lại; trường khác đổi giá trị → 409 EXAM_HAS_ATTEMPTS. Lượt đã hết giờ được nộp trước khi áp dụng giờ mới; closeAt mới cắt lượt đang làm. Bật publishOnSubmit công bố luôn điểm các lượt đã chấm; tắt khi đã có lượt nộp → 409 RESULTS_PUBLISHED. Đã lưu trữ → 409 EXAM_ARCHIVED.
+         */
+        patch: operations["updateExam"];
         trace?: never;
     };
     "/exams/{examId}/attempts": {
@@ -1180,7 +1499,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Thí sinh và lượt làm của họ (UC-20 bước 6)
+         * @description Mỗi dòng một thí sinh, kể cả người chưa làm và người đã làm nhưng không còn là thí sinh. Người chờ chấm trước, rồi người bắt đầu gần nhất, rồi người chưa làm. Lượt hết giờ được nộp trước. score theo gradingMethod.
+         */
+        get: operations["listExamAttempts"];
         put?: never;
         /**
          * Bắt đầu lượt thi, hoặc tiếp tục lượt đang làm (UC-11 bước 1–3, 4b)
@@ -1280,6 +1603,354 @@ export interface paths {
          */
         get: operations["getExamAttemptReview"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/authoring/exams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kỳ thi mình quản lý (UC-20 bước 1)
+         * @description Kỳ thi của các khóa mình phụ trách và kỳ thi không gắn khóa do mình tạo; Admin thấy tất cả. Mới tạo trước. counts không theo state (cho các tab), stats không theo bộ lọc nào.
+         */
+        get: operations["listAuthoringExams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tạo kỳ thi ở trạng thái nháp (UC-20 bước 2)
+         * @description courseId chỉ chọn được lúc tạo; bỏ trống là kỳ thi không gắn khóa, lấy câu hỏi từ mọi khóa người tạo phụ trách. requireSeb = true thì sinh luôn tệp .seb.
+         */
+        post: operations["createExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/authoring/exams/{examId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mọi thiết lập, đề, thí sinh của kỳ thi và những gì còn thiếu để xuất bản
+         * @description Kỳ thi mình không quản lý → 404. issues là các lý do chưa xuất bản được. Trả ETag.
+         */
+        get: operations["getAuthoringExam"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/question-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Topic có câu dùng được cho kỳ thi, kèm số câu theo độ khó (UC-20 bước 3)
+         * @description Chỉ đếm câu APPROVED có usage EXAM hoặc BOTH, trong ngân hàng của kỳ thi — ngân hàng của khóa nếu kỳ thi gắn khóa, ngân hàng riêng của kỳ thi nếu không.
+         */
+        get: operations["listExamQuestionSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt cả đề: câu cố định và quy tắc ngẫu nhiên (UC-20 bước 3)
+         * @description Thay toàn bộ. Cần If-Match. Câu không dùng được hoặc topic ngoài nguồn → 422 QUESTION_NOT_USABLE kèm errors. Bản nháp được phép thiếu câu (rules[].missing); kỳ thi đã xuất bản thì không (422 EXAM_NOT_READY). available đã trừ câu cố định và số câu tối đa các quy tắc trước có thể lấy. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+         */
+        put: operations["setExamQuestions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exam-candidates/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tìm người để gán làm thí sinh (tối đa 20)
+         * @description Tài khoản đang hoạt động, theo tên, email hoặc mã nhân viên.
+         */
+        get: operations["searchExamPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt thí sinh theo khóa, phòng ban, từng người (UC-20 bước 4)
+         * @description Thay toàn bộ. Cần If-Match. Thí sinh là hợp của các đối tượng, không trùng; phòng ban gồm cả cấp dưới, khóa gồm người học ACTIVE/COMPLETED. Nhóm người dùng chờ UC-22. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+         */
+        put: operations["setExamAssignees"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Xuất bản kỳ thi (UC-20 bước 5)
+         * @description Chỉ từ DRAFT (khác → 409 EXAM_NOT_DRAFT). Thiếu câu, không có thí sinh hoặc giờ đóng đã qua → 422 EXAM_NOT_READY kèm errors (code của ExamIssueCode).
+         */
+        post: operations["publishExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mở kỳ thi ngay (UC-20 bước 5)
+         * @description Ghi giờ hiện tại vào openAt. Kỳ thi đã đóng thì mở lại, closeAt về null; lượt đã bị nộp khi đóng vẫn là đã nộp. Đang mở → 409 EXAM_ALREADY_OPEN.
+         */
+        post: operations["openExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đóng kỳ thi ngay (UC-20 bước 5)
+         * @description Ghi giờ hiện tại vào closeAt và nộp mọi lượt đang làm. Không đang mở → 409 EXAM_NOT_OPEN.
+         */
+        post: operations["closeExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lưu trữ kỳ thi
+         * @description Thí sinh không còn thấy, trừ người đã làm (vẫn xem được kết quả). Đang mở → 409 EXAM_ALREADY_OPEN; là kỳ thi cuối khóa → 409 EXAM_IN_USE.
+         */
+        post: operations["archiveExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bỏ lưu trữ kỳ thi
+         * @description Trở lại PUBLISHED với giờ mở, đóng cũ.
+         */
+        post: operations["unarchiveExam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/seb-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tải tệp .seb (UC-20 2a)
+         * @description Chỉ người quản lý kỳ thi; Learner không tải được (UC-10, 20/12/2026). Chưa có tệp → 404.
+         */
+        get: operations["downloadSebConfig"];
+        /**
+         * Tải lên tệp .seb tự cấu hình (UC-20 2a)
+         * @description Thân request là nội dung tệp, tối đa 1 MB (413 SEB_FILE_TOO_LARGE). Không phải tệp .seb → 422 SEB_FILE_INVALID; tệp mã hóa → 422 SEB_FILE_ENCRYPTED; chưa bật gửi khóa trong header → 422 SEB_KEYS_NOT_SENT.
+         */
+        put: operations["uploadSebConfig"];
+        /**
+         * Sinh lại tệp .seb và Config Key (UC-20 2a)
+         * @description Tệp mở trang kỳ thi ở toàn màn hình; Config Key tính theo thuật toán của SEB và lưu ở exams.seb_config_key. Thay cả tệp đã tải lên. Có lượt làm → 409 EXAM_HAS_ATTEMPTS.
+         */
+        post: operations["generateSebConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/authoring/exam-attempts/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bài làm kèm đáp án và điểm từng câu, để chấm (UC-20 bước 6)
+         * @description Chỉ người quản lý kỳ thi. Lượt đang làm → 409 ATTEMPT_IN_PROGRESS.
+         */
+        get: operations["getAuthoringExamAttempt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exam-attempts/{attemptId}/answers/{position}/grade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Chấm một câu hoặc sửa điểm (UC-20 bước 6)
+         * @description Câu đang chờ chấm không cần lý do; đổi điểm đã có thì cần (400 errors reason REQUIRED). Điểm vượt điểm của câu → 400 OVER_POINTS. Ghi audit_logs. Hết câu chờ thì lượt thành GRADED, tính điểm và đạt/không đạt; nếu điểm đã công bố thì cấp chứng chỉ và xét hoàn thành khóa.
+         */
+        put: operations["gradeExamAnswer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/results/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Công bố điểm (UC-20 bước 6)
+         * @description Còn câu chờ chấm → 409 PENDING_GRADING kèm pendingAnswerCount. Cấp chứng chỉ cho người đạt, xét hoàn thành khóa có kỳ thi cuối khóa. Gọi lại không cấp trùng.
+         */
+        post: operations["publishExamResults"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cấp thêm lượt, thêm thời gian cho một thí sinh (UC-20 6a)
+         * @description Thay giá trị cũ của người đó, bắt buộc lý do, ghi audit_logs. Phút thêm áp dụng cả lượt đang làm, không quá closeAt. Không phải thí sinh → 404.
+         */
+        put: operations["setExamOverride"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1647,6 +2318,30 @@ export interface components {
             /** @description null = vô thời hạn */
             certificateValidityMonths?: number | null;
         };
+        PublishIssue: {
+            /** @enum {string} */
+            code: "NO_REQUIRED_LESSON" | "FINAL_EXAM_MISSING" | "TEXT_EMPTY" | "VIDEO_MISSING" | "VIDEO_PROCESSING" | "VIDEO_FAILED" | "CHECKPOINT_OUT_OF_RANGE" | "CHECKPOINT_QUESTION_UNUSABLE" | "SLIDES_MISSING" | "SLIDES_PROCESSING" | "SLIDES_FAILED" | "QUIZ_NO_QUESTIONS" | "QUIZ_QUESTION_UNUSABLE" | "QUIZ_TOPIC_SHORT" | "QUIZ_PASS_SCORE_TOO_HIGH";
+            /**
+             * Format: uuid
+             * @description null khi là lỗi của cả khóa
+             */
+            lessonId: string | null;
+            lessonTitle: string | null;
+            /** @description null khi là lỗi của cả khóa */
+            lessonType: components["schemas"]["LessonType"] | null;
+            /** @description VIDEO_PROCESSING, SLIDES_PROCESSING */
+            processingPct: number | null;
+            /** @description QUIZ_TOPIC_SHORT, cùng needed và available */
+            topicName: string | null;
+            needed: number | null;
+            available: number | null;
+        };
+        PublishCheck: {
+            canPublish: boolean;
+            issues: components["schemas"]["PublishIssue"][];
+            /** @description Của bài tùy chọn: không chặn xuất bản */
+            skipped: components["schemas"]["PublishIssue"][];
+        };
         /** @enum {string} */
         ContentStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED";
         /**
@@ -1819,7 +2514,7 @@ export interface components {
             sizeBytes: number;
             durationMs: number | null;
             processingPct: number;
-            /** @description UNREADABLE, NO_VIDEO, PROCESSING_FAILED, UPLOAD_CANCELED, UPLOAD_EXPIRED */
+            /** @description UNREADABLE, NO_VIDEO, PASSWORD_PROTECTED, EMPTY, TOO_MANY_PAGES (quá 300 trang), CONVERTER_MISSING (máy chủ chưa có LibreOffice), PROCESSING_FAILED, UPLOAD_CANCELED, UPLOAD_EXPIRED */
             failureCode: string | null;
             /**
              * Format: uri
@@ -1854,6 +2549,58 @@ export interface components {
             /** @description Số bài và kỳ thi khác đang dùng câu này */
             otherUses: number;
         };
+        /** @enum {string} */
+        GradingMethod: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST";
+        /** @enum {string} */
+        ReviewPolicy: "AFTER_SUBMIT" | "AFTER_CLOSE" | "NEVER";
+        QuizSettings: {
+            opensAt: components["schemas"]["Timestamp"] | null;
+            /** @description Sau opensAt */
+            closesAt: components["schemas"]["Timestamp"] | null;
+            timeLimitMinutes: number | null;
+            /** @description null = không giới hạn */
+            maxAttempts: number | null;
+            gradingMethod: components["schemas"]["GradingMethod"];
+            /** @description Không quá tổng điểm các câu */
+            passScore: number;
+            shuffleQuestions: boolean;
+            shuffleOptions: boolean;
+            reviewPolicy: components["schemas"]["ReviewPolicy"];
+            reviewShowCorrectness: boolean;
+            reviewShowAnswer: boolean;
+            reviewShowExplanation: boolean;
+        };
+        /**
+         * @description Quiz chỉ dùng SINGLE, MULTI, TRUE_FALSE, FILL; SHORT_TEXT dành cho kỳ thi
+         * @enum {string}
+         */
+        QuestionType: "SINGLE" | "MULTI" | "TRUE_FALSE" | "FILL" | "SHORT_TEXT";
+        AuthoringQuiz: {
+            settings: components["schemas"]["QuizSettings"];
+            slots: {
+                questionId: components["schemas"]["Uuid"] | null;
+                topicId: components["schemas"]["Uuid"] | null;
+                points: number;
+                question: {
+                    type: components["schemas"]["QuestionType"];
+                    stem: string;
+                } | null;
+                topicName: string | null;
+                /** @description false: câu đã ngưng dùng, lượt làm sẽ thiếu câu này */
+                isUsable: boolean;
+            }[];
+            totalPoints: number;
+            /** @description Có lượt làm thì câu hỏi bị khóa, thiết lập vẫn sửa được */
+            attemptCount: number;
+            attemptUserCount: number;
+            /** @description Topic có ít câu Đã duyệt hơn số câu ngẫu nhiên cần lấy (UC-16 3c) */
+            shortTopics: {
+                topicId: components["schemas"]["Uuid"];
+                topicName: string;
+                needed: number;
+                available: number;
+            }[];
+        };
         AuthoringLesson: {
             id: components["schemas"]["Uuid"];
             courseId: components["schemas"]["Uuid"];
@@ -1879,7 +2626,36 @@ export interface components {
             publishedVideo: components["schemas"]["MediaAsset"] | null;
             /** @description Bài VIDEO: các mốc câu hỏi theo thời gian, bản nháp, không có thì bản đã xuất bản */
             checkpoints: components["schemas"]["AuthoringCheckpoint"][];
+            /** @description Bài QUIZ: bản nháp, không có thì bản đã xuất bản */
+            quiz: components["schemas"]["AuthoringQuiz"] | null;
             updatedAt: components["schemas"]["Timestamp"];
+        };
+        AuthoringSlideDeck: {
+            id: components["schemas"]["Uuid"];
+            version: number;
+            /** @enum {string} */
+            status: "DRAFT" | "ACCEPTED" | "SUPERSEDED";
+            /** @description Tệp đã tải lên và tình trạng xử lý */
+            source: components["schemas"]["MediaAsset"] | null;
+            /** @description Rỗng khi tệp chưa xử lý xong */
+            slides: {
+                position: number;
+                /** Format: uri */
+                imageUrl: string;
+                textContent: string;
+                /** @description Chỉ Instructor xem được (Q-59) */
+                speakerNotes: string | null;
+            }[];
+        };
+        LessonSlides: {
+            /** @description Bộ mới nhất: bản nháp, không có thì bộ người học đang xem */
+            deck: components["schemas"]["AuthoringSlideDeck"] | null;
+            published: {
+                id: components["schemas"]["Uuid"];
+                version: number;
+                originalFilename: string | null;
+                slideCount: number;
+            } | null;
         };
         /** @description Mốc hiển thị trên thanh tiến trình cho Learner — không kèm đề (8.5) */
         CheckpointMarker: {
@@ -1941,8 +2717,6 @@ export interface components {
             /** @description Chữ thuần của trang cho trình đọc màn hình */
             textContent: string;
         };
-        /** @enum {string} */
-        GradingMethod: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST";
         QuizPreview: {
             questionCount: number;
             totalPoints: number;
@@ -1990,6 +2764,17 @@ export interface components {
             /** @description null: hỏi đúng như câu trong ngân hàng */
             question: components["schemas"]["CheckpointContent"] | null;
         };
+        /** @description Đúng một trong hai: câu cố định (questionId) hoặc một câu ngẫu nhiên của topic (topicId) */
+        QuizSlotInput: {
+            questionId: components["schemas"]["Uuid"] | null;
+            topicId: components["schemas"]["Uuid"] | null;
+            points: number;
+        };
+        /** @description Chỉ bài QUIZ; cả thiết lập và danh sách câu theo thứ tự, lưu nháp. Câu cố định phải APPROVED, usage PRACTICE hoặc BOTH, không phải SHORT_TEXT, thuộc khóa (422 QUESTION_NOT_ELIGIBLE), mỗi câu một lần (422 QUESTION_ALREADY_USED). Quiz đã có lượt làm: slots phải giữ nguyên (409 QUIZ_HAS_ATTEMPTS) */
+        QuizDraft: {
+            settings: components["schemas"]["QuizSettings"];
+            slots: components["schemas"]["QuizSlotInput"][];
+        };
         LessonPatch: {
             title?: string;
             isRequired?: boolean;
@@ -2001,6 +2786,7 @@ export interface components {
             allowSeekForward?: boolean;
             /** @description Chỉ bài VIDEO; cả danh sách mốc, lưu nháp */
             checkpoints?: components["schemas"]["CheckpointInput"][];
+            quiz?: components["schemas"]["QuizDraft"];
         };
         CheckpointQuestionChoices: {
             items: {
@@ -2040,6 +2826,9 @@ export interface components {
         SlideDeckLearnerView: {
             lessonId: components["schemas"]["Uuid"];
             slides: components["schemas"]["SlideLearnerView"][];
+        };
+        LessonSlidesInput: {
+            mediaId: components["schemas"]["Uuid"];
         };
         /** @description Đoạn [fromMs, toMs) của video, toMs > fromMs */
         PlayedRange: {
@@ -2189,8 +2978,143 @@ export interface components {
             issuedAt: components["schemas"]["Timestamp"];
             expiresAt: components["schemas"]["Timestamp"] | null;
         };
+        Topic: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            questionCount: number;
+            approvedCount: number;
+        };
+        TopicInput: {
+            name: string;
+        };
         /** @enum {string} */
-        ReviewPolicy: "AFTER_SUBMIT" | "AFTER_CLOSE" | "NEVER";
+        QuestionDifficulty: "EASY" | "MEDIUM" | "HARD";
+        /** @enum {string} */
+        QuestionStatus: "DRAFT" | "APPROVED" | "REJECTED" | "RETIRED";
+        /** @enum {string} */
+        QuestionSource: "MANUAL" | "AI" | "IMPORT";
+        /** @enum {string} */
+        QuestionUsage: "PRACTICE" | "EXAM" | "BOTH";
+        TopicRef: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+        };
+        QuestionRow: {
+            id: components["schemas"]["Uuid"];
+            type: components["schemas"]["QuestionType"];
+            status: components["schemas"]["QuestionStatus"];
+            source: components["schemas"]["QuestionSource"];
+            usage: components["schemas"]["QuestionUsage"];
+            difficulty: components["schemas"]["QuestionDifficulty"];
+            stem: string;
+            topics: components["schemas"]["TopicRef"][];
+            /** @description Số lần được trả lời ở video, quiz và kỳ thi, mọi phiên bản */
+            answerCount: number;
+            /** @description null = chưa ai trả lời */
+            correctPct: number | null;
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        QuestionStatusCounts: {
+            all: number;
+            draft: number;
+            approved: number;
+            rejected: number;
+            retired: number;
+        };
+        QuestionsPage: {
+            items: components["schemas"]["QuestionRow"][];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+            counts: components["schemas"]["QuestionStatusCounts"];
+        };
+        QuestionOptionContent: {
+            /** @description Giữ nguyên khi sửa */
+            id: string;
+            text: string;
+            isCorrect: boolean;
+        };
+        /** @description SINGLE và TRUE_FALSE: đúng 1 phương án đúng; MULTI: từ 2; FILL: ít nhất 1 đáp án chấp nhận; SHORT_TEXT: đáp án không bắt buộc, câu không khớp chờ chấm tay */
+        QuestionContent: {
+            stem: string;
+            options: components["schemas"]["QuestionOptionContent"][];
+            acceptedAnswers: string[];
+            explanation: string | null;
+        };
+        QuestionInput: {
+            type: components["schemas"]["QuestionType"];
+            usage: components["schemas"]["QuestionUsage"];
+            difficulty: components["schemas"]["QuestionDifficulty"];
+            topicIds?: components["schemas"]["Uuid"][];
+            content: components["schemas"]["QuestionContent"];
+            approve?: boolean;
+        };
+        QuestionUse: {
+            /** @enum {string} */
+            kind: "QUIZ" | "VIDEO" | "EXAM";
+            id: components["schemas"]["Uuid"];
+            title: string;
+        };
+        QuestionDetail: components["schemas"]["QuestionRow"] & {
+            /** @description Ngân hàng của khóa; null nếu là ngân hàng riêng của kỳ thi */
+            courseId: components["schemas"]["Uuid"] | null;
+            /** @description Ngân hàng riêng của kỳ thi không gắn khóa */
+            examId: components["schemas"]["Uuid"] | null;
+            content: components["schemas"]["QuestionContent"];
+            versionNo: number;
+            /** @description Bài học và kỳ thi chỉ định câu này, kể cả bản nháp */
+            uses: components["schemas"]["QuestionUse"][];
+        };
+        QuestionImportRow: {
+            /** @description Số dòng trong file */
+            row: number;
+            /** @description 1 đáp án | Nhiều đáp án | Đúng/Sai | Điền từ | Tự luận ngắn */
+            type?: string;
+            stem?: string;
+            /** @description Cột A đến H, ô trống để chuỗi rỗng */
+            options?: string[];
+            /** @description Chữ cái phương án đúng (A, C); câu điền từ: các đáp án cách nhau bằng dấu ; */
+            answer?: string;
+            explanation?: string;
+            /** @description Tên topic có trong khóa, cách nhau bằng dấu ; */
+            topic?: string;
+            /** @description Dễ | Trung bình | Khó; trống = Trung bình */
+            difficulty?: string;
+            /** @description Luyện tập | Kỳ thi | Cả hai; trống = Luyện tập */
+            usage?: string;
+        };
+        QuestionImportInput: {
+            rows: components["schemas"]["QuestionImportRow"][];
+            /** @description true: các câu vào thẳng APPROVED */
+            approve?: boolean;
+        };
+        QuestionImportResult: {
+            validCount: number;
+            errorCount: number;
+            errors: {
+                row: number;
+                field: string;
+                code: string;
+                value?: string | null;
+            }[];
+            createdCount: number;
+        };
+        QuestionPatch: {
+            usage?: components["schemas"]["QuestionUsage"];
+            difficulty?: components["schemas"]["QuestionDifficulty"];
+            topicIds?: components["schemas"]["Uuid"][];
+            content?: components["schemas"]["QuestionContent"];
+        };
+        QuestionStatusInput: {
+            /** @enum {string} */
+            status: "DRAFT" | "APPROVED" | "RETIRED";
+        };
+        QuestionVersion: {
+            id: components["schemas"]["Uuid"];
+            versionNo: number;
+            content: components["schemas"]["QuestionContent"];
+            createdByName: string | null;
+            createdAt: components["schemas"]["Timestamp"];
+        };
         /** @enum {string} */
         QuizAttemptStatus: "IN_PROGRESS" | "SUBMITTED";
         QuizAttemptRow: {
@@ -2232,11 +3156,6 @@ export interface components {
             cannotStartReason: ("NO_QUESTIONS" | "NOT_OPEN_YET" | "CLOSED" | "NO_ATTEMPTS_LEFT") | null;
             attempts: components["schemas"]["QuizAttemptRow"][];
         };
-        /**
-         * @description Quiz chỉ dùng SINGLE, MULTI, TRUE_FALSE, FILL; SHORT_TEXT dành cho kỳ thi
-         * @enum {string}
-         */
-        QuestionType: "SINGLE" | "MULTI" | "TRUE_FALSE" | "FILL" | "SHORT_TEXT";
         QuestionOption: {
             /** @description Khóa theo thứ tự hiển thị của lượt (sau xáo trộn) */
             key: string;
@@ -2431,6 +3350,176 @@ export interface components {
             myAttempts: components["schemas"]["MyExamAttempt"][];
             serverNow: components["schemas"]["Timestamp"];
         };
+        /** @enum {string} */
+        ExamGradingMethod: "HIGHEST" | "LAST";
+        /** @enum {string} */
+        ReviewMode: "IMMEDIATE" | "AFTER_CLOSE" | "NEVER";
+        ExamPatch: {
+            title?: string | null;
+            description?: string | null;
+            openAt?: components["schemas"]["Timestamp"] | null;
+            closeAt?: components["schemas"]["Timestamp"] | null;
+            durationMinutes?: number | null;
+            maxAttempts?: number | null;
+            gradingMethod?: components["schemas"]["ExamGradingMethod"] | null;
+            passScorePct?: number | null;
+            shuffleQuestions?: boolean | null;
+            shuffleOptions?: boolean | null;
+            publishOnSubmit?: boolean | null;
+            reviewMode?: components["schemas"]["ReviewMode"] | null;
+            reviewShowCorrectness?: boolean | null;
+            reviewShowAnswer?: boolean | null;
+            reviewShowExplanation?: boolean | null;
+            requireSeb?: boolean | null;
+            sebBrowserExamKeys?: string[] | null;
+            sebQuitUrl?: string | null;
+            issuesCertificate?: boolean | null;
+            certificateValidityMonths?: number | null;
+        };
+        ExamCourseRef: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            code: string;
+        };
+        /** @enum {string} */
+        AuthoringExamState: "DRAFT" | "UPCOMING" | "ONGOING" | "ENDED" | "ARCHIVED";
+        /** @enum {string} */
+        SebConfigSource: "GENERATED" | "UPLOADED";
+        SebConfigInfo: {
+            source: components["schemas"]["SebConfigSource"];
+            configKey: string;
+            createdAt: components["schemas"]["Timestamp"];
+        };
+        ExamFixedQuestion: {
+            questionId: components["schemas"]["Uuid"];
+            points: number;
+            stem: string;
+            type: components["schemas"]["QuestionType"];
+            difficulty: components["schemas"]["QuestionDifficulty"];
+            usable: boolean;
+        };
+        ExamRuleOut: {
+            topicId: components["schemas"]["Uuid"];
+            topicName: string;
+            difficulty: components["schemas"]["QuestionDifficulty"] | null;
+            questionCount: number;
+            pointsEach: number;
+            available: number;
+            missing: number;
+        };
+        ExamCourseTarget: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            candidateCount: number;
+        };
+        ExamDepartmentTarget: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            candidateCount: number;
+        };
+        ExamPerson: {
+            id: components["schemas"]["Uuid"];
+            fullName: string;
+            email: string;
+            departmentName: string | null;
+        };
+        ExamTargets: {
+            courses: components["schemas"]["ExamCourseTarget"][];
+            departments: components["schemas"]["ExamDepartmentTarget"][];
+            people: components["schemas"]["ExamPerson"][];
+        };
+        /** @enum {string} */
+        ExamIssueCode: "NO_QUESTIONS" | "QUESTION_NOT_USABLE" | "NOT_ENOUGH_QUESTIONS" | "NO_POINTS" | "NO_CANDIDATES" | "CLOSE_IN_PAST";
+        ExamIssue: {
+            code: components["schemas"]["ExamIssueCode"];
+            field: string;
+        };
+        AuthoringExam: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            description: string | null;
+            course: components["schemas"]["ExamCourseRef"] | null;
+            state: components["schemas"]["AuthoringExamState"];
+            openAt: components["schemas"]["Timestamp"] | null;
+            closeAt: components["schemas"]["Timestamp"] | null;
+            durationMinutes: number;
+            maxAttempts: number;
+            gradingMethod: components["schemas"]["ExamGradingMethod"];
+            passScorePct: number;
+            shuffleQuestions: boolean;
+            shuffleOptions: boolean;
+            publishOnSubmit: boolean;
+            resultsPublishedAt: components["schemas"]["Timestamp"] | null;
+            reviewMode: components["schemas"]["ReviewMode"];
+            reviewShowCorrectness: boolean;
+            reviewShowAnswer: boolean;
+            reviewShowExplanation: boolean;
+            requireSeb: boolean;
+            sebConfig: components["schemas"]["SebConfigInfo"] | null;
+            sebBrowserExamKeys: string[];
+            sebQuitUrl: string | null;
+            issuesCertificate: boolean;
+            certificateValidityMonths: number | null;
+            publishedAt: components["schemas"]["Timestamp"] | null;
+            updatedAt: components["schemas"]["Timestamp"];
+            fixed: components["schemas"]["ExamFixedQuestion"][];
+            rules: components["schemas"]["ExamRuleOut"][];
+            questionCount: number;
+            totalPoints: number;
+            targets: components["schemas"]["ExamTargets"];
+            candidateCount: number;
+            attemptCount: number;
+            pendingGradingCount: number;
+            isFinalExam: boolean;
+            canDelete: boolean;
+            issues: components["schemas"]["ExamIssue"][];
+        };
+        /** @enum {string} */
+        CandidateState: "PENDING_GRADING" | "IN_PROGRESS" | "GRADED" | "NOT_STARTED";
+        ExamAttemptSummary: {
+            id: components["schemas"]["Uuid"];
+            attemptNo: number;
+            status: components["schemas"]["ExamAttemptStatus"];
+            startedAt: components["schemas"]["Timestamp"];
+            submittedAt: components["schemas"]["Timestamp"] | null;
+            autoSubmitted: boolean;
+            score: number | null;
+            maxScore: number | null;
+            passed: boolean | null;
+        };
+        ExamCandidateRow: {
+            user: components["schemas"]["ExamPerson"];
+            state: components["schemas"]["CandidateState"];
+            maxAttempts: number;
+            extraAttempts: number;
+            extraMinutes: number;
+            overrideReason: string | null;
+            score: number | null;
+            maxScore: number | null;
+            passed: boolean | null;
+            attempts: components["schemas"]["ExamAttemptSummary"][];
+        };
+        CandidateCounts: {
+            all: number;
+            pendingGrading: number;
+            inProgress: number;
+            graded: number;
+            notStarted: number;
+        };
+        ExamAttemptStats: {
+            submittedCount: number;
+            pendingAnswerCount: number;
+            averagePct: number | null;
+            passedPct: number | null;
+        };
+        ExamCandidatesPage: {
+            items: components["schemas"]["ExamCandidateRow"][];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+            counts: components["schemas"]["CandidateCounts"];
+            stats: components["schemas"]["ExamAttemptStats"];
+            firstPendingAttemptId: components["schemas"]["Uuid"] | null;
+        };
         /** @description Câu hỏi như thí sinh thấy — không đáp án, không giải thích, không topic hay độ khó */
         ExamQuestion: {
             /** @enum {string} */
@@ -2533,6 +3622,139 @@ export interface components {
             reviewAvailableAt: components["schemas"]["Timestamp"] | null;
             questions: components["schemas"]["ExamReviewQuestion"][] | null;
         };
+        AuthoringExamRow: {
+            id: components["schemas"]["Uuid"];
+            title: string;
+            course: components["schemas"]["ExamCourseRef"] | null;
+            state: components["schemas"]["AuthoringExamState"];
+            openAt: components["schemas"]["Timestamp"] | null;
+            closeAt: components["schemas"]["Timestamp"] | null;
+            requireSeb: boolean;
+            candidateCount: number;
+            submittedCount: number;
+            pendingGradingCount: number;
+            resultsPublished: boolean;
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        AuthoringExamCounts: {
+            all: number;
+            draft: number;
+            upcoming: number;
+            ongoing: number;
+            ended: number;
+            archived: number;
+        };
+        AuthoringExamStats: {
+            ongoingCount: number;
+            upcomingCount: number;
+            nextOpenAt: components["schemas"]["Timestamp"] | null;
+            pendingAnswerCount: number;
+            unpublishedResultsCount: number;
+        };
+        AuthoringExamsPage: {
+            items: components["schemas"]["AuthoringExamRow"][];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+            counts: components["schemas"]["AuthoringExamCounts"];
+            stats: components["schemas"]["AuthoringExamStats"];
+        };
+        ExamInput: {
+            title: string;
+            description?: string | null;
+            openAt?: components["schemas"]["Timestamp"] | null;
+            closeAt?: components["schemas"]["Timestamp"] | null;
+            durationMinutes: number;
+            maxAttempts?: number | null;
+            gradingMethod?: components["schemas"]["ExamGradingMethod"] | null;
+            passScorePct: number;
+            shuffleQuestions?: boolean | null;
+            shuffleOptions?: boolean | null;
+            publishOnSubmit?: boolean | null;
+            reviewMode?: components["schemas"]["ReviewMode"] | null;
+            reviewShowCorrectness?: boolean | null;
+            reviewShowAnswer?: boolean | null;
+            reviewShowExplanation?: boolean | null;
+            requireSeb?: boolean | null;
+            sebBrowserExamKeys?: string[] | null;
+            sebQuitUrl?: string | null;
+            issuesCertificate?: boolean | null;
+            certificateValidityMonths?: number | null;
+            courseId?: components["schemas"]["Uuid"] | null;
+        };
+        ExamTopicSource: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            easy: number;
+            medium: number;
+            hard: number;
+        };
+        ExamQuestionSources: {
+            items: components["schemas"]["ExamTopicSource"][];
+        };
+        ExamFixedInput: {
+            questionId: components["schemas"]["Uuid"];
+            points: number;
+        };
+        ExamRuleInput: {
+            topicId: components["schemas"]["Uuid"];
+            difficulty?: components["schemas"]["QuestionDifficulty"] | null;
+            questionCount: number;
+            pointsEach: number;
+        };
+        ExamQuestionsInput: {
+            fixed: components["schemas"]["ExamFixedInput"][];
+            rules: components["schemas"]["ExamRuleInput"][];
+        };
+        ExamPeople: {
+            items: components["schemas"]["ExamPerson"][];
+        };
+        ExamAssigneesInput: {
+            /** @default [] */
+            courseIds: components["schemas"]["Uuid"][];
+            /** @default [] */
+            departmentIds: components["schemas"]["Uuid"][];
+            /** @default [] */
+            userIds: components["schemas"]["Uuid"][];
+        };
+        GradingQuestion: {
+            position: number;
+            question: components["schemas"]["ExamQuestion"];
+            response: components["schemas"]["ExamResponse"] | null;
+            points: number;
+            waiting: boolean;
+            score: number | null;
+            autoScore: number | null;
+            isCorrect: boolean | null;
+            correctKeys: string[] | null;
+            acceptedAnswers: string[] | null;
+            explanation: string | null;
+            gradedBy: string | null;
+            gradedAt: components["schemas"]["Timestamp"] | null;
+            gradeReason: string | null;
+        };
+        GradingAttempt: {
+            attempt: components["schemas"]["ExamAttemptSummary"];
+            examId: components["schemas"]["Uuid"];
+            examTitle: string;
+            passScorePct: number;
+            resultsPublished: boolean;
+            user: components["schemas"]["ExamPerson"];
+            questions: components["schemas"]["GradingQuestion"][];
+            waitingCount: number;
+            nextPendingAttemptId: components["schemas"]["Uuid"] | null;
+        };
+        GradeInput: {
+            score: number;
+            reason?: string | null;
+        };
+        ExamOverrideInput: {
+            userId: components["schemas"]["Uuid"];
+            /** @default 0 */
+            extraAttempts: number;
+            /** @default 0 */
+            extraMinutes: number;
+            reason: string;
+        };
     };
     responses: {
         /** @description Dữ liệu không hợp lệ (VALIDATION_FAILED) */
@@ -2621,6 +3843,8 @@ export interface components {
         LessonId: components["schemas"]["Uuid"];
         MediaId: components["schemas"]["Uuid"];
         CertificateId: components["schemas"]["Uuid"];
+        TopicId: components["schemas"]["Uuid"];
+        QuestionId: components["schemas"]["Uuid"];
         AttemptId: components["schemas"]["Uuid"];
         /** @description Thứ tự câu trong lượt, từ 1 */
         Position: number;
@@ -3150,6 +4374,61 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    checkCoursePublishing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kết quả kiểm tra */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishCheck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    publishCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xuất bản */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringCourse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     archiveCourse: {
         parameters: {
             query?: never;
@@ -3577,6 +4856,32 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getAuthoringSlides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Slide của bài */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSlides"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     previewLesson: {
         parameters: {
             query?: never;
@@ -3814,7 +5119,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Video quá 4 GB (FILE_TOO_LARGE) */
+            /** @description Video quá 4 GB, tệp trình chiếu quá 50 MB (FILE_TOO_LARGE) */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3976,6 +5281,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SlideDeckLearnerView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setLessonSlides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LessonSlidesInput"];
+            };
+        };
+        responses: {
+            /** @description Slide của bài */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSlides"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    dropLessonSlidesDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Slide của bài */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonSlides"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -4154,6 +5516,549 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Topic theo thứ tự tạo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicInput"];
+            };
+        };
+        responses: {
+            /** @description Topic mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    renameTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: components["parameters"]["TopicId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicInput"];
+            };
+        };
+        responses: {
+            /** @description Topic */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listQuestions: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Tìm trong đề bài */
+                q?: string;
+                topicId?: components["schemas"]["Uuid"];
+                type?: components["schemas"]["QuestionType"];
+                difficulty?: components["schemas"]["QuestionDifficulty"];
+                status?: components["schemas"]["QuestionStatus"];
+                source?: components["schemas"]["QuestionSource"];
+                usage?: components["schemas"]["QuestionUsage"];
+            };
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang câu hỏi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionsPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionInput"];
+            };
+        };
+        responses: {
+            /** @description Câu hỏi mới */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionImportInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả nhập */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionImportResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    previewQuestionImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionImportInput"];
+            };
+        };
+        responses: {
+            /** @description Số dòng hợp lệ và lỗi theo dòng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionImportResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listExamTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Topic theo thứ tự tạo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createExamTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicInput"];
+            };
+        };
+        responses: {
+            /** @description Topic mới */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Topic"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listExamQuestions: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                /** @description Tìm trong đề bài */
+                q?: string;
+                topicId?: components["schemas"]["Uuid"];
+                type?: components["schemas"]["QuestionType"];
+                difficulty?: components["schemas"]["QuestionDifficulty"];
+                status?: components["schemas"]["QuestionStatus"];
+                source?: components["schemas"]["QuestionSource"];
+                usage?: components["schemas"]["QuestionUsage"];
+            };
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang câu hỏi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionsPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createExamQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionInput"];
+            };
+        };
+        responses: {
+            /** @description Câu hỏi mới */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    importExamQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionImportInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả nhập */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionImportResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    previewExamQuestionImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionImportInput"];
+            };
+        };
+        responses: {
+            /** @description Số dòng hợp lệ và lỗi theo dòng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionImportResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Câu hỏi */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateQuestion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag nhận từ lần đọc hoặc ghi gần nhất; sai thì 412 (8.1 khóa lạc quan) */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionPatch"];
+            };
+        };
+        responses: {
+            /** @description Câu hỏi */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    setQuestionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionStatusInput"];
+            };
+        };
+        responses: {
+            /** @description Câu hỏi */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listQuestionVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: components["parameters"]["QuestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Phiên bản */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionVersion"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -4481,6 +6386,97 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    deleteExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateExam: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag nhận từ lần đọc hoặc ghi gần nhất; sai thì 412 (8.1 khóa lạc quan) */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamPatch"];
+            };
+        };
+        responses: {
+            /** @description Sửa thiết lập */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    listExamAttempts: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+                state?: components["schemas"]["CandidateState"];
+            };
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thí sinh và lượt làm của họ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamCandidatesPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     startExamAttempt: {
         parameters: {
             query?: never;
@@ -4657,6 +6653,549 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listAuthoringExams: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+                state?: components["schemas"]["AuthoringExamState"];
+                courseId?: components["schemas"]["Uuid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kỳ thi mình quản lý */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExamsPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamInput"];
+            };
+        };
+        responses: {
+            /** @description Tạo kỳ thi ở trạng thái nháp */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAuthoringExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mọi thiết lập, đề, thí sinh của kỳ thi và những gì còn thiếu để xuất bản */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listExamQuestionSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Topic có câu dùng được cho kỳ thi, kèm số câu theo độ khó */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamQuestionSources"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setExamQuestions: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag nhận từ lần đọc hoặc ghi gần nhất; sai thì 412 (8.1 khóa lạc quan) */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamQuestionsInput"];
+            };
+        };
+        responses: {
+            /** @description Đặt cả đề: câu cố định và quy tắc ngẫu nhiên */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    searchExamPeople: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tìm người để gán làm thí sinh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamPeople"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    setExamAssignees: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description ETag nhận từ lần đọc hoặc ghi gần nhất; sai thì 412 (8.1 khóa lạc quan) */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamAssigneesInput"];
+            };
+        };
+        responses: {
+            /** @description Đặt thí sinh theo khóa, phòng ban, từng người */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    publishExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Xuất bản kỳ thi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    openExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mở kỳ thi ngay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    closeExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đóng kỳ thi ngay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    archiveExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lưu trữ kỳ thi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    unarchiveExam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bỏ lưu trữ kỳ thi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    downloadSebConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tệp .seb */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/seb": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    uploadSebConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/seb": string;
+            };
+        };
+        responses: {
+            /** @description Tải lên tệp .seb tự cấu hình */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Lỗi 413 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    generateSebConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sinh lại tệp .seb và Config Key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getAuthoringExamAttempt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bài làm kèm đáp án và điểm từng câu, để chấm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradingAttempt"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    gradeExamAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attemptId: components["schemas"]["Uuid"];
+                position: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GradeInput"];
+            };
+        };
+        responses: {
+            /** @description Chấm một câu hoặc sửa điểm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradingAttempt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    publishExamResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Công bố điểm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    setExamOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamOverrideInput"];
+            };
+        };
+        responses: {
+            /** @description Cấp thêm lượt, thêm thời gian cho một thí sinh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamCandidateRow"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };

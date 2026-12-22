@@ -28,8 +28,8 @@ export function lessonSummary(lesson: OutlineLesson): string {
     EMPTY: { VIDEO: 'chưa có video', SLIDES: 'chưa có slide', TEXT: 'chưa có nội dung', QUIZ: null }[
       lesson.type
     ],
-    PROCESSING: 'video đang xử lý',
-    FAILED: 'video bị lỗi',
+    PROCESSING: lesson.type === 'SLIDES' ? 'slide đang xử lý' : 'video đang xử lý',
+    FAILED: lesson.type === 'SLIDES' ? 'tệp slide bị lỗi' : 'video bị lỗi',
     NO_QUESTIONS: 'chưa có câu hỏi',
     READY: null,
   }[lesson.contentState]
@@ -50,7 +50,7 @@ export function lessonSummary(lesson: OutlineLesson): string {
 const NOT_READY = {
   EMPTY: 'Chưa có nội dung',
   PROCESSING: 'Đang xử lý',
-  FAILED: 'Video lỗi',
+  FAILED: 'Tệp lỗi',
   NO_QUESTIONS: 'Thiếu câu hỏi',
 } as const
 

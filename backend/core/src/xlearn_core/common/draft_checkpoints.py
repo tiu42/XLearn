@@ -6,8 +6,9 @@ is nothing newer than the ACTIVE rows of video_checkpoints, which are what learn
 question written or changed here stays in the list: learners always get the current version of a
 question, so the bank must not have it before (21/12/2026).
 
-Publishing (not built yet) must, for each item: make the question (no ``question_id``) or a new
-version of it (both), write the row with the item's id, and mark REMOVED the rows not in the list.
+Publishing (modules/courses/publishing.py), for each item, makes the question (no
+``question_id``) or a new version of it (both), writes the row with the item's id, and marks
+REMOVED the rows not in the list.
 """
 
 from __future__ import annotations

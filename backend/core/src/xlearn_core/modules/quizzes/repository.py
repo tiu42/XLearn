@@ -13,10 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.db.models.bank import (
     Question,
-    QuestionStatus,
     QuestionTopic,
     QuestionType,
-    QuestionUsage,
     QuestionVersion,
 )
 from xlearn_core.common.db.models.content import Quiz, QuizSlot
@@ -25,6 +23,7 @@ from xlearn_core.common.db.models.learning import (
     QuizAttemptQuestion,
     QuizAttemptStatus,
 )
+from xlearn_core.common.draft_quiz import askable
 
 
 @dataclass(frozen=True)
@@ -63,11 +62,7 @@ def _eligible(course_id: uuid.UUID) -> Select[uuid.UUID, QuestionType, QuestionV
     return (
         select(Question.id, Question.type, QuestionVersion)
         .join(QuestionVersion, QuestionVersion.id == Question.current_version_id)
-        .where(
-            Question.course_id == course_id,
-            Question.status == QuestionStatus.APPROVED,
-            Question.usage.in_((QuestionUsage.PRACTICE, QuestionUsage.BOTH)),
-        )
+        .where(askable(course_id))
     )
 
 

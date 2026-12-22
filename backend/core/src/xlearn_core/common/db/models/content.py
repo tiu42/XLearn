@@ -282,6 +282,8 @@ class Lesson(Base):
     draft_allow_seek_forward: Mapped[bool | None] = mapped_column(Boolean)
     # The whole list of in-video questions as edited (common/draft_checkpoints.py).
     draft_checkpoints: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    # The quiz as edited, the same way (common/draft_quiz.py).
+    draft_quiz: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # Soft delete (UC-16 6a); what is deleted is ARCHIVED too.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
@@ -418,13 +420,15 @@ class Slide(Base):
 
 
 class Topic(Base):
-    """Classifies the questions of one course, like a Moodle question category (4.7)."""
+    """Classifies the questions of one bank, like a Moodle question category (4.7): a course's,
+    or that of an exam without a course (one of the two)."""
 
     __tablename__ = "topics"
     __table_args__ = {"schema": "content"}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
-    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.courses.id"))
+    course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
+    exam_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("exam.exams.id"))
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str | None] = mapped_column(Text)
     position: Mapped[int] = mapped_column(SmallInteger, server_default="0")

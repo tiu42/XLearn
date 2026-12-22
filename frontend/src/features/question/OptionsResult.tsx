@@ -15,12 +15,15 @@ export function OptionsResult({
   selectedKeys,
   correctKeys,
   isCorrect,
+  chooser = 'Bạn',
 }: {
   type: QuestionType
   options: Option[]
   selectedKeys: string[]
   correctKeys: string[] | null
   isCorrect: boolean | null
+  /** Whose choice it is, for a tag seen by someone else. */
+  chooser?: string
 }) {
   const multi = type === 'MULTI'
   const chosen = new Set(selectedKeys)
@@ -41,8 +44,8 @@ export function OptionsResult({
             : 'plain'
         const tag = isChosen
           ? isRight
-            ? 'Bạn chọn · Đúng'
-            : 'Bạn chọn'
+            ? `${chooser} chọn · Đúng`
+            : `${chooser} chọn`
           : isRight
             ? 'Đáp án đúng'
             : null

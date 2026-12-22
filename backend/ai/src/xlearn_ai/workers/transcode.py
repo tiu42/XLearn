@@ -134,6 +134,8 @@ def transcode(
             if process.poll() is None:
                 process.kill()
                 process.wait()
+            if process.stdout is not None:
+                process.stdout.close()
         if code != 0:
             errors.seek(0)
             detail = errors.read()[-2000:].decode(errors="replace")

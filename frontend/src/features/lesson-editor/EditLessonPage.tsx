@@ -14,11 +14,11 @@ import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/features/auth/FormField'
-import { coursePreviewQuery, lessonPreviewQuery } from '@/features/authoring/api'
+import { coursePreviewQuery } from '@/features/authoring/api'
 import { PreviewOverlay } from '@/features/authoring/CoursePreview'
 import { updatedLabel } from '@/features/authoring/format'
 import { LeaveGuard } from '@/features/authoring/LeaveGuard'
-import { LessonContent, LessonPreview } from '@/features/authoring/LessonPreview'
+import { LessonPreview } from '@/features/authoring/LessonPreview'
 import { outlineQuery, type Outline } from '@/features/authoring/outline/api'
 import { LESSON_TYPES, lessonNumbers } from '@/features/authoring/outline/format'
 import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
@@ -43,7 +43,19 @@ import { bodyOf, extensions, fingerprint, toEditorContent } from './extensions'
 import { lessonSchema, toPatch, toValues, type LessonValues } from './form'
 import { LessonSettings } from './LessonSettings'
 import { LessonTree } from './LessonTree'
+import {
+  checkQuiz,
+  isSameQuiz,
+  toForm,
+  toInput as toQuizInput,
+  totalPoints,
+  type QuizErrors,
+  type QuizForm,
+} from './quiz/draft'
+import { QuizEditor, type QuizTab } from './quiz/QuizEditor'
 import { TextEditor } from './TextEditor'
+import { SlidesPanel } from './slides/SlidesPanel'
+import { useSlideUpload } from './slides/useSlideUpload'
 import { useVideoUpload } from './video/useVideoUpload'
 import { videoMinutes } from './video/minutes'
 import { VideoPanel } from './video/VideoPanel'
@@ -129,18 +141,27 @@ function Editor({
   const [unfinished, setUnfinished] = useState(false)
   const checkpointsChanged = !isSameList(checkpoints, lesson.checkpoints)
   const problems = timeProblems(checkpoints, videoLength(lesson)).size
+  // The settings and questions of a quiz, saved with the lesson too.
+  const [quizTab, setQuizTab] = useState<QuizTab>('settings')
+  const [savedQuiz, setSavedQuiz] = useState(() => (lesson.quiz ? toForm(lesson.quiz) : null))
+  const [quiz, setQuiz] = useState(savedQuiz)
+  const [quizErrors, setQuizErrors] = useState<QuizErrors>({})
+  const quizChanged = quiz !== null && savedQuiz !== null && !isSameQuiz(quiz, savedQuiz)
   function closePanel() {
     setAsking(null)
     setPanelDirty(false)
     setUnfinished(false)
     setTimeout(() => document.getElementById(ADD_BUTTON_ID)?.focus({ preventScroll: true }))
   }
-  const isDirty = form.formState.isDirty || textChanged || checkpointsChanged || panelDirty
+  const isDirty =
+    form.formState.isDirty || textChanged || checkpointsChanged || panelDirty || quizChanged
   /** The video is saved by itself; what is typed in the form stays, and so does its ETag. */
   function showVideo({ video, publishedVideo }: Pick<LoadedLesson['lesson'], VideoField>) {
     setLoaded((now) => ({ ...now, lesson: { ...now.lesson, video, publishedVideo } }))
   }
   const upload = useVideoUpload(lesson, showVideo)
+  const slideUpload = useSlideUpload(lesson)
+  const sending = upload.running ? 'Video' : slideUpload.running ? 'Tệp trình chiếu' : null
   const preview = usePreview()
   const { failure, clear, showInvalid, showError } = useSaveFailure()
   const [notice, setNotice] = useState<string | null>(null)
@@ -163,6 +184,19 @@ function Editor({
         },
       })
     }
+    if (quiz && quizChanged) {
+      const found = checkQuiz(quiz)
+      setQuizErrors(found)
+      const [first] = Object.keys(found)
+      if (first) {
+        setQuizTab(first === 'slots' ? 'questions' : 'settings')
+        return showInvalid(
+          Object.fromEntries(
+            Object.entries(found).map(([field, message]) => [field, { type: 'quiz', message }]),
+          ),
+        )
+      }
+    }
     if (asking) closePanel()
     const body = textChanged ? bodyOf(editor) : undefined
     const sent = form.getValues()
@@ -170,6 +204,7 @@ function Editor({
       ...toPatch(lesson, values),
       ...(body && { body: body as LessonPatch['body'] }),
       ...(checkpointsChanged && { checkpoints: toInput(checkpoints) }),
+      ...(quiz && quizChanged && { quiz: toQuizInput(quiz) }),
     }
     if (Object.keys(patch).length === 0) {
       form.reset(toValues(lesson)) // only spaces, say
@@ -188,6 +223,11 @@ function Editor({
           }
           if (body) setSavedText(fingerprint(body))
           setCheckpoints((now) => (now === checkpoints ? next.lesson.checkpoints : now))
+          if (next.lesson.quiz) {
+            const kept = toForm(next.lesson.quiz)
+            setSavedQuiz(kept)
+            setQuiz((now) => (now === quiz ? kept : now))
+          }
           setNotice(isText ? 'Đã lưu nháp.' : 'Đã lưu thay đổi.')
         },
         onError: (error) => {
@@ -201,6 +241,17 @@ function Editor({
           }
           if (error instanceof ApiError && error.fieldErrors('body').length) {
             return showError(error, 'Nội dung quá dài hoặc có định dạng không được hỗ trợ.')
+          }
+          if (error instanceof ApiError && error.code === 'QUIZ_HAS_ATTEMPTS') {
+            setQuizTab('questions')
+          }
+          if (lesson.type === 'QUIZ' && error instanceof ApiError) {
+            if (error.code === 'QUESTION_NOT_ELIGIBLE') {
+              return showError(error, 'Có câu hỏi vừa ngưng dùng. Bỏ câu đó khỏi quiz rồi lưu lại.')
+            }
+            if (error.code === 'QUESTION_ALREADY_USED') {
+              return showError(error, 'Một câu hỏi chỉ thêm vào quiz được một lần.')
+            }
           }
           showError(error)
         },
@@ -232,11 +283,11 @@ function Editor({
     <form noValidate onSubmit={(e) => void submit(e)}>
       <SaveFailedToast failure={failure} title="Chưa lưu được bài học" onClose={clear} />
       <LeaveGuard
-        isDirty={() => isDirty || upload.running !== null}
+        isDirty={() => isDirty || sending !== null}
         of="bài học"
         loses={
-          upload.running
-            ? `Video đang tải lên sẽ bị hủy${isDirty ? ', các thay đổi chưa lưu sẽ mất' : ''}.`
+          sending
+            ? `${sending} đang tải lên sẽ bị hủy${isDirty ? ', các thay đổi chưa lưu sẽ mất' : ''}.`
             : undefined
         }
       />
@@ -247,6 +298,7 @@ function Editor({
           title={form.getValues('title')}
           checkpoints={lesson.type === 'VIDEO' ? checkpoints : undefined}
           body={isText ? bodyOf(editor) : undefined}
+          quiz={quiz && Object.keys(checkQuiz(quiz)).length === 0 ? quiz : undefined}
           notice={
             isDirty ? 'Có thay đổi chưa lưu, người học chưa thấy.' : 'Đây là bài như đã lưu.'
           }
@@ -406,8 +458,21 @@ function Editor({
                 />
               )}
             </>
+          ) : lesson.quiz && quiz ? (
+            <QuizEditor
+              courseId={lesson.courseId}
+              saved={lesson.quiz}
+              quiz={quiz}
+              errors={quizErrors}
+              tab={quizTab}
+              onTab={setQuizTab}
+              onChange={(next) => {
+                setQuiz(next)
+                setQuizErrors({})
+              }}
+            />
           ) : (
-            <SavedContent lessonId={lesson.id} />
+            <SlidesPanel lesson={lesson} upload={slideUpload} />
           )}
         </section>
         <LessonSettings
@@ -439,21 +504,6 @@ function Editor({
   )
 }
 
-/** Slides and quizzes: what is there, to look at only for now. */
-function SavedContent({ lessonId }: { lessonId: string }) {
-  const query = useQuery(lessonPreviewQuery(lessonId))
-  if (query.isError) return <LoadFailed onRetry={() => void query.refetch()} />
-  if (!query.data) return <ContentSkeleton />
-  return (
-    <>
-      <p className="text-[13px] leading-5 text-muted-foreground">
-        Nội dung của loại bài này chưa sửa được ở đây; bạn đổi được tên và cài đặt của bài.
-      </p>
-      <LessonContent preview={query.data} onReload={() => query.refetch()} />
-    </>
-  )
-}
-
 /** The learner's view with what is in the form now, saved or not; other lessons as saved. */
 function LessonPreviewOverlay({
   courseId,
@@ -461,6 +511,7 @@ function LessonPreviewOverlay({
   title,
   body,
   checkpoints,
+  quiz,
   notice,
   onBack,
 }: {
@@ -470,6 +521,8 @@ function LessonPreviewOverlay({
   body: JSONContent | undefined
   /** Of a video lesson. */
   checkpoints: Checkpoint[] | undefined
+  /** Of a quiz, when it could be saved. */
+  quiz: QuizForm | undefined
   notice: string
   onBack: () => void
 }) {
@@ -487,6 +540,13 @@ function LessonPreviewOverlay({
             shownId === lessonId
               ? {
                   ...preview,
+                  quiz: quiz
+                    ? {
+                        ...toQuizInput(quiz).settings,
+                        questionCount: quiz.slots.length,
+                        totalPoints: totalPoints(quiz.slots),
+                      }
+                    : preview.quiz,
                   checkpointQuestions: asked.map(({ id, showExplanation, question }) => ({
                     checkpointId: id,
                     showExplanation,

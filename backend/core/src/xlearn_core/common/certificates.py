@@ -4,7 +4,7 @@ The instructor decides whether a course or an exam grants a certificate and for 
 months (UC-15 step 4, UC-20); the system issues it by itself, never by hand:
 - a course with ``issues_certificate``, when the enrollment becomes COMPLETED;
 - an exam with ``issues_certificate``, when an attempt is passed and the results are
-  published (at submit time if they already are; UC-20's publishing will issue the rest).
+  published: at submit or grading time if they already are, else when they are (UC-20).
 Changing those settings later never touches a certificate already issued, nor does renaming
 the course, the exam or the learner: title and holder_name are copied at issue time.
 Shared by the Learning, Quizzes and Exams modules, which may not import each other.
