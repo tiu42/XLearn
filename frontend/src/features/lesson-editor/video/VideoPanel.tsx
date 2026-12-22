@@ -22,6 +22,7 @@ import { Card, DropZone, FileRow, Stage, Uploading } from '../upload/parts'
 import { sizeLabel } from '../upload/size'
 import type { Upload } from '../upload/useUpload'
 import { useMedia, useSetVideo, type MediaAsset } from './api'
+import { CaptionsCard } from './CaptionsCard'
 import { ACCEPT } from './useVideoUpload'
 
 const FAILURES: Record<string, string> = {
@@ -30,7 +31,7 @@ const FAILURES: Record<string, string> = {
   PROCESSING_FAILED: 'Không xử lý được video này. Hãy thử tải lên lại hoặc chọn tệp khác.',
 }
 
-/** The video of a lesson (UC-16 2a; Figma 336:14671, without the transcript). */
+/** The video of a lesson (UC-16 2a; Figma 336:14671, without the transcript), and its captions. */
 export function VideoPanel({
   lesson,
   upload,
@@ -175,6 +176,9 @@ function CurrentVideo({
           onStop={() => {}}
           onReload={() => refetch()}
         />
+      ) : null}
+      {asset.status === 'READY' ? (
+        <CaptionsCard key={asset.id} lesson={lesson} initial={initial.captions ?? null} />
       ) : null}
     </>
   )

@@ -1181,6 +1181,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lessons/{lessonId}/captions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Tải phụ đề (WebVTT hoặc SRT) cho video của bài (UC-16 2a)
+         * @description Thân yêu cầu là chính tệp phụ đề (UTF-8, tối đa 2 MB). Gắn vào video người soạn đang thấy: video mới chờ xuất bản nếu có, không thì video đã xuất bản (người học thấy ngay). Thay phụ đề cũ của video đó. Không cần If-Match, không đổi ETag. 409 NO_VIDEO, 413 CAPTIONS_TOO_LARGE, 422 CAPTIONS_UNREADABLE, 409 PUBLISH_REQUEST_PENDING.
+         */
+        put: operations["setLessonCaptions"];
+        post?: never;
+        /** Gỡ phụ đề của video người soạn đang thấy */
+        delete: operations["removeLessonCaptions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lessons/{lessonId}/images": {
         parameters: {
             query?: never;
@@ -3315,7 +3338,7 @@ export interface components {
         MediaAsset: {
             id: components["schemas"]["Uuid"];
             /** @enum {string} */
-            kind: "VIDEO" | "IMAGE" | "DOCUMENT";
+            kind: "VIDEO" | "IMAGE" | "DOCUMENT" | "ATTACHMENT";
             /** @enum {string} */
             status: "UPLOADING" | "PROCESSING" | "READY" | "FAILED";
             originalFilename: string | null;
@@ -3330,6 +3353,12 @@ export interface components {
              */
             url: string | null;
             createdAt: components["schemas"]["Timestamp"];
+            /** @description Phụ đề của video; chỉ có trong video/publishedVideo của bài khi soạn, null khi chưa có */
+            captions?: null | {
+                cueCount: number;
+                fileName: string | null;
+                updatedAt: components["schemas"]["Timestamp"];
+            };
         };
         CheckpointContent: {
             /** @enum {string} */
@@ -3479,6 +3508,11 @@ export interface components {
             /** @description false: phải trả lời, không bỏ qua được; tua tới vượt mốc thì dừng ở mốc (18/12/2026) */
             allowSkip: boolean;
         };
+        CaptionCue: {
+            startMs: number;
+            endMs: number;
+            text: string;
+        };
         VideoLearnerView: {
             /**
              * Format: uri
@@ -3497,6 +3531,8 @@ export interface components {
             allowSeekForward: boolean;
             /** @description Mốc câu hỏi giữa video theo thời gian: ACTIVE và câu còn APPROVED (UC-05 2b); không kèm đề */
             checkpoints: components["schemas"]["CheckpointMarker"][];
+            /** @description Phụ đề theo thời gian, hiện bằng nút CC; rỗng khi video chưa có */
+            captions: components["schemas"]["CaptionCue"][];
         };
         LessonLearnerView: {
             id: components["schemas"]["Uuid"];
@@ -6708,6 +6744,81 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    setLessonCaptions: {
+        parameters: {
+            query?: {
+                /** @description Tên tệp để hiện lại cho người soạn */
+                fileName?: string;
+            };
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/plain": string;
+                "text/vtt": string;
+                "application/x-subrip": string;
+            };
+        };
+        responses: {
+            /** @description Bài học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Tệp quá 2 MB (CAPTIONS_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    removeLessonCaptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bài học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     addLessonImage: {

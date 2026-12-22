@@ -157,6 +157,49 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    lessonCaptions:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
+      put:
+        tags: [Lessons]
+        operationId: setLessonCaptions
+        summary: 'Tải phụ đề (WebVTT hoặc SRT) cho video của bài (UC-16 2a)'
+        description: 'Thân yêu cầu là chính tệp phụ đề (UTF-8, tối đa 2 MB). Gắn vào video người soạn đang thấy: video mới chờ xuất bản nếu có, không thì video đã xuất bản (người học thấy ngay). Thay phụ đề cũ của video đó. Không cần If-Match, không đổi ETag. 409 NO_VIDEO, 413 CAPTIONS_TOO_LARGE, 422 CAPTIONS_UNREADABLE, 409 PUBLISH_REQUEST_PENDING.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.transcripts, content.transcript_cues
+        parameters:
+          - { name: fileName, in: query, required: false, schema: { type: string, maxLength: 300 }, description: 'Tên tệp để hiện lại cho người soạn' }
+        requestBody:
+          required: true
+          content:
+            text/plain: { schema: { type: string, format: binary } }
+            text/vtt: { schema: { type: string, format: binary } }
+            application/x-subrip: { schema: { type: string, format: binary } }
+        responses:
+          '200': { description: Bài học, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringLesson' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '413': { description: Tệp quá 2 MB (CAPTIONS_TOO_LARGE), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+      delete:
+        tags: [Lessons]
+        operationId: removeLessonCaptions
+        summary: 'Gỡ phụ đề của video người soạn đang thấy'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-16]
+        x-scope: course
+        x-db-table: content.transcripts, content.transcript_cues
+        responses:
+          '200': { description: Bài học, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringLesson' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
     lessonImages:
       parameters: [ { $ref: '../common.yaml#/components/parameters/LessonId' } ]
       post:
@@ -405,7 +448,7 @@ components:
       required: [id, kind, status, originalFilename, sizeBytes, durationMs, processingPct, failureCode, url, createdAt]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
-        kind: { type: string, enum: [VIDEO, IMAGE, DOCUMENT] }
+        kind: { type: string, enum: [VIDEO, IMAGE, DOCUMENT, ATTACHMENT] }
         status: { type: string, enum: [UPLOADING, PROCESSING, READY, FAILED] }
         originalFilename: { type: [string, 'null'] }
         sizeBytes: { type: integer }
@@ -414,6 +457,16 @@ components:
         failureCode: { type: [string, 'null'], description: 'UNREADABLE, NO_VIDEO, PASSWORD_PROTECTED, EMPTY, TOO_MANY_PAGES (quá 300 trang), CONVERTER_MISSING (máy chủ chưa có LibreOffice), PROCESSING_FAILED, UPLOAD_CANCELED, UPLOAD_EXPIRED' }
         url: { type: [string, 'null'], format: uri, description: 'URL có chữ ký để phát, hết hạn sau 6 giờ; null khi chưa READY' }
         createdAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        captions:
+          description: 'Phụ đề của video; chỉ có trong video/publishedVideo của bài khi soạn, null khi chưa có'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [cueCount, fileName, updatedAt]
+              properties:
+                cueCount: { type: integer }
+                fileName: { type: [string, 'null'] }
+                updatedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
     LessonSlidesInput:
       type: object
       additionalProperties: false
@@ -646,10 +699,17 @@ components:
           oneOf: [ { $ref: '#/components/schemas/VideoLearnerView' }, { type: 'null' } ]
         attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' }, description: 'Tệp đính kèm (UC-06 2a); tải về không tính vào điều kiện hoàn thành' }
         imageUrls: { type: object, additionalProperties: { type: string }, description: 'URL có chữ ký (6 giờ) của từng ảnh trong body, theo mediaId; body chỉ giữ mediaId' }
+    CaptionCue:
+      type: object
+      required: [startMs, endMs, text]
+      properties:
+        startMs: { type: integer }
+        endMs: { type: integer }
+        text: { type: string }
     VideoLearnerView:
       type: object
       x-db-table: content.resources, content.media_assets, learning.lesson_progress
-      required: [url, format, durationMs, maxPositionMs, allowSeekForward, checkpoints]
+      required: [url, format, durationMs, maxPositionMs, allowSeekForward, checkpoints, captions]
       properties:
         url: { type: string, format: uri, description: 'URL có chữ ký, hết hạn sau 6 giờ' }
         format: { type: string, enum: [MP4, HLS], description: 'Hiện luôn là MP4, phát bằng thẻ video; HLS để dành' }
@@ -660,3 +720,4 @@ components:
           type: array
           description: 'Mốc câu hỏi giữa video theo thời gian: ACTIVE và câu còn APPROVED (UC-05 2b); không kèm đề'
           items: { $ref: './quizzes.yaml#/components/schemas/CheckpointMarker' }
+        captions: { type: array, items: { $ref: '#/components/schemas/CaptionCue' }, description: 'Phụ đề theo thời gian, hiện bằng nút CC; rỗng khi video chưa có' }

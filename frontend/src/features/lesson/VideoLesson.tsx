@@ -60,6 +60,7 @@ function Video({
       <VideoPlayer
         ref={player}
         src={video.url}
+        captions={video.captions}
         durationMs={video.durationMs}
         startMs={tracker.startMs}
         reachMs={tracker.reachMs}

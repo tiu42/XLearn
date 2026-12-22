@@ -128,6 +128,7 @@ function Run({
       <VideoPlayer
         ref={player}
         src={video.url}
+        captions={video.captions}
         durationMs={video.durationMs}
         startMs={0}
         reachMs={video.durationMs}

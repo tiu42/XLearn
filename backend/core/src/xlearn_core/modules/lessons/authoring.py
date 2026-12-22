@@ -16,7 +16,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import attachments, lesson_images, storage
+from xlearn_core.common import attachments, captions, lesson_images, storage
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import (
     ContentStatus,
@@ -31,7 +31,7 @@ from xlearn_core.common.db.models.content import (
 from xlearn_core.common.lesson_completion import recount_course
 from xlearn_core.common.lesson_video import draft_video, published_video
 from xlearn_core.common.managed_courses import content_changed, lock_for_editing, managed_lesson
-from xlearn_core.common.media import media_view
+from xlearn_core.common.media import CaptionsView, media_view
 from xlearn_core.modules.lessons import checkpoint_authoring, repository, rich_text
 from xlearn_core.modules.lessons.authoring_schemas import (
     AuthoringLesson,
@@ -70,6 +70,14 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
     )
     live = await published_video(db, lesson.id) if lesson.type == LessonType.VIDEO else None
     video = await draft_video(db, lesson) or live
+    said = {
+        media_id: CaptionsView(
+            cue_count=info.cue_count, file_name=info.file_name, updated_at=info.updated_at
+        )
+        for media_id, info in (
+            await captions.infos(db, {a.id for a in (video, live) if a is not None})
+        ).items()
+    }
     return AuthoringLesson(
         id=lesson.id,
         course_id=lesson.course_id,
@@ -91,8 +99,8 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
             if lesson.draft_allow_seek_forward is None
             else lesson.draft_allow_seek_forward
         ),
-        video=media_view(video) if video else None,
-        published_video=media_view(live) if live else None,
+        video=media_view(video, said.get(video.id)) if video else None,
+        published_video=media_view(live, said.get(live.id)) if live else None,
         checkpoints=(
             await checkpoint_authoring.view(db, lesson) if lesson.type == LessonType.VIDEO else []
         ),
@@ -199,6 +207,39 @@ async def add_image(
     result = LessonImage(media_id=asset.id, url=storage.signed_url(key), width=width, height=height)
     await db.commit()
     return result
+
+
+async def set_captions(
+    db: AsyncSession,
+    user: CurrentUser,
+    lesson_id: uuid.UUID,
+    data: bytes | None,
+    file_name: str | None = None,
+) -> AuthoringLesson:
+    """Captions of the video the editor shows (the new one waiting for publishing, else the
+    published one), or (None) none. They belong to the file, so those of the published video
+    reach learners at once. No If-Match, and the lesson's ETag stays."""
+    course_id = (await managed_lesson(db, user, lesson_id)).course_id
+    await lock_for_editing(db, user, course_id)
+    lesson = await managed_lesson(db, user, lesson_id)
+    _require_video(lesson, "captions")
+    video = await draft_video(db, lesson) or await published_video(db, lesson.id)
+    if video is None:
+        raise ProblemError(409, "NO_VIDEO", "Bài chưa có video để gắn phụ đề")
+    if data is None:
+        await captions.remove(db, video.id)
+    else:
+        try:
+            cues = captions.parse(data)
+        except captions.CaptionsError as exc:
+            raise ProblemError(
+                422, "CAPTIONS_UNREADABLE", "Không đọc được tệp phụ đề (WebVTT hoặc SRT, UTF-8)"
+            ) from exc
+        name = (file_name or "").strip()[:300] or None
+        await captions.replace(db, video.id, cues, file_name=name, user_id=user.user_id)
+    view = await view_of(db, lesson)
+    await db.commit()
+    return view
 
 
 def _require_video(lesson: Lesson, field: str) -> None:

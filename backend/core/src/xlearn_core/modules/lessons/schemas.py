@@ -20,6 +20,12 @@ class VideoFormat(StrEnum):
     HLS = "HLS"  # not made: uploads become one MP4 (21/12/2026)
 
 
+class CaptionCue(ApiModel):
+    start_ms: int
+    end_ms: int
+    text: str
+
+
 class VideoLearnerView(ApiModel):
     url: str
     format: VideoFormat
@@ -27,6 +33,8 @@ class VideoLearnerView(ApiModel):
     max_position_ms: int
     allow_seek_forward: bool
     checkpoints: list[CheckpointMarker]
+    # Shown with the CC button; empty when the video has none.
+    captions: list[CaptionCue]
 
 
 class LessonLearnerView(ApiModel):

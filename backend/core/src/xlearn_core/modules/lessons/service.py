@@ -8,7 +8,7 @@ import uuid
 from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import attachments, draft_quiz, lesson_images
+from xlearn_core.common import attachments, captions, draft_quiz, lesson_images
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import LessonType, Slide
 from xlearn_core.common.db.models.learning import ProgressStatus
@@ -19,6 +19,7 @@ from xlearn_core.common.storage import signed_url
 from xlearn_core.common.video_checkpoints import markers
 from xlearn_core.modules.lessons import checkpoint_authoring, repository
 from xlearn_core.modules.lessons.schemas import (
+    CaptionCue,
     LessonLearnerView,
     LessonPreview,
     QuizPreview,
@@ -63,6 +64,7 @@ async def get_lesson(
             max_position_ms=progress.max_position_ms if progress else 0,
             allow_seek_forward=lesson.allow_seek_forward,
             checkpoints=await markers(db, user_id, lesson.id),
+            captions=await _captions(db, video.id),
         )
         if video
         else None,
@@ -138,6 +140,7 @@ async def preview_lesson(
                 max_position_ms=0,
                 allow_seek_forward=True,
                 checkpoints=marks,
+                captions=await _captions(db, video.id),
             )
             if video
             else None,
@@ -158,3 +161,10 @@ async def preview_lesson(
         else None,
         checkpoint_questions=questions,
     )
+
+
+async def _captions(db: AsyncSession, media_id: uuid.UUID) -> list[CaptionCue]:
+    return [
+        CaptionCue(start_ms=cue.start_ms, end_ms=cue.end_ms, text=cue.text)
+        for cue in await captions.cues_of(db, media_id)
+    ]

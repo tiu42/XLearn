@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import lesson_images
+from xlearn_core.common import captions, lesson_images
 from xlearn_core.common.auth.deps import AuthenticatedUser, CurrentUser, require_roles
 from xlearn_core.common.db.session import get_session
 from xlearn_core.modules.lessons import authoring, checkpoint_authoring, service, slide_authoring
@@ -143,6 +143,42 @@ async def add_lesson_image(
         if len(data) > lesson_images.MAX_BYTES:
             raise ProblemError(413, "IMAGE_TOO_LARGE", "Ảnh tối đa 10 MB")
     return await authoring.add_image(db, user, lesson_id, bytes(data))
+
+
+@router.put(
+    "/lessons/{lessonId}/captions",
+    operation_id="setLessonCaptions",
+    response_model=AuthoringLesson,
+)
+async def set_lesson_captions(
+    user: Instructor,
+    db: Db,
+    request: Request,
+    response: Response,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+    file_name: Annotated[str | None, Query(alias="fileName", max_length=300)] = None,
+) -> AuthoringLesson:
+    data = bytearray()
+    async for chunk in request.stream():  # given up as soon as it is over the limit
+        data += chunk
+        if len(data) > captions.MAX_BYTES:
+            raise ProblemError(413, "CAPTIONS_TOO_LARGE", "Tệp phụ đề tối đa 2 MB")
+    view = await authoring.set_captions(db, user, lesson_id, bytes(data), file_name)
+    return _tagged(response, view)
+
+
+@router.delete(
+    "/lessons/{lessonId}/captions",
+    operation_id="removeLessonCaptions",
+    response_model=AuthoringLesson,
+)
+async def remove_lesson_captions(
+    user: Instructor,
+    db: Db,
+    response: Response,
+    lesson_id: Annotated[uuid.UUID, Path(alias="lessonId")],
+) -> AuthoringLesson:
+    return _tagged(response, await authoring.set_captions(db, user, lesson_id, None))
 
 
 @router.delete(
