@@ -241,14 +241,12 @@ class ExamFixedQuestion(ApiModel):
     stem: str
     type: QuestionType
     difficulty: QuestionDifficulty
-    course_title: str
     usable: bool  # APPROVED and for exams
 
 
 class ExamRuleOut(ApiModel):
     topic_id: uuid.UUID
     topic_name: str
-    course_title: str
     difficulty: QuestionDifficulty | None
     question_count: int
     points_each: float
@@ -354,14 +352,10 @@ class ExamTopicSource(ApiModel):
     hard: int
 
 
-class ExamQuestionSource(ApiModel):
-    course_id: uuid.UUID
-    course_title: str
-    topics: list[ExamTopicSource]
-
-
 class ExamQuestionSources(ApiModel):
-    items: list[ExamQuestionSource]
+    """The topics of the exam's bank: its course's, or its own without a course."""
+
+    items: list[ExamTopicSource]
 
 
 class ExamPeople(ApiModel):

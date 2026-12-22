@@ -111,6 +111,9 @@ function ExamTabs({ exam }: { exam: AuthoringExam }) {
         Câu hỏi
         <Count>{exam.questionCount}</Count>
       </Link>
+      <Link to="/teach/exams/$examId/bank" params={params} className={TAB}>
+        Ngân hàng câu hỏi
+      </Link>
       <Link to="/teach/exams/$examId/candidates" params={params} className={TAB}>
         Thí sinh
         <Count>{exam.candidateCount}</Count>

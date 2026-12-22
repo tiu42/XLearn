@@ -78,7 +78,9 @@ class QuestionsPage(ApiModel):
 
 
 class QuestionDetail(QuestionRow):
-    course_id: uuid.UUID
+    # Its bank: a course's, or that of an exam without a course.
+    course_id: uuid.UUID | None
+    exam_id: uuid.UUID | None
     content: QuestionContent
     version_no: int
     uses: list[QuestionUse]

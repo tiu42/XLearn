@@ -42,6 +42,7 @@ from xlearn_core.common.db.models.exam import (
     ExamStatus,
     ReviewMode,
 )
+from xlearn_core.common.question_banks import Bank
 from xlearn_core.dev_quizzes import SeedQuestion, tf
 from xlearn_core.dev_seed import INSTRUCTOR, LEARNER
 from xlearn_shared.ids import uuid7
@@ -129,8 +130,7 @@ class SeedAttempt:
 @dataclass(frozen=True)
 class SeedExam:
     title: str
-    course: str | None  # slug; None: an exam of its own
-    bank: str  # slug of the course whose bank holds its questions
+    course: str | None  # slug; None: an exam of its own, with its own question bank
     # Days from now; None: not set (opened / closed by hand).
     open_in_days: float | None
     close_in_days: float | None
@@ -157,7 +157,6 @@ EXAMS: list[SeedExam] = [
     SeedExam(
         "Kiểm tra cuối khóa: Bảo mật thông tin",
         "bao-mat-thong-tin",
-        "bao-mat-thong-tin",
         open_in_days=-2,
         close_in_days=5,
         duration_minutes=45,
@@ -171,7 +170,6 @@ EXAMS: list[SeedExam] = [
     SeedExam(
         "Sát hạch An toàn & vệ sinh lao động 2026",
         "an-toan-ve-sinh-lao-dong-2026",
-        "an-toan-ve-sinh-lao-dong-2026",
         open_in_days=5,
         close_in_days=5 + 45 / (24 * 60),
         duration_minutes=45,
@@ -179,7 +177,6 @@ EXAMS: list[SeedExam] = [
     ),
     SeedExam(
         "Kiểm tra giữa khóa: Excel nâng cao",
-        "excel-nang-cao",
         "excel-nang-cao",
         open_in_days=None,  # not scheduled yet
         close_in_days=None,
@@ -190,7 +187,6 @@ EXAMS: list[SeedExam] = [
     SeedExam(
         "Đánh giá định kỳ: Quy tắc ứng xử",
         "quy-tac-ung-xu",
-        "quy-tac-ung-xu",
         open_in_days=-1,
         close_in_days=None,  # open until closed by hand
         duration_minutes=30,
@@ -200,7 +196,6 @@ EXAMS: list[SeedExam] = [
     ),
     SeedExam(
         "Kiểm tra cuối khóa: Quản lý thời gian",
-        "quan-ly-thoi-gian",
         "quan-ly-thoi-gian",
         open_in_days=-20,
         close_in_days=-10,
@@ -216,7 +211,6 @@ EXAMS: list[SeedExam] = [
     SeedExam(
         "Kiểm tra năng lực: Kỹ năng đàm phán",
         "dam-phan-voi-khach-hang",
-        "dam-phan-voi-khach-hang",
         open_in_days=-40,
         close_in_days=-30,
         duration_minutes=40,
@@ -226,7 +220,6 @@ EXAMS: list[SeedExam] = [
     SeedExam(
         "Kiểm tra hội nhập nhân viên mới",
         None,
-        "quy-tac-ung-xu",
         open_in_days=-3,
         close_in_days=1,
         duration_minutes=15,
@@ -235,7 +228,6 @@ EXAMS: list[SeedExam] = [
     SeedExam(
         "Sát hạch nội quy lao động 2026",
         None,
-        "quy-tac-ung-xu",
         open_in_days=-3,
         close_in_days=4,
         duration_minutes=30,
@@ -254,7 +246,6 @@ EXAMS: list[SeedExam] = [
     SeedExam(
         "Kiểm tra kiến thức: An toàn thông tin cơ bản",
         None,
-        "quy-tac-ung-xu",
         open_in_days=-1,
         close_in_days=6,
         duration_minutes=20,
@@ -266,7 +257,6 @@ EXAMS: list[SeedExam] = [
     SeedExam(
         "Kiểm tra cuối khóa: SQL cơ bản (nháp)",
         "sql-co-ban",
-        "sql-co-ban",
         open_in_days=10,
         close_in_days=11,
         duration_minutes=60,
@@ -275,7 +265,6 @@ EXAMS: list[SeedExam] = [
     ),
     SeedExam(
         "Sát hạch vận hành Kubernetes",
-        "van-hanh-kubernetes",
         "van-hanh-kubernetes",
         open_in_days=-1,
         close_in_days=2,
@@ -336,18 +325,16 @@ async def seed_exams(db: AsyncSession) -> int:
         db.add(exam)
         await db.flush()
 
-        bank = courses[seed.bank]
+        bank = Bank.of_exam(exam)  # the course's, or the exam's own
         fixed: list[Question] = []
         for position, question in enumerate(seed.questions, 1):
             fixed.append(await _exam_question(db, bank, question, instructor, None))
             db.add(ExamQuestion(exam_id=exam.id, question_id=fixed[-1].id, position=position))
         if seed.random_from:
             name, pool, count = seed.random_from
-            topic = await db.scalar(
-                select(Topic).where(Topic.course_id == bank.id, Topic.name == name)
-            )
+            topic = await db.scalar(select(Topic).where(bank.has_topic(), Topic.name == name))
             if topic is None:
-                topic = Topic(id=uuid7(), course_id=bank.id, name=name, created_by=instructor.id)
+                topic = Topic(id=uuid7(), **bank.owner(), name=name, created_by=instructor.id)
                 db.add(topic)
                 await db.flush()
                 for question in pool:
@@ -459,15 +446,15 @@ async def _add_certificates(db: AsyncSession, learner: User) -> None:
 
 async def _exam_question(
     db: AsyncSession,
-    course: Course,
+    bank: Bank,
     seed: SeedQuestion,
     instructor: User,
     topic: Topic | None,
 ) -> Question:
-    """An APPROVED exam question with one version, in the course's bank."""
+    """An APPROVED exam question with one version, in the exam's bank."""
     question = Question(
         id=uuid7(),
-        course_id=course.id,
+        **bank.owner(),
         type=seed.type,
         usage=QuestionUsage.EXAM,
         status=QuestionStatus.APPROVED,

@@ -1,9 +1,8 @@
-import { Link } from '@tanstack/react-router'
-
 import { Pill } from '@/components/app/course/Pill'
 import { cn } from '@/lib/utils'
 
 import type { QuestionRow } from './api'
+import { QuestionLink, type Place } from './place'
 import {
   DIFFICULTY_LABEL,
   QUESTION_STATUS_LABEL,
@@ -17,11 +16,11 @@ const HEAD = 'px-3 py-2.5 text-left text-xs font-medium text-muted-foreground fi
 const CELL = 'px-3 py-3 align-middle text-sm leading-[21px] first:pl-5 last:pr-5'
 
 export function QuestionTable({
-  courseId,
+  place,
   questions,
   stale,
 }: {
-  courseId: string
+  place: Place
   questions: QuestionRow[]
   stale: boolean
 }) {
@@ -42,13 +41,13 @@ export function QuestionTable({
             <tr key={question.id} className="relative hover:bg-subtle/60">
               <td className={cn(CELL, 'max-w-[380px]')}>
                 {/* The whole row is the link. */}
-                <Link
-                  to="/teach/courses/$courseId/questions/$questionId"
-                  params={{ courseId, questionId: question.id }}
+                <QuestionLink
+                  place={place}
+                  questionId={question.id}
                   className="line-clamp-2 font-medium wrap-anywhere outline-none after:absolute after:inset-0 focus-visible:underline"
                 >
                   {question.stem}
-                </Link>
+                </QuestionLink>
                 <span className="block text-[13px] leading-5 text-muted-foreground">
                   {question.topics.map((t) => t.name).join(', ') || 'Chưa gắn topic'}
                 </span>

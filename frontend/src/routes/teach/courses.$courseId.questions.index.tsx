@@ -15,7 +15,11 @@ export const Route = createFileRoute('/teach/courses/$courseId/questions/')({
     handler: async ({ context: { queryClient }, params: { courseId }, location }) => {
       await Promise.all([
         queryClient.prefetchQuery(courseSummaryQuery(courseId)),
-        loadQuestions(queryClient, courseId, parseQuestionsSearch(location.search)),
+        loadQuestions(
+          queryClient,
+          { kind: 'course', id: courseId },
+          parseQuestionsSearch(location.search),
+        ),
       ])
     },
   },

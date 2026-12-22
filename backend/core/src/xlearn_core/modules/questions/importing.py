@@ -16,7 +16,7 @@ from xlearn_core.common.db.models.bank import (
     QuestionType,
     QuestionUsage,
 )
-from xlearn_core.common.managed_courses import managed_course
+from xlearn_core.common.question_banks import Bank, check_bank
 from xlearn_core.common.question_content import QuestionContent, problem_of
 from xlearn_core.common.question_grading import CHOICE_TYPES, KEYS, normalize
 from xlearn_core.modules.questions import repository, service
@@ -65,14 +65,14 @@ class _Refused(Exception):
 async def import_questions(
     db: AsyncSession,
     user: CurrentUser,
-    course_id: uuid.UUID,
+    bank: Bank,
     data: QuestionImportInput,
     *,
     dry_run: bool,
 ) -> QuestionImportResult:
     """Writes the rows that can be used and leaves the others out; a dry run writes nothing."""
-    await managed_course(db, user, course_id)
-    topics = {normalize(t.name): t.id for t in await repository.list_topics(db, course_id)}
+    await check_bank(db, user, bank)
+    topics = {normalize(t.name): t.id for t in await repository.list_topics(db, bank)}
     valid: list[QuestionInput] = []
     errors: list[ImportRowError] = []
     for row in data.rows:
@@ -84,7 +84,7 @@ async def import_questions(
             )
     if not dry_run:
         for question in valid:
-            await service.add_question(db, user.user_id, course_id, question, QuestionSource.IMPORT)
+            await service.add_question(db, user.user_id, bank, question, QuestionSource.IMPORT)
         await db.commit()
     return QuestionImportResult(
         valid_count=len(valid),

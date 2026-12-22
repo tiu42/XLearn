@@ -21,6 +21,7 @@ import {
   questionsParams,
   questionsQuery,
   topicsQuery,
+  type Bank,
   type QuestionRow,
 } from './api'
 import { DIFFICULTY_LABEL, optionsOf, shareLabel, TYPE_LABEL } from './format'
@@ -28,13 +29,13 @@ import type { QuestionsSearch } from './search'
 
 /** "Chọn câu từ ngân hàng" (Figma 337:16203): approved questions, several at once. */
 export function PickQuestionsDialog({
-  courseId,
+  bank,
   takenIds,
   whyNot,
   onPick,
   onClose,
 }: {
-  courseId: string
+  bank: Bank
   takenIds: Set<string>
   /** Why a question cannot be used here, or null. */
   whyNot: (question: QuestionRow) => string | null
@@ -44,8 +45,8 @@ export function PickQuestionsDialog({
   const [search, setSearch] = useState<QuestionsSearch>({ status: 'APPROVED' })
   const [picked, setPicked] = useState<Map<string, QuestionRow>>(new Map())
   const pager = useCursorPager(JSON.stringify(search))
-  const query = useQuery(questionsQuery(courseId, questionsParams(search, pager.cursor)))
-  const topics = useQuery(topicsQuery(courseId))
+  const query = useQuery(questionsQuery(bank, questionsParams(search, pager.cursor)))
+  const topics = useQuery(topicsQuery(bank))
   const change = (patch: Partial<QuestionsSearch>) => setSearch((now) => ({ ...now, ...patch }))
   const questions = query.data?.items
   const nextCursor = query.data?.page.nextCursor

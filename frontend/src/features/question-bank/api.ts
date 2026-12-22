@@ -12,6 +12,18 @@ import { ApiError, toApiError } from '@/lib/problem'
 
 import type { QuestionsSearch } from './search'
 
+/** Whose questions: a course's, or the own bank of an exam without a course. An exam of a course
+ * shares its course's bank, and is then given as that course. */
+export type Bank = { kind: 'course' | 'exam'; id: string }
+
+export const bankOf = (q: { courseId: string | null; examId: string | null }): Bank =>
+  q.examId ? { kind: 'exam', id: q.examId } : { kind: 'course', id: q.courseId ?? '' }
+
+/** An exam's own bank holds questions for exams only. */
+export const examOnly = (bank: Bank) => bank.kind === 'exam'
+
+const bankKey = (bank: Bank) => ['authoring', 'bank', bank.kind, bank.id] as const
+
 export type Topic = components['schemas']['Topic']
 export type QuestionRow = components['schemas']['QuestionRow']
 export type QuestionDetail = components['schemas']['QuestionDetail']
@@ -42,14 +54,20 @@ const loaded = (question: QuestionDetail, response: Response): LoadedQuestion =>
 const retry = (failures: number, error: Error) =>
   failures < 1 && !(error instanceof ApiError && error.status < 500)
 
-export const topicsQuery = (courseId: string) =>
+export const topicsQuery = (bank: Bank) =>
   queryOptions({
-    queryKey: ['authoring', 'bank', courseId, 'topics'],
+    queryKey: [...bankKey(bank), 'topics'],
     queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET('/courses/{courseId}/topics', {
-        params: { path: { courseId } },
-        signal,
-      })
+      const { data, error, response } =
+        bank.kind === 'course'
+          ? await api.GET('/courses/{courseId}/topics', {
+              params: { path: { courseId: bank.id } },
+              signal,
+            })
+          : await api.GET('/exams/{examId}/bank/topics', {
+              params: { path: { examId: bank.id } },
+              signal,
+            })
       if (!data) throw toApiError(response, error)
       return data
     },
@@ -68,14 +86,20 @@ export const questionsParams = (search: QuestionsSearch, cursor?: string): Quest
   cursor,
 })
 
-export const questionsQuery = (courseId: string, params: QuestionsParams) =>
+export const questionsQuery = (bank: Bank, params: QuestionsParams) =>
   queryOptions({
-    queryKey: ['authoring', 'bank', courseId, 'questions', params],
+    queryKey: [...bankKey(bank), 'questions', params],
     queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET('/courses/{courseId}/questions', {
-        params: { path: { courseId }, query: params },
-        signal,
-      })
+      const { data, error, response } =
+        bank.kind === 'course'
+          ? await api.GET('/courses/{courseId}/questions', {
+              params: { path: { courseId: bank.id }, query: params },
+              signal,
+            })
+          : await api.GET('/exams/{examId}/bank/questions', {
+              params: { path: { examId: bank.id }, query: params },
+              signal,
+            })
       if (!data) throw toApiError(response, error)
       return data
     },
@@ -118,27 +142,32 @@ export const versionsQuery = (questionId: string, versionNo: number) =>
 /** What the list opens with. Never throws: the page shows what failed. */
 export async function loadQuestions(
   queryClient: QueryClient,
-  courseId: string,
+  bank: Bank,
   search: QuestionsSearch,
 ) {
   await Promise.all([
-    queryClient.prefetchQuery(topicsQuery(courseId)),
-    queryClient.prefetchQuery(questionsQuery(courseId, questionsParams(search))),
+    queryClient.prefetchQuery(topicsQuery(bank)),
+    queryClient.prefetchQuery(questionsQuery(bank, questionsParams(search))),
   ])
 }
 
-/** Every place that lists questions of the course. */
-function useRefresh(courseId: string) {
+/** Every place that lists questions of the bank. */
+function useRefresh(bank: Bank) {
   const queryClient = useQueryClient()
   return () => {
-    void queryClient.invalidateQueries({ queryKey: ['authoring', 'bank', courseId] })
-    void queryClient.invalidateQueries({
-      queryKey: ['authoring', 'checkpoint-questions', courseId],
-    })
+    void queryClient.invalidateQueries({ queryKey: bankKey(bank) })
+    if (bank.kind === 'course') {
+      void queryClient.invalidateQueries({
+        queryKey: ['authoring', 'checkpoint-questions', bank.id],
+      })
+    }
+    // What exams can draw, and whether their questions are still usable.
+    void queryClient.invalidateQueries({ queryKey: ['authoring', 'exam-sources'] })
+    void queryClient.invalidateQueries({ queryKey: ['authoring', 'exam'] })
   }
 }
 
-export function useSaveTopic(courseId: string) {
+export function useSaveTopic(bank: Bank) {
   return useMutation({
     mutationFn: async ({ id, name }: { id: string | null; name: string }): Promise<Topic> => {
       const { data, error, response } = id
@@ -146,18 +175,23 @@ export function useSaveTopic(courseId: string) {
             params: { path: { topicId: id } },
             body: { name },
           })
-        : await api.POST('/courses/{courseId}/topics', {
-            params: { path: { courseId } },
-            body: { name },
-          })
+        : bank.kind === 'course'
+          ? await api.POST('/courses/{courseId}/topics', {
+              params: { path: { courseId: bank.id } },
+              body: { name },
+            })
+          : await api.POST('/exams/{examId}/bank/topics', {
+              params: { path: { examId: bank.id } },
+              body: { name },
+            })
       if (!data) throw toApiError(response, error)
       return data
     },
-    onSuccess: useRefresh(courseId),
+    onSuccess: useRefresh(bank),
   })
 }
 
-export function useDeleteTopic(courseId: string) {
+export function useDeleteTopic(bank: Bank) {
   return useMutation({
     mutationFn: async (topicId: string) => {
       const { error, response } = await api.DELETE('/topics/{topicId}', {
@@ -166,21 +200,27 @@ export function useDeleteTopic(courseId: string) {
       if (!response.ok) throw toApiError(response, error)
     },
     // Also when refused: the counts were then out of date.
-    onSettled: useRefresh(courseId),
+    onSettled: useRefresh(bank),
   })
 }
 
-export function useCreateQuestion(courseId: string) {
+export function useCreateQuestion(bank: Bank) {
   return useMutation({
     mutationFn: async (input: QuestionInput): Promise<QuestionDetail> => {
-      const { data, error, response } = await api.POST('/courses/{courseId}/questions', {
-        params: { path: { courseId } },
-        body: input,
-      })
+      const { data, error, response } =
+        bank.kind === 'course'
+          ? await api.POST('/courses/{courseId}/questions', {
+              params: { path: { courseId: bank.id } },
+              body: input,
+            })
+          : await api.POST('/exams/{examId}/bank/questions', {
+              params: { path: { examId: bank.id } },
+              body: input,
+            })
       if (!data) throw toApiError(response, error)
       return data
     },
-    onSuccess: useRefresh(courseId),
+    onSuccess: useRefresh(bank),
   })
 }
 
@@ -194,7 +234,7 @@ export function useSaveQuestion(question: QuestionDetail) {
       if (!data) throw toApiError(response, error)
       return loaded(data, response)
     },
-    onSuccess: useRefresh(question.courseId),
+    onSuccess: useRefresh(bankOf(question)),
   })
 }
 
@@ -208,36 +248,48 @@ export function useSetStatus(question: QuestionDetail) {
       if (!data) throw toApiError(response, error)
       return loaded(data, response)
     },
-    onSuccess: useRefresh(question.courseId),
+    onSuccess: useRefresh(bankOf(question)),
   })
 }
 
 type ImportInput = components['schemas']['QuestionImportInput']
 
 /** What the server makes of each row; writes nothing. */
-export function useCheckImport(courseId: string) {
+export function useCheckImport(bank: Bank) {
   return useMutation({
     mutationFn: async (rows: ImportRow[]): Promise<ImportResult> => {
-      const { data, error, response } = await api.POST(
-        '/courses/{courseId}/question-imports/preview',
-        { params: { path: { courseId } }, body: { rows } },
-      )
+      const { data, error, response } =
+        bank.kind === 'course'
+          ? await api.POST('/courses/{courseId}/question-imports/preview', {
+              params: { path: { courseId: bank.id } },
+              body: { rows },
+            })
+          : await api.POST('/exams/{examId}/bank/question-imports/preview', {
+              params: { path: { examId: bank.id } },
+              body: { rows },
+            })
       if (!data) throw toApiError(response, error)
       return data
     },
   })
 }
 
-export function useImport(courseId: string) {
+export function useImport(bank: Bank) {
   return useMutation({
     mutationFn: async (input: ImportInput): Promise<ImportResult> => {
-      const { data, error, response } = await api.POST('/courses/{courseId}/question-imports', {
-        params: { path: { courseId } },
-        body: input,
-      })
+      const { data, error, response } =
+        bank.kind === 'course'
+          ? await api.POST('/courses/{courseId}/question-imports', {
+              params: { path: { courseId: bank.id } },
+              body: input,
+            })
+          : await api.POST('/exams/{examId}/bank/question-imports', {
+              params: { path: { examId: bank.id } },
+              body: input,
+            })
       if (!data) throw toApiError(response, error)
       return data
     },
-    onSuccess: useRefresh(courseId),
+    onSuccess: useRefresh(bank),
   })
 }

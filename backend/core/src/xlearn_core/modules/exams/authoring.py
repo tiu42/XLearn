@@ -54,7 +54,6 @@ from xlearn_core.modules.exams.authoring_schemas import (
     ExamPeople,
     ExamPerson,
     ExamQuestionsInput,
-    ExamQuestionSource,
     ExamQuestionSources,
     ExamRuleOut,
     ExamTargets,
@@ -203,10 +202,10 @@ async def _rules_of(
     a question of two topics may be gone when its second rule comes: what earlier rules could
     take of the same questions is subtracted, so that no draw can ever come up short."""
     found = await repository.rules(db, exam.id)
-    pools = await repository.pools(db, {topic.id for _, topic, _ in found})
+    pools = await repository.pools(db, {topic.id for _, topic in found})
     earlier: list[tuple[set[uuid.UUID], int]] = []
     out = []
-    for rule, topic, course_title in found:
+    for rule, topic in found:
         pool = {
             question_id
             for question_id, difficulty in pools.get(topic.id, {}).items()
@@ -220,7 +219,6 @@ async def _rules_of(
             ExamRuleOut(
                 topic_id=topic.id,
                 topic_name=topic.name,
-                course_title=course_title,
                 difficulty=rule.difficulty,
                 question_count=rule.question_count,
                 points_each=float(rule.points_each),
@@ -296,12 +294,9 @@ async def view_of(db: AsyncSession, exam: Exam) -> AuthoringExam:
             stem=version.stem,
             type=question.type,
             difficulty=question.difficulty,
-            course_title=course_title,
             usable=usable,
         )
-        for row, question, version, course_title, usable in await repository.fixed_questions(
-            db, exam.id
-        )
+        for row, question, version, usable in await repository.fixed_questions(db, exam.id)
     ]
     rules = await _rules_of(db, exam, {q.question_id for q in fixed})
     total = sum((Decimal(str(q.points)) for q in fixed), Decimal(0)) + sum(
@@ -367,14 +362,10 @@ async def get_exam(db: AsyncSession, user: CurrentUser, exam_id: uuid.UUID) -> A
 async def question_sources(
     db: AsyncSession, user: CurrentUser, exam_id: uuid.UUID
 ) -> ExamQuestionSources:
+    """The topics of the exam's bank to draw from: its course's, or its own (question_banks)."""
     exam = await managed(db, user, exam_id)
-    items: dict[uuid.UUID, ExamQuestionSource] = {}
-    for course, topic, counts in await repository.question_sources(db, user, exam):
-        source = items.setdefault(
-            course.id,
-            ExamQuestionSource(course_id=course.id, course_title=course.title, topics=[]),
-        )
-        source.topics.append(
+    return ExamQuestionSources(
+        items=[
             ExamTopicSource(
                 id=topic.id,
                 name=topic.name,
@@ -382,8 +373,9 @@ async def question_sources(
                 medium=counts.get(QuestionDifficulty.MEDIUM, 0),
                 hard=counts.get(QuestionDifficulty.HARD, 0),
             )
-        )
-    return ExamQuestionSources(items=list(items.values()))
+            for topic, counts in await repository.question_sources(db, exam)
+        ]
+    )
 
 
 async def search_people(db: AsyncSession, q: str | None) -> ExamPeople:
@@ -543,6 +535,7 @@ async def delete_exam(db: AsyncSession, user: CurrentUser, exam_id: uuid.UUID) -
         raise ProblemError(409, "EXAM_IN_USE", "Không xóa được kỳ thi này")
     audit.record(db, user.user_id, "exam.delete", "exam", exam.id, before={"title": exam.title})
     await repository.clear_paper(db, exam.id)
+    await repository.delete_bank(db, exam.id)
     await repository.clear_targets(db, exam.id)
     await db.delete(exam)
     await db.commit()
@@ -567,14 +560,14 @@ async def set_questions(
     await _check_unlocked(db, exam)
     wanted = {q.question_id for q in data.fixed}
     kept = {question.id for _, question, *_ in await repository.fixed_questions(db, exam.id)}
-    known = kept | await repository.usable_questions(db, user, exam, wanted)
+    known = kept | await repository.usable_questions(db, exam, wanted)
     errors = [
         FieldError(field=f"fixed.{i}.questionId", code="QUESTION_NOT_USABLE")
         for i, q in enumerate(data.fixed)
         if q.question_id not in known
     ]
-    topics = {topic.id for _, topic, _ in await repository.rules(db, exam.id)}
-    topics |= await repository.usable_topics(db, user, exam, {r.topic_id for r in data.rules})
+    topics = {topic.id for _, topic in await repository.rules(db, exam.id)}
+    topics |= await repository.usable_topics(db, exam, {r.topic_id for r in data.rules})
     errors += [
         FieldError(field=f"rules.{i}.topicId", code="NOT_FOUND")
         for i, r in enumerate(data.rules)

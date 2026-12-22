@@ -1,4 +1,5 @@
 # openapi/paths/question-bank.yaml — Tag Question Bank (UC-19, không có phần AI). Core API (modules/questions).
+# Ngân hàng thuộc một khóa, hoặc một kỳ thi không gắn khóa; kỳ thi gắn khóa dùng chung ngân hàng của khóa (/exams/{examId}/bank/...).
 openapi: 3.1.0
 info: { title: 'Xlearn API — Question Bank', version: 1.0.0 }
 paths: {}
@@ -212,6 +213,113 @@ components:
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    examTopics:
+      parameters: [ { name: examId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } } ]
+      get:
+        tags: [Question Bank]
+        operationId: listExamTopics
+        summary: 'Topic của ngân hàng kỳ thi kèm số câu hỏi: ngân hàng của khóa nếu kỳ thi gắn khóa, ngân hàng riêng nếu không'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-19]
+        x-scope: exam
+        x-db-table: content.topics, bank.question_topics
+        responses:
+          '200': { description: Topic theo thứ tự tạo, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Topic' } } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      post:
+        tags: [Question Bank]
+        operationId: createExamTopic
+        summary: 'Thêm topic vào ngân hàng của kỳ thi; tên trùng trả 409 TOPIC_NAME_TAKEN'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-19]
+        x-scope: exam
+        x-db-table: content.topics
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TopicInput' } } } }
+        responses:
+          '201': { description: Topic mới, content: { application/json: { schema: { $ref: '#/components/schemas/Topic' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    examQuestions:
+      parameters: [ { name: examId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } } ]
+      get:
+        tags: [Question Bank]
+        operationId: listExamQuestions
+        summary: 'Ngân hàng câu hỏi của kỳ thi, mới nhất trước: của khóa nếu kỳ thi gắn khóa, riêng nếu không'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-19]
+        x-scope: exam
+        x-db-table: bank.questions, bank.question_versions, bank.question_topics, learning.question_attempts, exam.exam_answers
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, schema: { type: string, maxLength: 200 }, description: Tìm trong đề bài }
+          - { name: topicId, in: query, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
+          - { name: type, in: query, schema: { $ref: './quizzes.yaml#/components/schemas/QuestionType' } }
+          - { name: difficulty, in: query, schema: { $ref: '#/components/schemas/QuestionDifficulty' } }
+          - { name: status, in: query, schema: { $ref: '#/components/schemas/QuestionStatus' } }
+          - { name: source, in: query, schema: { $ref: '#/components/schemas/QuestionSource' } }
+          - { name: usage, in: query, schema: { $ref: '#/components/schemas/QuestionUsage' } }
+        responses:
+          '200': { description: Một trang câu hỏi, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionsPage' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+      post:
+        tags: [Question Bank]
+        operationId: createExamQuestion
+        summary: 'Soạn câu trong ngân hàng của kỳ thi; ngân hàng riêng luôn ghi usage EXAM'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-19, UC-16]
+        x-scope: exam
+        x-db-table: bank.questions, bank.question_versions, bank.question_topics
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionInput' } } } }
+        responses:
+          '201': { description: Câu hỏi mới, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionDetail' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    examQuestionImports:
+      parameters: [ { name: examId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } } ]
+      post:
+        tags: [Question Bank]
+        operationId: importExamQuestions
+        summary: 'Nhập câu vào ngân hàng của kỳ thi (UC-19 3a); ngân hàng riêng chỉ có câu usage EXAM'
+        description: 'Trình duyệt đọc file Excel/CSV và gửi nội dung từng dòng dưới dạng chữ. Câu có source = IMPORT.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-19]
+        x-scope: exam
+        x-db-table: bank.questions, bank.question_versions, bank.question_topics
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionImportInput' } } } }
+        responses:
+          '200': { description: Kết quả nhập, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionImportResult' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    examQuestionImportPreview:
+      parameters: [ { name: examId, in: path, required: true, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } } ]
+      post:
+        tags: [Question Bank]
+        operationId: previewExamQuestionImport
+        summary: 'Kiểm tra các dòng trước khi nhập vào ngân hàng của kỳ thi; không ghi gì'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-19]
+        x-scope: exam
+        x-db-table: content.topics
+        requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionImportInput' } } } }
+        responses:
+          '200': { description: Số dòng hợp lệ và lỗi theo dòng, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionImportResult' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
   schemas:
     QuestionStatus: { type: string, enum: [DRAFT, APPROVED, REJECTED, RETIRED] }
     QuestionSource: { type: string, enum: [MANUAL, AI, IMPORT] }
@@ -299,9 +407,10 @@ components:
       allOf:
         - { $ref: '#/components/schemas/QuestionRow' }
         - type: object
-          required: [courseId, content, versionNo, uses]
+          required: [courseId, examId, content, versionNo, uses]
           properties:
-            courseId: { $ref: '../common.yaml#/components/schemas/Uuid' }
+            courseId: { anyOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ], description: 'Ngân hàng của khóa; null nếu là ngân hàng riêng của kỳ thi' }
+            examId: { anyOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ], description: 'Ngân hàng riêng của kỳ thi không gắn khóa' }
             content: { $ref: '#/components/schemas/QuestionContent' }
             versionNo: { type: integer }
             uses: { type: array, items: { $ref: '#/components/schemas/QuestionUse' }, description: 'Bài học và kỳ thi chỉ định câu này, kể cả bản nháp' }

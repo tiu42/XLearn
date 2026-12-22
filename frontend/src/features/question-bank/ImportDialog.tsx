@@ -13,7 +13,13 @@ import {
 import { errorMessage } from '@/lib/problem'
 import { cn } from '@/lib/utils'
 
-import { useCheckImport, useImport, type ImportResult, type ImportRow } from './api'
+import {
+  useCheckImport,
+  useImport,
+  type Bank,
+  type ImportResult,
+  type ImportRow,
+} from './api'
 import {
   downloadFailedRows,
   downloadTemplate,
@@ -42,7 +48,7 @@ function reason({ field, code, value }: RowError): string {
     case 'UNKNOWN':
       return `${FIELD[field]} “${value}” không đúng, xem tệp mẫu.`
     case 'NOT_FOUND':
-      return `Khóa chưa có topic “${value}”.`
+      return `Ngân hàng chưa có topic “${value}”.`
     case 'NOT_AN_OPTION':
       return `Đáp án “${value}” không phải phương án nào của câu.`
     case 'OPTION_COUNT':
@@ -61,7 +67,7 @@ function reason({ field, code, value }: RowError): string {
 }
 
 /** UC-19 3a (Figma 341:17629): the file is read here, checked by the server, then confirmed. */
-export function ImportDialog({ courseId, onClose }: { courseId: string; onClose: () => void }) {
+export function ImportDialog({ bank, onClose }: { bank: Bank; onClose: () => void }) {
   const uid = useId()
   const input = useRef<HTMLInputElement>(null)
   const latest = useRef(0)
@@ -69,8 +75,8 @@ export function ImportDialog({ courseId, onClose }: { courseId: string; onClose:
   const [reading, setReading] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
   const [approve, setApprove] = useState(false)
-  const check = useCheckImport(courseId)
-  const save = useImport(courseId)
+  const check = useCheckImport(bank)
+  const save = useImport(bank)
   const result = check.data
 
   async function read(picked: File) {

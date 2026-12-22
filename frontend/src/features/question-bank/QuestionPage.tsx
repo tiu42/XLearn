@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { Check, CircleAlert, CircleCheck } from 'lucide-react'
 
 import { Breadcrumb } from '@/components/app/Breadcrumb'
@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select } from '@/components/ui/select'
 import { FormField } from '@/features/auth/FormField'
-import type { AuthoringCourse } from '@/features/authoring/api'
 import { updatedLabel } from '@/features/authoring/format'
 import { LeaveGuard } from '@/features/authoring/LeaveGuard'
 import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
@@ -23,12 +22,15 @@ import { ApiError } from '@/lib/problem'
 import { cn } from '@/lib/utils'
 
 import {
+  bankOf,
+  examOnly,
   questionQuery,
   topicsQuery,
   useCreateQuestion,
   useSaveQuestion,
   useSetStatus,
   versionsQuery,
+  type Bank,
   type Difficulty,
   type LoadedQuestion,
   type QuestionContent,
@@ -50,6 +52,9 @@ import {
   TYPE_LABEL,
   USAGE_LABEL,
 } from './format'
+import { ListLink, type BankFrame } from './place'
+import { useBackToList } from './use-back-to-list'
+import { courseFrame } from './course-frame'
 import { WithCourse } from './WithCourse'
 
 const CARD = 'flex flex-col gap-4 rounded-2xl border bg-card p-5'
@@ -65,38 +70,48 @@ const asFieldErrors = (errors: ContentErrors) =>
 
 /** A new question of the course (UC-19 step 3). */
 export function NewQuestionPage({ courseId }: { courseId: string }) {
-  return <WithCourse courseId={courseId}>{(course) => <CreateForm course={course} />}</WithCourse>
+  return (
+    <WithCourse courseId={courseId}>
+      {(course) => <CreateQuestion frame={courseFrame(course)} />}
+    </WithCourse>
+  )
 }
 
-/** One question of the bank (UC-19 steps 3–5). Figma 341:17322. */
+/** One question of the course's bank (UC-19 steps 3–5). Figma 341:17322. */
 export function QuestionPage({ courseId, questionId }: { courseId: string; questionId: string }) {
+  return (
+    <WithCourse courseId={courseId}>
+      {(course) => <EditQuestion frame={courseFrame(course)} questionId={questionId} />}
+    </WithCourse>
+  )
+}
+
+const sameBank = (a: Bank, b: Bank) => a.kind === b.kind && a.id === b.id
+
+/** One question, in the pages of a course or of an exam: only one of the bank shown there. */
+export function EditQuestion({ frame, questionId }: { frame: BankFrame; questionId: string }) {
   const query = useQuery(questionQuery(questionId))
-  if (query.data) {
-    const data = query.data
+  if (query.data && sameBank(bankOf(query.data.question), frame.bank)) {
     return (
-      <WithCourse courseId={data.question.courseId}>
-        {(course) => (
-          <EditForm
-            // A new reading (after a conflict) starts the form again.
-            key={query.dataUpdatedAt}
-            course={course}
-            initial={data}
-            reload={() => void query.refetch()}
-          />
-        )}
-      </WithCourse>
+      <EditForm
+        // A new reading (after a conflict) starts the form again.
+        key={query.dataUpdatedAt}
+        frame={frame}
+        initial={query.data}
+        reload={() => void query.refetch()}
+      />
     )
   }
-  if (!query.isError) return <ContentSkeleton />
-  return query.error instanceof ApiError && [400, 404].includes(query.error.status) ? (
+  if (!query.data && !query.isError) return <ContentSkeleton />
+  const missing =
+    query.data || (query.error instanceof ApiError && [400, 404].includes(query.error.status))
+  return missing ? (
     <EmptyState
       title="Không tìm thấy câu hỏi"
-      description="Câu hỏi không tồn tại hoặc bạn không phụ trách khóa có câu này."
+      description="Câu hỏi không tồn tại, không thuộc ngân hàng này hoặc bạn không phụ trách ngân hàng có câu này."
       action={
         <Button asChild size="m">
-          <Link to="/teach/courses/$courseId/questions" params={{ courseId }}>
-            Ngân hàng câu hỏi
-          </Link>
+          <ListLink place={frame.place}>Ngân hàng câu hỏi</ListLink>
         </Button>
       }
     />
@@ -106,27 +121,19 @@ export function QuestionPage({ courseId, questionId }: { courseId: string; quest
 }
 
 function Heading({
-  course,
+  frame,
   title,
   description,
   children,
 }: {
-  course: AuthoringCourse
+  frame: BankFrame
   title: string
   description?: ReactNode
   children: ReactNode
 }) {
   return (
     <>
-      <Breadcrumb
-        parent={[
-          <Link to="/teach/courses">Khóa học của tôi</Link>,
-          <Link to="/teach/courses/$courseId/questions" params={{ courseId: course.id }}>
-            {course.title}
-          </Link>,
-        ]}
-        current={title}
-      />
+      <Breadcrumb parent={frame.crumbs} current={title} />
       <div className="flex flex-wrap items-start justify-between gap-x-4">
         <PageHeader title={title} description={description} />
         <div className="mb-6 flex flex-wrap items-center gap-3">{children}</div>
@@ -138,16 +145,16 @@ function Heading({
 type Labels = { usage: Usage; difficulty: Difficulty; topicIds: string[] }
 
 function Classification({
-  courseId,
+  bank,
   value,
   onChange,
 }: {
-  courseId: string
+  bank: Bank
   value: Labels
   onChange: (value: Labels) => void
 }) {
   const uid = useId()
-  const topics = useQuery(topicsQuery(courseId))
+  const topics = useQuery(topicsQuery(bank))
   return (
     <section aria-label="Phân loại" className={CARD}>
       <h2 className={CARD_TITLE}>Phân loại</h2>
@@ -173,7 +180,7 @@ function Classification({
         ))}
         {topics.data?.length === 0 ? (
           <p className="text-[13px] leading-5 text-muted-foreground">
-            Khóa chưa có topic. Thêm topic ở trang Ngân hàng câu hỏi.
+            Ngân hàng chưa có topic. Thêm topic ở trang Ngân hàng câu hỏi.
           </p>
         ) : null}
         {topics.isError ? (
@@ -195,35 +202,43 @@ function Classification({
           ))}
         </Select>
       </FormField>
-      <FormField
-        id={`${uid}-usage`}
-        label="Phạm vi"
-        hint="Kỳ thi chỉ dùng câu có phạm vi Kỳ thi hoặc Cả hai."
-      >
-        <Select
+      {examOnly(bank) ? (
+        <p className="text-[13px] leading-5 text-muted-foreground">
+          Câu trong ngân hàng riêng của kỳ thi chỉ dùng cho kỳ thi.
+        </p>
+      ) : (
+        <FormField
           id={`${uid}-usage`}
-          value={value.usage}
-          onChange={(e) => onChange({ ...value, usage: e.target.value as Usage })}
+          label="Phạm vi"
+          hint="Kỳ thi chỉ dùng câu có phạm vi Kỳ thi hoặc Cả hai."
         >
-          {optionsOf(USAGE_LABEL).map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </Select>
-      </FormField>
+          <Select
+            id={`${uid}-usage`}
+            value={value.usage}
+            onChange={(e) => onChange({ ...value, usage: e.target.value as Usage })}
+          >
+            {optionsOf(USAGE_LABEL).map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      )}
     </section>
   )
 }
 
-function CreateForm({ course }: { course: AuthoringCourse }) {
-  const navigate = useNavigate()
-  const create = useCreateQuestion(course.id)
+/** A new question of the bank shown (UC-19 step 3). */
+export function CreateQuestion({ frame }: { frame: BankFrame }) {
+  const backToList = useBackToList(frame.place)
+  const create = useCreateQuestion(frame.bank)
   const { failure, clear, showInvalid, showError } = useSaveFailure()
   const [type, setType] = useState<QuestionType>('SINGLE')
   const [content, setContent] = useState<QuestionContent>(BLANK)
   const [labels, setLabels] = useState<Labels>({
-    usage: 'PRACTICE',
+    // Written from an exam's pages, it is most likely for exams.
+    usage: frame.place.kind === 'exam' ? 'EXAM' : 'PRACTICE',
     difficulty: 'MEDIUM',
     topicIds: [],
   })
@@ -243,12 +258,7 @@ function CreateForm({ course }: { course: AuthoringCourse }) {
     create.mutate(
       { type, ...labels, content: sent, approve },
       {
-        onSuccess: () =>
-          void navigate({
-            to: '/teach/courses/$courseId/questions',
-            params: { courseId: course.id },
-            ignoreBlocker: true,
-          }),
+        onSuccess: backToList,
         onError: (error) => showError(error),
       },
     )
@@ -264,7 +274,7 @@ function CreateForm({ course }: { course: AuthoringCourse }) {
     >
       <SaveFailedToast failure={failure} title="Chưa lưu được câu hỏi" onClose={clear} />
       <LeaveGuard isDirty={() => dirty} of="câu hỏi" />
-      <Heading course={course} title="Thêm câu hỏi">
+      <Heading frame={frame} title="Thêm câu hỏi">
         <Button
           type="submit"
           variant="outline"
@@ -301,7 +311,7 @@ function CreateForm({ course }: { course: AuthoringCourse }) {
             }}
           />
         </section>
-        <Classification courseId={course.id} value={labels} onChange={setLabels} />
+        <Classification bank={frame.bank} value={labels} onChange={setLabels} />
       </div>
     </form>
   )
@@ -316,11 +326,11 @@ const labelsOf = (question: QuestionDetail): Labels => ({
 const sameTopics = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join()
 
 function EditForm({
-  course,
+  frame,
   initial,
   reload,
 }: {
-  course: AuthoringCourse
+  frame: BankFrame
   initial: LoadedQuestion
   reload: () => void
 }) {
@@ -383,7 +393,7 @@ function EditForm({
       <SaveFailedToast failure={failure} title="Chưa lưu được câu hỏi" onClose={clear} />
       <LeaveGuard isDirty={() => dirty} of="câu hỏi" />
       <Heading
-        course={course}
+        frame={frame}
         title="Câu hỏi"
         description={[
           TYPE_LABEL[question.type],
@@ -460,7 +470,7 @@ function EditForm({
           )}
         </section>
         <div className="flex flex-col gap-5">
-          <Classification courseId={course.id} value={labels} onChange={setLabels} />
+          <Classification bank={frame.bank} value={labels} onChange={setLabels} />
           <StatusCard question={question} busy={busy} onChange={changeStatus} />
           <section aria-label="Thống kê" className={CARD}>
             <h2 className={CARD_TITLE}>Thống kê</h2>
@@ -529,6 +539,8 @@ function StatusCard({
 }
 
 const USE_LABEL = { QUIZ: 'Quiz', VIDEO: 'Video', EXAM: 'Kỳ thi' }
+const USE_LINK =
+  'rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
 function Uses({ question }: { question: QuestionDetail }) {
   return (
@@ -540,12 +552,18 @@ function Uses({ question }: { question: QuestionDetail }) {
             <li key={`${use.kind}-${use.id}`} className="wrap-anywhere">
               <span className="text-muted-foreground">{USE_LABEL[use.kind]} · </span>
               {use.kind === 'EXAM' ? (
-                use.title
+                <Link
+                  to="/teach/exams/$examId/questions"
+                  params={{ examId: use.id }}
+                  className={USE_LINK}
+                >
+                  {use.title}
+                </Link>
               ) : (
                 <Link
                   to="/teach/lessons/$lessonId/edit"
                   params={{ lessonId: use.id }}
-                  className="rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className={USE_LINK}
                 >
                   {use.title}
                 </Link>

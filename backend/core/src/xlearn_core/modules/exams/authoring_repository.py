@@ -22,8 +22,8 @@ from sqlalchemy import (
     literal,
     or_,
     select,
-    true,
     union_all,
+    update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,6 +53,7 @@ from xlearn_core.common.db.models.exam import (
 from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus
 from xlearn_core.common.managed_courses import managed_by
 from xlearn_core.common.pagination import Cursor, after
+from xlearn_core.common.question_banks import Bank, managed_exam
 from xlearn_core.modules.exams.authoring_schemas import AuthoringExamState, CandidateState
 
 SUBMITTED = (
@@ -60,17 +61,6 @@ SUBMITTED = (
     ExamAttemptStatus.PENDING_GRADING,
     ExamAttemptStatus.GRADED,
 )
-
-
-def managed_exam(user: CurrentUser) -> ColumnElement[bool]:
-    """The exams of the courses one manages, and one's own exams without a course; an admin
-    manages all of them."""
-    if "ADMIN" in user.roles:
-        return true()
-    return or_(
-        Exam.course_id.in_(select(Course.id).where(managed_by(user))),
-        and_(Exam.course_id.is_(None), Exam.created_by == user.user_id),
-    )
 
 
 def state_sql(now: datetime) -> ColumnElement[str]:
@@ -382,76 +372,62 @@ def _for_exams() -> ColumnElement[bool]:
     )
 
 
-def source_courses(user: CurrentUser, exam: Exam) -> ColumnElement[bool]:
-    """Whose questions the exam may use: its course's; without a course, those of every course
-    the person manages."""
-    return Course.id == exam.course_id if exam.course_id else managed_by(user)
-
-
 async def question_sources(
-    db: AsyncSession, user: CurrentUser, exam: Exam
-) -> list[tuple[Course, Topic, dict[QuestionDifficulty, int]]]:
-    """The topics with a question the exam could draw."""
+    db: AsyncSession, exam: Exam
+) -> list[tuple[Topic, dict[QuestionDifficulty, int]]]:
+    """The topics of the exam's bank with a question the exam could draw."""
     rows = await db.execute(
-        select(Course, Topic, Question.difficulty, func.count())
-        .join(Topic, Topic.course_id == Course.id)
+        select(Topic, Question.difficulty, func.count())
         .join(QuestionTopic, QuestionTopic.topic_id == Topic.id)
         .join(Question, Question.id == QuestionTopic.question_id)
-        .where(source_courses(user, exam), _for_exams())
-        .group_by(Course.id, Topic.id, Question.difficulty)
-        .order_by(Course.title, Course.id, Topic.position, Topic.name, Topic.id)
+        .where(Bank.of_exam(exam).has_topic(), _for_exams())
+        .group_by(Topic.id, Question.difficulty)
+        .order_by(Topic.position, Topic.name, Topic.id)
     )
-    found: dict[uuid.UUID, tuple[Course, Topic, dict[QuestionDifficulty, int]]] = {}
-    for course, topic, difficulty, n in rows:
-        found.setdefault(topic.id, (course, topic, {}))[2][difficulty] = n
+    found: dict[uuid.UUID, tuple[Topic, dict[QuestionDifficulty, int]]] = {}
+    for topic, difficulty, n in rows:
+        found.setdefault(topic.id, (topic, {}))[1][difficulty] = n
     return list(found.values())
 
 
 async def usable_questions(
-    db: AsyncSession, user: CurrentUser, exam: Exam, ids: Collection[uuid.UUID]
+    db: AsyncSession, exam: Exam, ids: Collection[uuid.UUID]
 ) -> set[uuid.UUID]:
+    """Those of the exam's bank it may take."""
     return set(
         await db.scalars(
-            select(Question.id)
-            .join(Course, Course.id == Question.course_id)
-            .where(Question.id.in_(ids), source_courses(user, exam), _for_exams())
+            select(Question.id).where(
+                Question.id.in_(ids), Bank.of_exam(exam).has_question(), _for_exams()
+            )
         )
     )
 
 
-async def usable_topics(
-    db: AsyncSession, user: CurrentUser, exam: Exam, ids: Collection[uuid.UUID]
-) -> set[uuid.UUID]:
+async def usable_topics(db: AsyncSession, exam: Exam, ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
     return set(
-        await db.scalars(
-            select(Topic.id)
-            .join(Course, Course.id == Topic.course_id)
-            .where(Topic.id.in_(ids), source_courses(user, exam))
-        )
+        await db.scalars(select(Topic.id).where(Topic.id.in_(ids), Bank.of_exam(exam).has_topic()))
     )
 
 
 async def fixed_questions(
     db: AsyncSession, exam_id: uuid.UUID
-) -> Sequence[Row[ExamQuestion, Question, QuestionVersion, str, bool]]:
+) -> Sequence[Row[ExamQuestion, Question, QuestionVersion, bool]]:
     return (
         await db.execute(
-            select(ExamQuestion, Question, QuestionVersion, Course.title, _for_exams())
+            select(ExamQuestion, Question, QuestionVersion, _for_exams())
             .join(Question, Question.id == ExamQuestion.question_id)
             .join(QuestionVersion, QuestionVersion.id == Question.current_version_id)
-            .join(Course, Course.id == Question.course_id)
             .where(ExamQuestion.exam_id == exam_id)
             .order_by(ExamQuestion.position)
         )
     ).all()
 
 
-async def rules(db: AsyncSession, exam_id: uuid.UUID) -> Sequence[Row[ExamRule, Topic, str]]:
+async def rules(db: AsyncSession, exam_id: uuid.UUID) -> Sequence[Row[ExamRule, Topic]]:
     return (
         await db.execute(
-            select(ExamRule, Topic, Course.title)
+            select(ExamRule, Topic)
             .join(Topic, Topic.id == ExamRule.topic_id)
-            .join(Course, Course.id == Topic.course_id)
             .where(ExamRule.exam_id == exam_id)
             .order_by(ExamRule.id)
         )
@@ -476,6 +452,18 @@ async def pools(
 async def clear_paper(db: AsyncSession, exam_id: uuid.UUID) -> None:
     await db.execute(delete(ExamQuestion).where(ExamQuestion.exam_id == exam_id))
     await db.execute(delete(ExamRule).where(ExamRule.exam_id == exam_id))
+
+
+async def delete_bank(db: AsyncSession, exam_id: uuid.UUID) -> None:
+    """The exam's own bank, once its paper is gone: nothing else can use its questions."""
+    questions = select(Question.id).where(Question.exam_id == exam_id).scalar_subquery()
+    await db.execute(delete(QuestionTopic).where(QuestionTopic.question_id.in_(questions)))
+    await db.execute(
+        update(Question).where(Question.exam_id == exam_id).values(current_version_id=None)
+    )
+    await db.execute(delete(QuestionVersion).where(QuestionVersion.question_id.in_(questions)))
+    await db.execute(delete(Question).where(Question.exam_id == exam_id))
+    await db.execute(delete(Topic).where(Topic.exam_id == exam_id))
 
 
 async def clear_targets(db: AsyncSession, exam_id: uuid.UUID) -> None:

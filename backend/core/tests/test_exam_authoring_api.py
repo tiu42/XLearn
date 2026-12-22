@@ -199,9 +199,10 @@ def test_sets_fixed_questions_and_rules(teach: World) -> None:
     foreign = bank.pick()
     teach.execute("UPDATE bank.questions SET course_id = :c WHERE id = :q", c=elsewhere, q=foreign)
 
+    # Only the topics of the course's bank.
     sources = teach.get(f"/exams/{bank.draft}/question-sources")["items"]
-    assert [(s["courseTitle"], len(s["topics"])) for s in sources] == [("An toàn thông tin", 1)]
-    topic = sources[0]["topics"][0]
+    assert [s["id"] for s in sources] == [str(bank.topic)]
+    topic = sources[0]
     assert (topic["easy"], topic["medium"], topic["hard"]) == (2, 0, 1)
 
     body = refused(
@@ -256,14 +257,39 @@ def test_sets_fixed_questions_and_rules(teach: World) -> None:
     twice = [{"questionId": str(both), "points": 1}] * 2
     assert set_paper(teach, bank.draft, twice).status_code == 400
 
-    # A standalone exam takes questions from every course its creator teaches.
+    # A standalone exam takes questions from its own bank only.
     alone = create(teach)["id"]
-    ok(set_paper(teach, alone, [{"questionId": str(both), "points": 1}]))
     refused(
-        set_paper(teach, alone, [{"questionId": str(foreign), "points": 1}]),
+        set_paper(teach, alone, [{"questionId": str(both), "points": 1}]),
         422,
         "QUESTION_NOT_USABLE",
     )
+    assert teach.get(f"/exams/{alone}/question-sources")["items"] == []
+    own = ok(
+        teach.client.post(
+            f"/exams/{alone}/bank/questions",
+            json={
+                "type": "TRUE_FALSE",
+                "usage": "PRACTICE",
+                "difficulty": "EASY",
+                "topicIds": [],
+                "content": {
+                    "stem": "Đúng không?",
+                    "options": [
+                        {"id": "a", "text": "Đúng", "isCorrect": True},
+                        {"id": "b", "text": "Sai", "isCorrect": False},
+                    ],
+                    "acceptedAnswers": [],
+                    "explanation": None,
+                },
+                "approve": True,
+            },
+        ),
+        201,
+    )
+    assert ok(set_paper(teach, alone, [{"questionId": own["id"], "points": 1}]))["fixed"][0][
+        "usable"
+    ]
 
 
 def test_candidates_are_the_union_of_the_targets(teach: World) -> None:

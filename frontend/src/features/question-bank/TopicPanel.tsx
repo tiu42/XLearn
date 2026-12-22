@@ -27,19 +27,19 @@ import { FormField } from '@/features/auth/FormField'
 import { errorMessage } from '@/lib/problem'
 import { cn } from '@/lib/utils'
 
-import { useDeleteTopic, useSaveTopic, type Topic } from './api'
+import { useDeleteTopic, useSaveTopic, type Bank, type Topic } from './api'
 
 const ROW =
   'flex min-h-10 w-full min-w-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm outline-none hover:bg-subtle focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-subtle aria-pressed:font-semibold'
 
-/** The topics of the course beside its questions (Figma 341:16864). */
+/** The topics of the bank beside its questions (Figma 341:16864). */
 export function TopicPanel({
-  courseId,
+  bank,
   topics,
   value,
   onChange,
 }: {
-  courseId: string
+  bank: Bank
   topics: Topic[]
   value: string | undefined
   onChange: (topicId: string | undefined) => void
@@ -104,14 +104,14 @@ export function TopicPanel({
       </ul>
       {naming ? (
         <NameDialog
-          courseId={courseId}
+          bank={bank}
           topic={naming === 'new' ? null : naming}
           onClose={() => setNaming(null)}
         />
       ) : null}
       {deleting ? (
         <DeleteDialog
-          courseId={courseId}
+          bank={bank}
           topic={deleting}
           onClose={() => setDeleting(null)}
           onDeleted={() => {
@@ -125,16 +125,16 @@ export function TopicPanel({
 }
 
 function NameDialog({
-  courseId,
+  bank,
   topic,
   onClose,
 }: {
-  courseId: string
+  bank: Bank
   topic: Topic | null
   onClose: () => void
 }) {
   const id = useId()
-  const save = useSaveTopic(courseId)
+  const save = useSaveTopic(bank)
   const [name, setName] = useState(topic?.name ?? '')
   const [empty, setEmpty] = useState(false)
   const error = empty ? 'Nhập tên topic.' : save.error ? errorMessage(save.error) : undefined
@@ -188,17 +188,17 @@ function NameDialog({
 }
 
 function DeleteDialog({
-  courseId,
+  bank,
   topic,
   onClose,
   onDeleted,
 }: {
-  courseId: string
+  bank: Bank
   topic: Topic
   onClose: () => void
   onDeleted: () => void
 }) {
-  const remove = useDeleteTopic(courseId)
+  const remove = useDeleteTopic(bank)
   return (
     <AlertDialog open onOpenChange={(open) => !open && !remove.isPending && onClose()}>
       <AlertDialogContent>

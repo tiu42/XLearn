@@ -53,7 +53,9 @@ class Question(Base):
     __table_args__ = {"schema": "bank"}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
-    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.courses.id"))
+    # The bank it is in: a course's, or that of an exam without a course (one of the two).
+    course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
+    exam_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("exam.exams.id"))
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("bank.question_versions.id", use_alter=True)
     )

@@ -27,6 +27,7 @@ from xlearn_core.common.db.models.core import User
 from xlearn_core.common.db.models.exam import ExamAnswer, ExamAttemptQuestion, ExamRule
 from xlearn_core.common.db.models.learning import AttemptOutcome, QuestionAttempt
 from xlearn_core.common.pagination import Cursor, after
+from xlearn_core.common.question_banks import Bank
 
 
 @dataclass(frozen=True)
@@ -58,14 +59,14 @@ class FoundQuestions:
 
 async def list_questions(
     db: AsyncSession,
-    course_id: uuid.UUID,
+    bank: Bank,
     flt: QuestionFilter,
     *,
     cursor: Cursor | None,
     limit: int,
 ) -> FoundQuestions:
     """Newest first, and how many there are per status whatever the status filter."""
-    conditions: list[ColumnElement[bool]] = [Question.course_id == course_id]
+    conditions: list[ColumnElement[bool]] = [bank.has_question()]
     if flt.type:
         conditions.append(Question.type == flt.type)
     if flt.difficulty:
@@ -189,19 +190,15 @@ async def list_versions(
 # ---------- Topics
 
 
-async def list_topics(db: AsyncSession, course_id: uuid.UUID) -> list[Topic]:
+async def list_topics(db: AsyncSession, bank: Bank) -> list[Topic]:
     return list(
         await db.scalars(
-            select(Topic)
-            .where(Topic.course_id == course_id)
-            .order_by(Topic.position, Topic.name, Topic.id)
+            select(Topic).where(bank.has_topic()).order_by(Topic.position, Topic.name, Topic.id)
         )
     )
 
 
-async def count_by_topic(
-    db: AsyncSession, course_id: uuid.UUID
-) -> dict[uuid.UUID, tuple[int, int]]:
+async def count_by_topic(db: AsyncSession, bank: Bank) -> dict[uuid.UUID, tuple[int, int]]:
     """(questions, approved ones) of each topic that has any."""
     rows = await db.execute(
         select(
@@ -210,7 +207,7 @@ async def count_by_topic(
             func.count().filter(Question.status == QuestionStatus.APPROVED),
         )
         .join(Question, Question.id == QuestionTopic.question_id)
-        .where(Question.course_id == course_id)
+        .where(bank.has_question())
         .group_by(QuestionTopic.topic_id)
     )
     return {topic_id: (total, approved) for topic_id, total, approved in rows}

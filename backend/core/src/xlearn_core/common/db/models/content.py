@@ -420,13 +420,15 @@ class Slide(Base):
 
 
 class Topic(Base):
-    """Classifies the questions of one course, like a Moodle question category (4.7)."""
+    """Classifies the questions of one bank, like a Moodle question category (4.7): a course's,
+    or that of an exam without a course (one of the two)."""
 
     __tablename__ = "topics"
     __table_args__ = {"schema": "content"}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
-    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.courses.id"))
+    course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
+    exam_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("exam.exams.id"))
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str | None] = mapped_column(Text)
     position: Mapped[int] = mapped_column(SmallInteger, server_default="0")

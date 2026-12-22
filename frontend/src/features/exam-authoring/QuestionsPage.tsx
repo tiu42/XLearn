@@ -12,7 +12,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
-import { authoringCoursesQuery } from '@/features/authoring/api'
 import { FormCard } from '@/features/authoring/CourseForm'
 import { LeaveGuard } from '@/features/authoring/LeaveGuard'
 import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
@@ -23,7 +22,7 @@ import { DIFFICULTY_LABEL, TYPE_LABEL } from '@/features/question-bank/format'
 import { NewQuestionDialog } from '@/features/question-bank/NewQuestionDialog'
 import { PickQuestionsDialog } from '@/features/question-bank/PickQuestionsDialog'
 
-import { questionSourcesQuery, useSaveExam } from './api'
+import { examBank, questionSourcesQuery, useSaveExam } from './api'
 import { examError, isConflict, isLocked } from './errors'
 import { ConflictNotice, ExamHeader, ExamPage, LockedNotice, type ExamPageProps } from './ExamPage'
 import {
@@ -48,7 +47,7 @@ export function QuestionsPage({ examId }: { examId: string }) {
 
 const whyNot = ({ usage }: QuestionRow) => (usage === 'PRACTICE' ? 'Chỉ dùng cho luyện tập' : null)
 
-type Adding = { how: 'bank' | 'new'; courseId: string; courseTitle: string }
+type Adding = 'bank' | 'new'
 
 function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
   const save = useSaveExam(exam.id)
@@ -61,7 +60,8 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
   const locked = isLocked(exam)
   const isDirty = !isSamePaper(paper, saved)
   const totals = totalsOf(paper)
-  const usable = (sources.data ?? []).some((course) => course.topics.length > 0)
+  const usable = (sources.data ?? []).length > 0
+  const bank = examBank(exam)
 
   const setFixed = (fixed: FixedDraft[]) => setPaper({ ...paper, fixed })
   const setRules = (rules: RuleDraft[]) => setPaper({ ...paper, rules })
@@ -126,7 +126,7 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
           hint="Mọi thí sinh đều gặp các câu này."
           action={
             locked ? null : (
-              <AddQuestions exam={exam} onChoose={setAdding} />
+              <AddQuestions onChoose={setAdding} />
             )
           }
         >
@@ -144,7 +144,6 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <Pill>{TYPE_LABEL[row.type]}</Pill>
                       {DIFFICULTY_LABEL[row.difficulty]}
-                      {exam.course ? null : ` · ${row.courseTitle}`}
                       {row.usable ? null : <Pill tone="brand">Đã ngưng dùng</Pill>}
                     </p>
                   </div>
@@ -263,9 +262,9 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
         </FormCard>
       </div>
 
-      {adding?.how === 'bank' ? (
+      {adding === 'bank' ? (
         <PickQuestionsDialog
-          courseId={adding.courseId}
+          bank={bank}
           takenIds={new Set(paper.fixed.map((row) => row.questionId))}
           whyNot={whyNot}
           onPick={(rows) =>
@@ -275,7 +274,6 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
                 stem: row.stem,
                 type: row.type,
                 difficulty: row.difficulty,
-                courseTitle: adding.courseTitle,
                 usable: true,
               })),
             )
@@ -284,7 +282,7 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
         />
       ) : adding ? (
         <NewQuestionDialog
-          courseId={adding.courseId}
+          bank={bank}
           types={['SINGLE', 'MULTI', 'TRUE_FALSE', 'FILL', 'SHORT_TEXT']}
           usage="EXAM"
           onCreated={(question) => {
@@ -295,7 +293,6 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
                 stem: question.stem,
                 type: question.type,
                 difficulty: question.difficulty,
-                courseTitle: adding.courseTitle,
                 usable: true,
               },
             ])
@@ -313,72 +310,34 @@ const Nothing = ({ children }: { children: string }) => (
   </p>
 )
 
-/** A course's exam takes its own bank; one on its own any course its manager teaches. */
-function AddQuestions({
-  exam,
-  onChoose,
-}: {
-  exam: ExamPageProps['exam']
-  onChoose: (adding: Adding) => void
-}) {
-  const courses = useQuery({
-    ...authoringCoursesQuery({ limit: 100 }),
-    enabled: exam.course === null,
-  })
-  const [courseId, setCourseId] = useState('')
-  const course =
-    exam.course ?? courses.data?.items.find((c) => c.id === (courseId || courses.data.items[0]?.id))
-
+/** From the exam's bank: its course's, or its own without a course. */
+function AddQuestions({ onChoose }: { onChoose: (adding: Adding) => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      {exam.course ? null : (
-        <Select
-          aria-label="Ngân hàng của khóa"
-          className="h-9 w-56"
-          value={course?.id ?? ''}
-          onChange={(event) => setCourseId(event.target.value)}
-        >
-          {courses.data?.items.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.title}
-            </option>
-          ))}
-        </Select>
-      )}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="s"
-            className="border-input bg-surface"
-            disabled={!course}
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" size="s" className="border-input bg-surface">
+          <Plus aria-hidden />
+          Thêm câu
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        {(
+          [
+            ['bank', 'Từ ngân hàng', 'Chọn câu Đã duyệt'],
+            ['new', 'Câu mới', 'Soạn câu và lưu vào ngân hàng của kỳ thi'],
+          ] as const
+        ).map(([how, title, description]) => (
+          <DropdownMenuItem
+            key={how}
+            className="flex-col items-start gap-0 px-3 py-2"
+            onSelect={() => onChoose(how)}
           >
-            <Plus aria-hidden />
-            Thêm câu
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72">
-          {(
-            [
-              ['bank', 'Từ ngân hàng', 'Chọn câu Đã duyệt'],
-              ['new', 'Câu mới', 'Soạn câu và lưu vào ngân hàng của khóa'],
-            ] as const
-          ).map(([how, title, description]) => (
-            <DropdownMenuItem
-              key={how}
-              className="flex-col items-start gap-0 px-3 py-2"
-              onSelect={() =>
-                course && onChoose({ how, courseId: course.id, courseTitle: course.title })
-              }
-            >
-              <span className="text-sm font-semibold">{title}</span>
-              <span className="text-[13px] text-muted-foreground">{description}</span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+            <span className="text-sm font-semibold">{title}</span>
+            <span className="text-[13px] text-muted-foreground">{description}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -401,7 +360,7 @@ function RuleRow({
 }) {
   const available = saved ? saved.available : availableFor(rule, sources)
   const missing = available === null ? 0 : Math.max(0, (Number(rule.count) || 0) - available)
-  const known = sources.some((course) => course.topics.some((topic) => topic.id === rule.topicId))
+  const known = sources.some((topic) => topic.id === rule.topicId)
   const cell = 'px-3 py-2.5'
   return (
     <tr className="border-t">
@@ -415,14 +374,10 @@ function RuleRow({
         >
           <option value="">Chọn topic</option>
           {rule.topicId && !known ? <option value={rule.topicId}>{rule.topicName}</option> : null}
-          {sources.map((course) => (
-            <optgroup key={course.courseId} label={course.courseTitle}>
-              {course.topics.map((topic) => (
-                <option key={topic.id} value={topic.id}>
-                  {topic.name}
-                </option>
-              ))}
-            </optgroup>
+          {sources.map((topic) => (
+            <option key={topic.id} value={topic.id}>
+              {topic.name}
+            </option>
           ))}
         </Select>
       </td>

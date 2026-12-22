@@ -91,6 +91,10 @@ paths:
   /courses/{courseId}/questions: { $ref: './paths/question-bank.yaml#/components/pathItems/courseQuestions' }
   /courses/{courseId}/question-imports: { $ref: './paths/question-bank.yaml#/components/pathItems/questionImports' }
   /courses/{courseId}/question-imports/preview: { $ref: './paths/question-bank.yaml#/components/pathItems/questionImportPreview' }
+  /exams/{examId}/bank/topics: { $ref: './paths/question-bank.yaml#/components/pathItems/examTopics' }
+  /exams/{examId}/bank/questions: { $ref: './paths/question-bank.yaml#/components/pathItems/examQuestions' }
+  /exams/{examId}/bank/question-imports: { $ref: './paths/question-bank.yaml#/components/pathItems/examQuestionImports' }
+  /exams/{examId}/bank/question-imports/preview: { $ref: './paths/question-bank.yaml#/components/pathItems/examQuestionImportPreview' }
   /questions/{questionId}: { $ref: './paths/question-bank.yaml#/components/pathItems/questionById' }
   /questions/{questionId}/status: { $ref: './paths/question-bank.yaml#/components/pathItems/questionStatus' }
   /questions/{questionId}/versions: { $ref: './paths/question-bank.yaml#/components/pathItems/questionVersions' }

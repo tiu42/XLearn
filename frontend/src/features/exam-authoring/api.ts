@@ -8,6 +8,7 @@ import {
 
 import { api } from '@/lib/api'
 import type { components, paths } from '@/lib/api-client/client'
+import type { Bank } from '@/features/question-bank/api'
 import { ApiError, toApiError } from '@/lib/problem'
 
 type Schemas = components['schemas']
@@ -175,6 +176,10 @@ export function useExamAction(examId: string) {
 }
 
 // ---------- Paper and candidates
+
+/** Where the exam's questions are: its course's bank, or its own without a course. */
+export const examBank = (exam: Pick<AuthoringExam, 'id' | 'course'>): Bank =>
+  exam.course ? { kind: 'course', id: exam.course.id } : { kind: 'exam', id: exam.id }
 
 export const questionSourcesQuery = (examId: string) =>
   queryOptions({

@@ -5,7 +5,7 @@ import { toNumber } from './form'
 
 type Fixed = AuthoringExam['fixed'][number]
 type Difficulty = Fixed['difficulty']
-type Source = components['schemas']['ExamQuestionSource']
+type Source = components['schemas']['ExamTopicSource']
 
 /** Numbers hold text while being typed. */
 export type FixedDraft = Omit<Fixed, 'points'> & { points: string }
@@ -76,7 +76,7 @@ export function totalsOf({ fixed, rules }: Paper): { questions: number; points: 
 
 /** What the bank has for a rule, fixed questions and other rules left aside; null if unknown. */
 export function availableFor(rule: RuleDraft, sources: Source[]): number | null {
-  const topic = sources.flatMap((course) => course.topics).find((t) => t.id === rule.topicId)
+  const topic = sources.find((t) => t.id === rule.topicId)
   if (!topic) return null
   const { easy, medium, hard } = topic
   return { EASY: easy, MEDIUM: medium, HARD: hard, '': easy + medium + hard }[rule.difficulty]

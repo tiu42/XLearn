@@ -1,4 +1,4 @@
-"""Where the questions of a course are used: quizzes, in-video questions and exams, with what is
+"""Where the questions of a bank are used: quizzes, in-video questions and exams, with what is
 still waiting for the next publishing. Shared by the Questions module (UC-19 step 5) and the
 Lessons module (editing a question changes it everywhere)."""
 
@@ -36,9 +36,11 @@ class QuestionUse(ApiModel):
 
 
 async def uses_of(
-    db: AsyncSession, course_id: uuid.UUID, ids: Collection[uuid.UUID]
+    db: AsyncSession, course_id: uuid.UUID | None, ids: Collection[uuid.UUID]
 ) -> dict[uuid.UUID, list[QuestionUse]]:
-    """Each lesson and exam once per question. Questions drawn at random are not counted."""
+    """Each lesson and exam once per question. Questions drawn at random are not counted.
+    ``course_id``: the course of the bank, whose lessons may hold drafts; none for the bank of an
+    exam, whose questions are only ever in that exam (``== None`` finds no lesson)."""
     found: dict[uuid.UUID, dict[uuid.UUID, QuestionUse]] = defaultdict(dict)
     if not ids:
         return {}

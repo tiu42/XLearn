@@ -1,4 +1,5 @@
-"""Tag Question Bank: thin HTTP layer. Handler names match operationId."""
+"""Tag Question Bank: thin HTTP layer. Handler names match operationId. A bank is reached as a
+course's or as an exam's (common.question_banks)."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from xlearn_core.common.db.models.bank import (
 )
 from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
+from xlearn_core.common.question_banks import Bank, exam_bank
 from xlearn_core.modules.questions import importing, service, topics
 from xlearn_core.modules.questions.repository import QuestionFilter
 from xlearn_core.modules.questions.schemas import (
@@ -39,13 +41,63 @@ router = APIRouter(tags=["Question Bank"])
 Db = Annotated[AsyncSession, Depends(get_session)]
 Instructor = Annotated[CurrentUser, Depends(require_roles("INSTRUCTOR"))]
 CourseId = Annotated[uuid.UUID, Path(alias="courseId")]
+ExamId = Annotated[uuid.UUID, Path(alias="examId")]
 TopicId = Annotated[uuid.UUID, Path(alias="topicId")]
 QuestionId = Annotated[uuid.UUID, Path(alias="questionId")]
 
 
+# ---------- A bank, as a course's or an exam's: an exam of a course shares its course's.
+
+
+async def _course_bank(course_id: CourseId) -> Bank:
+    return Bank(course_id=course_id)
+
+
+async def _exam_bank(user: Instructor, db: Db, exam_id: ExamId) -> Bank:
+    return await exam_bank(db, user, exam_id)
+
+
+CourseBank = Annotated[Bank, Depends(_course_bank)]
+ExamBank = Annotated[Bank, Depends(_exam_bank)]
+
+
+class QuestionQuery:
+    def __init__(
+        self,
+        cursor: CursorParam = None,
+        limit: LimitParam = DEFAULT_LIMIT,
+        q: Annotated[str | None, Query(max_length=200)] = None,
+        topic_id: Annotated[uuid.UUID | None, Query(alias="topicId")] = None,
+        type: QuestionType | None = None,
+        difficulty: QuestionDifficulty | None = None,
+        status: QuestionStatus | None = None,
+        source: QuestionSource | None = None,
+        usage: QuestionUsage | None = None,
+    ) -> None:
+        self.cursor, self.limit = cursor, limit
+        self.filter = QuestionFilter(
+            clean_query(q), topic_id, type, difficulty, status, source, usage
+        )
+
+
+Questions = Annotated[QuestionQuery, Depends()]
+
+
+def _tagged(response: Response, question: QuestionDetail) -> QuestionDetail:
+    response.headers["ETag"] = service.etag(question.updated_at)
+    return question
+
+
 @router.get("/courses/{courseId}/topics", operation_id="listTopics", response_model=list[TopicOut])
-async def list_topics(user: Instructor, db: Db, course_id: CourseId) -> list[TopicOut]:
-    return await topics.list_topics(db, user, course_id)
+async def list_topics(user: Instructor, db: Db, bank: CourseBank) -> list[TopicOut]:
+    return await topics.list_topics(db, user, bank)
+
+
+@router.get(
+    "/exams/{examId}/bank/topics", operation_id="listExamTopics", response_model=list[TopicOut]
+)
+async def list_exam_topics(user: Instructor, db: Db, bank: ExamBank) -> list[TopicOut]:
+    return await topics.list_topics(db, user, bank)
 
 
 @router.post(
@@ -54,8 +106,18 @@ async def list_topics(user: Instructor, db: Db, course_id: CourseId) -> list[Top
     response_model=TopicOut,
     status_code=201,
 )
-async def create_topic(user: Instructor, db: Db, course_id: CourseId, data: TopicInput) -> TopicOut:
-    return await topics.create_topic(db, user, course_id, data)
+async def create_topic(user: Instructor, db: Db, bank: CourseBank, data: TopicInput) -> TopicOut:
+    return await topics.create_topic(db, user, bank, data)
+
+
+@router.post(
+    "/exams/{examId}/bank/topics",
+    operation_id="createExamTopic",
+    response_model=TopicOut,
+    status_code=201,
+)
+async def create_exam_topic(user: Instructor, db: Db, bank: ExamBank, data: TopicInput) -> TopicOut:
+    return await topics.create_topic(db, user, bank, data)
 
 
 @router.patch("/topics/{topicId}", operation_id="renameTopic", response_model=TopicOut)
@@ -72,26 +134,22 @@ async def delete_topic(user: Instructor, db: Db, topic_id: TopicId) -> None:
     "/courses/{courseId}/questions", operation_id="listQuestions", response_model=QuestionsPage
 )
 async def list_questions(
-    user: Instructor,
-    db: Db,
-    course_id: CourseId,
-    cursor: CursorParam = None,
-    limit: LimitParam = DEFAULT_LIMIT,
-    q: Annotated[str | None, Query(max_length=200)] = None,
-    topic_id: Annotated[uuid.UUID | None, Query(alias="topicId")] = None,
-    type: QuestionType | None = None,
-    difficulty: QuestionDifficulty | None = None,
-    status: QuestionStatus | None = None,
-    source: QuestionSource | None = None,
-    usage: QuestionUsage | None = None,
+    user: Instructor, db: Db, bank: CourseBank, query: Questions
 ) -> QuestionsPage:
-    flt = QuestionFilter(clean_query(q), topic_id, type, difficulty, status, source, usage)
-    return await service.list_questions(db, user, course_id, flt, cursor=cursor, limit=limit)
+    return await service.list_questions(
+        db, user, bank, query.filter, cursor=query.cursor, limit=query.limit
+    )
 
 
-def _tagged(response: Response, question: QuestionDetail) -> QuestionDetail:
-    response.headers["ETag"] = service.etag(question.updated_at)
-    return question
+@router.get(
+    "/exams/{examId}/bank/questions", operation_id="listExamQuestions", response_model=QuestionsPage
+)
+async def list_exam_questions(
+    user: Instructor, db: Db, bank: ExamBank, query: Questions
+) -> QuestionsPage:
+    return await service.list_questions(
+        db, user, bank, query.filter, cursor=query.cursor, limit=query.limit
+    )
 
 
 @router.post(
@@ -101,9 +159,21 @@ def _tagged(response: Response, question: QuestionDetail) -> QuestionDetail:
     status_code=201,
 )
 async def create_question(
-    user: Instructor, db: Db, response: Response, course_id: CourseId, data: QuestionInput
+    user: Instructor, db: Db, response: Response, bank: CourseBank, data: QuestionInput
 ) -> QuestionDetail:
-    return _tagged(response, await service.create_question(db, user, course_id, data))
+    return _tagged(response, await service.create_question(db, user, bank, data))
+
+
+@router.post(
+    "/exams/{examId}/bank/questions",
+    operation_id="createExamQuestion",
+    response_model=QuestionDetail,
+    status_code=201,
+)
+async def create_exam_question(
+    user: Instructor, db: Db, response: Response, bank: ExamBank, data: QuestionInput
+) -> QuestionDetail:
+    return _tagged(response, await service.create_question(db, user, bank, data))
 
 
 @router.post(
@@ -112,9 +182,20 @@ async def create_question(
     response_model=QuestionImportResult,
 )
 async def import_questions(
-    user: Instructor, db: Db, course_id: CourseId, data: QuestionImportInput
+    user: Instructor, db: Db, bank: CourseBank, data: QuestionImportInput
 ) -> QuestionImportResult:
-    return await importing.import_questions(db, user, course_id, data, dry_run=False)
+    return await importing.import_questions(db, user, bank, data, dry_run=False)
+
+
+@router.post(
+    "/exams/{examId}/bank/question-imports",
+    operation_id="importExamQuestions",
+    response_model=QuestionImportResult,
+)
+async def import_exam_questions(
+    user: Instructor, db: Db, bank: ExamBank, data: QuestionImportInput
+) -> QuestionImportResult:
+    return await importing.import_questions(db, user, bank, data, dry_run=False)
 
 
 @router.post(
@@ -123,9 +204,20 @@ async def import_questions(
     response_model=QuestionImportResult,
 )
 async def preview_question_import(
-    user: Instructor, db: Db, course_id: CourseId, data: QuestionImportInput
+    user: Instructor, db: Db, bank: CourseBank, data: QuestionImportInput
 ) -> QuestionImportResult:
-    return await importing.import_questions(db, user, course_id, data, dry_run=True)
+    return await importing.import_questions(db, user, bank, data, dry_run=True)
+
+
+@router.post(
+    "/exams/{examId}/bank/question-imports/preview",
+    operation_id="previewExamQuestionImport",
+    response_model=QuestionImportResult,
+)
+async def preview_exam_question_import(
+    user: Instructor, db: Db, bank: ExamBank, data: QuestionImportInput
+) -> QuestionImportResult:
+    return await importing.import_questions(db, user, bank, data, dry_run=True)
 
 
 @router.get("/questions/{questionId}", operation_id="getQuestion", response_model=QuestionDetail)

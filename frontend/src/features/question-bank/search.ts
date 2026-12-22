@@ -4,7 +4,8 @@ import { optionalParam, textParam } from '@/lib/search-params'
 
 import type { Difficulty, QuestionStatus, QuestionType, Source, Usage } from './api'
 
-/** /teach/courses/{id}/questions?topic=&type=&difficulty=&status=&source=&usage=&q= */
+/** /teach/courses/{id}/questions, /teach/exams/{id}/bank:
+ * ?topic=&type=&difficulty=&status=&source=&usage=&q= */
 export type QuestionsSearch = {
   topic?: string
   type?: QuestionType

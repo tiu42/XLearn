@@ -123,7 +123,7 @@ async def count_lessons(
         )
         .group_by(Lesson.course_id)
     )
-    return {course_id: count for course_id, count in rows}
+    return {course_id: count for course_id, count in rows if course_id}
 
 
 async def count_learners(
@@ -182,7 +182,7 @@ async def count_approved_questions(
         )
         .group_by(Question.course_id)
     )
-    return {course_id: count for course_id, count in rows}
+    return {course_id: count for course_id, count in rows if course_id}
 
 
 async def list_department_ids(db: AsyncSession, course_id: uuid.UUID) -> list[uuid.UUID]:

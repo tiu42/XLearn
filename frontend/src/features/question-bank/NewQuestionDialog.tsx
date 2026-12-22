@@ -17,6 +17,7 @@ import { errorMessage } from '@/lib/problem'
 import {
   topicsQuery,
   useCreateQuestion,
+  type Bank,
   type Difficulty,
   type QuestionContent,
   type QuestionDetail,
@@ -29,21 +30,21 @@ import { DIFFICULTY_LABEL, optionsOf, TYPE_LABEL } from './format'
 
 /** A question written where it is needed: it goes to the bank, approved, then to the caller. */
 export function NewQuestionDialog({
-  courseId,
+  bank,
   types,
   usage,
   onCreated,
   onClose,
 }: {
-  courseId: string
+  bank: Bank
   types: QuestionType[]
   usage: Usage
   onCreated: (question: QuestionDetail) => void
   onClose: () => void
 }) {
   const uid = useId()
-  const topics = useQuery(topicsQuery(courseId))
-  const create = useCreateQuestion(courseId)
+  const topics = useQuery(topicsQuery(bank))
+  const create = useCreateQuestion(bank)
   const [type, setType] = useState<QuestionType>('SINGLE')
   const [content, setContent] = useState<QuestionContent>(BLANK)
   const [difficulty, setDifficulty] = useState<Difficulty>('MEDIUM')
@@ -77,7 +78,7 @@ export function NewQuestionDialog({
         <form noValidate className="flex min-h-0 flex-col" onSubmit={submit}>
           <DialogBody>
             <p className="text-[13px] leading-5 text-muted-foreground">
-              Câu được lưu vào ngân hàng của khóa, trạng thái Đã duyệt.
+              Câu được lưu vào ngân hàng câu hỏi, trạng thái Đã duyệt.
             </p>
             <SegmentedControl<QuestionType>
               label="Loại câu"

@@ -1,4 +1,5 @@
-"""The questions of a course (UC-19 steps 2 to 5, 2a, 5a and 5b), without the AI.
+"""The questions of a bank (UC-19 steps 2 to 5, 2a, 5a and 5b), without the AI: a course's, or
+the own bank of an exam without a course (common.question_banks).
 
 Learners, quizzes and exams only ever get APPROVED questions, in their current version. Whoever
 was already given a question keeps the version they had."""
@@ -20,11 +21,12 @@ from xlearn_core.common.db.models.bank import (
     QuestionStatus,
     QuestionTopic,
     QuestionType,
+    QuestionUsage,
     QuestionVersion,
 )
-from xlearn_core.common.db.models.content import Course, Topic
-from xlearn_core.common.managed_courses import managed_by, managed_course
+from xlearn_core.common.db.models.content import Topic
 from xlearn_core.common.pagination import Cursor, PageInfo
+from xlearn_core.common.question_banks import Bank, check_bank, managed_questions
 from xlearn_core.common.question_content import (
     QuestionContent,
     columns_of,
@@ -67,15 +69,15 @@ def _invalid(field: str, code: str) -> ProblemError:
 async def list_questions(
     db: AsyncSession,
     user: CurrentUser,
-    course_id: uuid.UUID,
+    bank: Bank,
     flt: QuestionFilter,
     *,
     cursor: str | None,
     limit: int,
 ) -> QuestionsPage:
-    await managed_course(db, user, course_id)
+    await check_bank(db, user, bank)
     found = await repository.list_questions(
-        db, course_id, flt, cursor=Cursor.decode(cursor) if cursor else None, limit=limit + 1
+        db, bank, flt, cursor=Cursor.decode(cursor) if cursor else None, limit=limit + 1
     )
     rows, counts = found.rows[:limit], found.counts
     has_more = len(found.rows) > limit
@@ -130,6 +132,7 @@ async def _detail(db: AsyncSession, question: Question) -> QuestionDetail:
     return QuestionDetail(
         **dict(row),
         course_id=question.course_id,
+        exam_id=question.exam_id,
         content=content_of_version(version),
         version_no=version.version_no,
         uses=uses.get(question.id, []),
@@ -139,11 +142,7 @@ async def _detail(db: AsyncSession, question: Question) -> QuestionDetail:
 async def _managed_question(
     db: AsyncSession, user: CurrentUser, question_id: uuid.UUID, *, lock: bool = False
 ) -> Question:
-    query = (
-        select(Question)
-        .join(Course, Course.id == Question.course_id)
-        .where(Question.id == question_id, managed_by(user))
-    )
+    query = select(Question).where(Question.id == question_id, managed_questions(user))
     if lock:
         # Attempts being given the question meanwhile only need its key.
         query = query.with_for_update(of=Question, key_share=True)
@@ -178,6 +177,11 @@ async def list_versions(
 # ---------- Writing
 
 
+def usage_in(bank: Bank, usage: QuestionUsage) -> QuestionUsage:
+    """An exam's own bank holds questions for exams only."""
+    return QuestionUsage.EXAM if bank.exam_only else usage
+
+
 def _check_content(qtype: QuestionType, content: QuestionContent) -> None:
     if code := problem_of(qtype, content):
         raise _invalid("content", code)
@@ -191,7 +195,7 @@ async def _set_topics(
     known = set(
         await db.scalars(
             select(Topic.id)
-            .where(Topic.id.in_(wanted), Topic.course_id == question.course_id)
+            .where(Topic.id.in_(wanted), Bank.of(question).has_topic())
             .with_for_update(read=True, key_share=True)
         )
     )
@@ -220,16 +224,16 @@ async def _add_version(
 async def add_question(
     db: AsyncSession,
     user_id: uuid.UUID,
-    course_id: uuid.UUID,
+    bank: Bank,
     data: QuestionInput,
     source: QuestionSource,
 ) -> Question:
     """The content has been checked. The caller commits."""
     question = Question(
         id=uuid7(),
-        course_id=course_id,
+        **bank.owner(),
         type=data.type,
-        usage=data.usage,
+        usage=usage_in(bank, data.usage),
         difficulty=data.difficulty,
         status=QuestionStatus.APPROVED if data.approve else QuestionStatus.DRAFT,
         source=source,
@@ -248,11 +252,11 @@ async def _now(db: AsyncSession) -> datetime:
 
 
 async def create_question(
-    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: QuestionInput
+    db: AsyncSession, user: CurrentUser, bank: Bank, data: QuestionInput
 ) -> QuestionDetail:
-    await managed_course(db, user, course_id)
+    await check_bank(db, user, bank)
     _check_content(data.type, data.content)
-    question = await add_question(db, user.user_id, course_id, data, QuestionSource.MANUAL)
+    question = await add_question(db, user.user_id, bank, data, QuestionSource.MANUAL)
     question.updated_at = await _now(db)
     await db.flush()
     view = await _detail(db, question)
@@ -267,7 +271,7 @@ async def update_question(
     if if_match.removeprefix("W/") != etag(question.updated_at):
         raise ProblemError(412, "PRECONDITION_FAILED", "Câu hỏi vừa được sửa ở nơi khác")
     if patch.usage is not None:
-        question.usage = patch.usage
+        question.usage = usage_in(Bank.of(question), patch.usage)
     if patch.difficulty is not None:
         question.difficulty = patch.difficulty
     if patch.topic_ids is not None:

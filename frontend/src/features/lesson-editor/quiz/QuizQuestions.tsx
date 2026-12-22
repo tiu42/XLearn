@@ -190,7 +190,7 @@ export function QuizQuestions({
       ))}
       {adding === 'bank' ? (
         <PickQuestionsDialog
-          courseId={courseId}
+          bank={{ kind: 'course', id: courseId }}
           takenIds={new Set(slots.flatMap((s) => s.questionId ?? []))}
           whyNot={whyNot}
           onPick={(rows) => add(rows.map((row) => fixedSlot(row.id, row.type, row.stem)))}
@@ -198,7 +198,7 @@ export function QuizQuestions({
         />
       ) : adding === 'new' ? (
         <NewQuestionDialog
-          courseId={courseId}
+          bank={{ kind: 'course', id: courseId }}
           types={['SINGLE', 'MULTI', 'TRUE_FALSE', 'FILL']}
           usage="PRACTICE"
           onCreated={(question) => add([fixedSlot(question.id, question.type, question.stem)])}
@@ -329,7 +329,7 @@ function RandomDialog({
   onClose: () => void
 }) {
   const uid = useId()
-  const topics = useQuery(topicsQuery(courseId))
+  const topics = useQuery(topicsQuery({ kind: 'course', id: courseId }))
   const [topicId, setTopicId] = useState('')
   const [count, setCount] = useState('1')
   const [points, setPoints] = useState('1')

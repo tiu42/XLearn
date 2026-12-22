@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { FileSpreadsheet, Plus } from 'lucide-react'
 
 import { EmptyState } from '@/components/app/EmptyState'
@@ -9,17 +8,16 @@ import { Pagination } from '@/components/app/Pagination'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { SearchBox } from '@/components/app/course/Toolbar'
 import { Button } from '@/components/ui/button'
-import type { AuthoringCourse } from '@/features/authoring/api'
-import { CourseHeader } from '@/features/authoring/CourseHeader'
-import { CourseTabs } from '@/features/authoring/CourseTabs'
 import { useCursorPager } from '@/lib/use-cursor-pager'
 
-import { QUESTIONS_PAGE_SIZE, questionsParams, questionsQuery, topicsQuery } from './api'
+import { examOnly, QUESTIONS_PAGE_SIZE, questionsParams, questionsQuery, topicsQuery } from './api'
 import { DIFFICULTY_LABEL, optionsOf, SOURCE_LABEL, TYPE_LABEL, USAGE_LABEL } from './format'
 import { ImportDialog } from './ImportDialog'
 import { QuestionTable, QuestionTableSkeleton } from './QuestionTable'
 import type { QuestionsSearch } from './search'
+import { NewQuestionLink, type BankFrame } from './place'
 import { TopicPanel } from './TopicPanel'
+import { courseFrame } from './course-frame'
 import { WithCourse } from './WithCourse'
 
 const TABS = [
@@ -40,33 +38,34 @@ const NO_FILTERS: Partial<QuestionsSearch> = {
 }
 
 type Props = {
-  courseId: string
   search: QuestionsSearch
   onSearchChange: (patch: Partial<QuestionsSearch>) => void
 }
 
 /** Ngân hàng câu hỏi of a course (UC-19). Figma 341:16864. */
-export function QuestionBankPage(props: Props) {
+export function QuestionBankPage(props: Props & { courseId: string }) {
   return (
     <WithCourse courseId={props.courseId}>
-      {(course) => <Bank {...props} course={course} />}
+      {(course) => <BankList {...props} frame={courseFrame(course)} />}
     </WithCourse>
   )
 }
 
-function Bank({ course, courseId, search, onSearchChange }: Props & { course: AuthoringCourse }) {
+/** The questions of a bank, in the pages of a course or of an exam. */
+export function BankList({ frame, search, onSearchChange }: Props & { frame: BankFrame }) {
+  const { bank, place } = frame
   const [importing, setImporting] = useState(false)
   const pager = useCursorPager(JSON.stringify(search))
-  const query = useQuery(questionsQuery(courseId, questionsParams(search, pager.cursor)))
-  const topics = useQuery(topicsQuery(courseId))
+  const query = useQuery(questionsQuery(bank, questionsParams(search, pager.cursor)))
+  const topics = useQuery(topicsQuery(bank))
   const questions = query.data?.items
   const filtered = Object.values(search).some(Boolean)
   const addButton = (
     <Button asChild size="m">
-      <Link to="/teach/courses/$courseId/questions/new" params={{ courseId }}>
+      <NewQuestionLink place={place}>
         <Plus aria-hidden />
         Thêm câu hỏi
-      </Link>
+      </NewQuestionLink>
     </Button>
   )
 
@@ -107,7 +106,7 @@ function Bank({ course, courseId, search, onSearchChange }: Props & { course: Au
           />
         ) : (
           <EmptyState
-            title="Khóa chưa có câu hỏi"
+            title="Ngân hàng chưa có câu hỏi"
             description="Soạn từng câu hoặc nhập nhiều câu từ tệp Excel, CSV."
             action={addButton}
           />
@@ -118,7 +117,7 @@ function Bank({ course, courseId, search, onSearchChange }: Props & { course: Au
     const nextCursor = query.data?.page.nextCursor
     results = (
       <>
-        <QuestionTable courseId={courseId} questions={questions} stale={query.isPlaceholderData} />
+        <QuestionTable place={place} questions={questions} stale={query.isPlaceholderData} />
         <div className="border-t px-5 pb-4 [&>nav]:mt-0 [&>nav]:border-t-0">
           <Pagination
             page={pager.page}
@@ -137,22 +136,24 @@ function Bank({ course, courseId, search, onSearchChange }: Props & { course: Au
 
   return (
     <>
-      <CourseHeader course={course}>
-        <Button
-          variant="outline"
-          size="m"
-          className="border-input bg-surface"
-          onClick={() => setImporting(true)}
-        >
-          <FileSpreadsheet aria-hidden />
-          Nhập Excel / CSV
-        </Button>
-        {addButton}
-      </CourseHeader>
-      <CourseTabs courseId={courseId} learnerCount={course.learnerCount} />
+      {frame.header(
+        <>
+          <Button
+            variant="outline"
+            size="m"
+            className="border-input bg-surface"
+            onClick={() => setImporting(true)}
+          >
+            <FileSpreadsheet aria-hidden />
+            Nhập Excel / CSV
+          </Button>
+          {addButton}
+        </>,
+      )}
+      {frame.note}
       <div className="grid items-start gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
         <TopicPanel
-          courseId={courseId}
+          bank={bank}
           topics={topics.data ?? []}
           value={search.topic}
           onChange={(topic) => onSearchChange({ topic })}
@@ -205,18 +206,20 @@ function Bank({ course, courseId, search, onSearchChange }: Props & { course: Au
                 value={search.source}
                 onChange={(source) => onSearchChange({ source })}
               />
-              <FilterMenu
-                label="Phạm vi"
-                options={optionsOf(USAGE_LABEL)}
-                value={search.usage}
-                onChange={(usage) => onSearchChange({ usage })}
-              />
+              {examOnly(bank) ? null : (
+                <FilterMenu
+                  label="Phạm vi"
+                  options={optionsOf(USAGE_LABEL)}
+                  value={search.usage}
+                  onChange={(usage) => onSearchChange({ usage })}
+                />
+              )}
             </div>
           </div>
           {results}
         </section>
       </div>
-      {importing ? <ImportDialog courseId={courseId} onClose={() => setImporting(false)} /> : null}
+      {importing ? <ImportDialog bank={bank} onClose={() => setImporting(false)} /> : null}
     </>
   )
 }
