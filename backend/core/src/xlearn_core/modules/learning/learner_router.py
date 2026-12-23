@@ -7,8 +7,10 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import xlsx
 from xlearn_core.common.auth.deps import CurrentUser, require_roles
 from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.learning import EnrollmentType
@@ -54,6 +56,26 @@ async def list_course_learners(
 ) -> CourseLearnersPage:
     flt = LearnersFilter(q=clean_query(q), state=state, department_id=department_id, type=type)
     return await assignments.list_learners(db, user, course_id, flt, cursor=cursor, limit=limit)
+
+
+@router.get(
+    "/courses/{courseId}/learners/export",
+    operation_id="exportCourseLearners",
+    response_class=Response,
+    responses={200: {"content": {xlsx.MEDIA_TYPE: {}}}},
+)
+async def export_course_learners(
+    user: Instructor,
+    db: Db,
+    course_id: CourseId,
+    q: SearchParam = None,
+    state: LearnerState | None = None,
+    department_id: Annotated[uuid.UUID | None, Query(alias="departmentId")] = None,
+    type: EnrollmentType | None = None,
+) -> Response:
+    flt = LearnersFilter(q=clean_query(q), state=state, department_id=department_id, type=type)
+    content, title = await assignments.export_learners(db, user, course_id, flt)
+    return xlsx.download(content, title)
 
 
 @router.get(

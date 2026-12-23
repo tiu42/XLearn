@@ -220,7 +220,7 @@ components:
         tags: [Enrollment & Progress]
         operationId: getCertificate
         summary: 'Chi tiết chứng chỉ (SCR-L21): bản xem trước, thông tin, kết quả liên quan'
-        description: 'Chỉ chứng chỉ của chính người gọi. Chứng chỉ của người khác, đã thu hồi hoặc không tồn tại đều trả 404. holderName và title chụp lúc cấp; course/exam là khóa học hoặc kỳ thi hiện tại (đúng một trong hai khác null). Điểm kỳ thi chỉ có khi điểm đã công bố. Admin chưa xem được chứng chỉ của người khác (chưa có màn hình).'
+        description: 'Chứng chỉ của chính người gọi; Admin xem được mọi chứng chỉ, cả đã thu hồi (revoked). Với người khác, chứng chỉ của người khác, đã thu hồi hoặc không tồn tại đều trả 404. holderName và title chụp lúc cấp; course/exam là khóa học hoặc kỳ thi hiện tại (đúng một trong hai khác null). Điểm kỳ thi chỉ có khi điểm đã công bố.'
         x-roles: [LEARNER]
         x-uc: [UC-14]
         x-db-table: learning.certificates, content.courses, learning.enrollments, exam.exams, exam.exam_attempts
@@ -265,6 +265,133 @@ components:
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    certificateSettings:
+      get:
+        tags: [Administration]
+        operationId: getCertificateSettings
+        summary: Mẫu chứng chỉ chung đang áp dụng (SCR-A10, UC-22 bước 6)
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: learning.certificate_settings
+        responses:
+          '200': { description: Mẫu, content: { application/json: { schema: { $ref: '#/components/schemas/CertificateSettings' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+      put:
+        tags: [Administration]
+        operationId: saveCertificateSettings
+        summary: Lưu phiên bản mẫu mới; chứng chỉ đã cấp giữ phiên bản lúc cấp
+        description: '422 UNKNOWN_IMAGE khi ảnh không do POST /certificate-images tải lên.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: learning.certificate_settings, ops.audit_logs
+        requestBody:
+          required: true
+          content: { application/json: { schema: { $ref: '#/components/schemas/CertificateSettingsInput' } } }
+        responses:
+          '200': { description: Đã lưu, content: { application/json: { schema: { $ref: '#/components/schemas/CertificateSettings' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    certificateImages:
+      post:
+        tags: [Administration]
+        operationId: uploadCertificateImage
+        summary: Tải logo hoặc ảnh chữ ký cho mẫu chứng chỉ
+        description: 'Thân request là chính tệp ảnh (JPEG, PNG, WebP; tối đa 2 MB). Hệ thống thu về trong 1200×600 và lưu PNG giữ nền trong suốt. 422 IMAGE_UNREADABLE.'
+        x-roles: [ADMIN]
+        x-uc: [UC-22]
+        x-db-table: content.media_assets
+        requestBody:
+          required: true
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        responses:
+          '201': { description: Đã tải, content: { application/json: { schema: { $ref: '#/components/schemas/CertificateImage' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '413': { description: Ảnh quá 2 MB (IMAGE_TOO_LARGE), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    certificateRevoke:
+      parameters:
+        - { $ref: '#/components/parameters/CertificateId' }
+      post:
+        tags: [Enrollment & Progress]
+        operationId: revokeCertificate
+        summary: Thu hồi chứng chỉ
+        description: 'Chủ sở hữu khóa học (hoặc kỳ thi; kỳ thi thuộc khóa thì chủ sở hữu khóa) và Admin. Giảng viên được mời 403 NOT_COURSE_OWNER, người khác 404. Lý do bắt buộc (≤ 500). Người nhận không còn thấy chứng chỉ, trang xác minh trả REVOKED, có thể được cấp chứng chỉ mới theo quy tắc thường. 409 CERTIFICATE_REVOKED khi đã thu hồi. Ghi audit certificate.revoke và gửi thông báo CERTIFICATE_REVOKED.'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-db-table: learning.certificates
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [reason]
+                properties:
+                  reason: { type: string, maxLength: 500 }
+        responses:
+          '204': { description: Đã thu hồi }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    certificateRenew:
+      parameters:
+        - { $ref: '#/components/parameters/CertificateId' }
+      post:
+        tags: [Enrollment & Progress]
+        operationId: renewCertificate
+        summary: Gia hạn chứng chỉ
+        description: 'Cùng người được thu hồi. expiresAt là ngày cuối còn hiệu lực (giờ Việt Nam), từ hôm nay trở đi (422 EXPIRY_IN_PAST), null là vô thời hạn. Giữ mã và bản chứng chỉ. Chứng chỉ đã thu hồi 409 CERTIFICATE_REVOKED. Ghi audit certificate.renew và gửi thông báo CERTIFICATE_RENEWED.'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-db-table: learning.certificates
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [expiresAt]
+                properties:
+                  expiresAt: { type: [string, 'null'], format: date }
+        responses:
+          '204': { description: Đã gia hạn }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+    certificates:
+      get:
+        tags: [Enrollment & Progress]
+        operationId: listCertificates
+        summary: Mọi chứng chỉ (Admin)
+        description: 'Cấp gần nhất trước, cả chứng chỉ đã thu hồi. q tìm trong tên chứng chỉ, họ tên, email (không phân biệt dấu) hoặc đúng mã xác minh (bỏ gạch, khoảng trắng). counts bỏ qua state.'
+        x-roles: [ADMIN]
+        x-db-table: learning.certificates, core.users
+        parameters:
+          - { $ref: '../common.yaml#/components/parameters/Cursor' }
+          - { $ref: '../common.yaml#/components/parameters/Limit' }
+          - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+          - { name: state, in: query, schema: { type: string, enum: [ACTIVE, EXPIRING, EXPIRED, REVOKED] } }
+        responses:
+          '200':
+            description: Danh sách chứng chỉ
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/AdminCertificatesPage' }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
   parameters:
     EnrollmentId:
       name: enrollmentId
@@ -277,6 +404,47 @@ components:
       required: true
       schema: { $ref: '../common.yaml#/components/schemas/Uuid' }
   schemas:
+    AdminCertificateRow:
+      type: object
+      additionalProperties: false
+      required: [id, holderName, email, source, title, verificationCode, issuedAt, expiresAt, state, revokedAt, revokedReason]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        holderName: { type: string }
+        email: { type: string }
+        source: { type: string, enum: [COURSE, EXAM] }
+        title: { type: string }
+        verificationCode: { type: string }
+        issuedAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        expiresAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        state: { type: string, enum: [ACTIVE, EXPIRING, EXPIRED, REVOKED] }
+        revokedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+        revokedReason: { type: [string, 'null'] }
+    AdminCertificatesPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, totalCount, counts]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AdminCertificateRow' } }
+        page: { $ref: '../common.yaml#/components/schemas/PageInfo' }
+        totalCount: { type: integer }
+        counts:
+          type: object
+          additionalProperties: false
+          required: [all, active, expiring, expired, revoked]
+          properties:
+            all: { type: integer }
+            active: { type: integer }
+            expiring: { type: integer }
+            expired: { type: integer }
+            revoked: { type: integer }
+    CertificateRevocation:
+      type: object
+      additionalProperties: false
+      required: [at, reason]
+      properties:
+        at: { $ref: '../common.yaml#/components/schemas/Timestamp' }
+        reason: { type: [string, 'null'] }
     LearnerState: { type: string, enum: [ACTIVE, COMPLETED, OVERDUE, REMOVED], description: 'OVERDUE cũng là ACTIVE' }
     CourseLearner:
       type: object
@@ -330,12 +498,13 @@ components:
     AssignLearnersInput:
       type: object
       additionalProperties: false
-      description: Cần ít nhất một người hoặc một phòng ban
+      description: Cần ít nhất một người, một phòng ban hoặc một nhóm
       properties:
         userIds: { type: array, maxItems: 2000, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
         identifiers: { type: array, maxItems: 2000, items: { type: string, maxLength: 200 }, description: Email hoặc mã nhân viên đọc từ file Excel }
         departmentIds: { type: array, maxItems: 50, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }
         includeSubDepartments: { type: boolean, default: true }
+        groupIds: { type: array, maxItems: 50, items: { $ref: '../common.yaml#/components/schemas/Uuid' }, description: Nhóm người dùng (UC-22); thành viên hiện tại }
         dueDate: { type: [string, 'null'], format: date }
     AssignLearnersResult:
       type: object
@@ -391,7 +560,7 @@ components:
       type: object
       additionalProperties: false
       x-db-table: learning.certificates
-      required: [id, source, title, holderName, verificationCode, issuedAt, expiresAt, state, course, exam]
+      required: [id, source, title, holderName, verificationCode, issuedAt, expiresAt, state, course, exam, layout]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         source: { type: string, enum: [COURSE, EXAM] }
@@ -403,6 +572,50 @@ components:
         state: { $ref: '#/components/schemas/CertificateState' }
         course: { oneOf: [ { $ref: '#/components/schemas/CertificateCourse' }, { type: 'null' } ] }
         exam: { oneOf: [ { $ref: '#/components/schemas/CertificateExam' }, { type: 'null' } ] }
+        layout: { $ref: '#/components/schemas/CertificateLayoutView' }
+        revoked: { oneOf: [ { $ref: '#/components/schemas/CertificateRevocation' }, { type: 'null' } ], description: 'Chỉ khi Admin mở chứng chỉ đã thu hồi' }
+        canManage: { type: boolean, description: 'Người gọi thu hồi, gia hạn được (chủ sở hữu khóa/kỳ thi, Admin)' }
+    CertificateLayoutView:
+      type: object
+      additionalProperties: false
+      description: 'Mẫu chứng chỉ chung (UC-22 bước 6) của phiên bản lúc cấp; chứng chỉ cấp trước khi có mẫu dùng phiên bản đang áp dụng'
+      required: [companyName, signerName, signerTitle, logoUrl, signatureUrl]
+      properties:
+        companyName: { type: [string, 'null'] }
+        signerName: { type: [string, 'null'] }
+        signerTitle: { type: [string, 'null'] }
+        logoUrl: { type: [string, 'null'], description: URL ký sẵn }
+        signatureUrl: { type: [string, 'null'], description: URL ký sẵn }
+    CertificateImage:
+      type: object
+      additionalProperties: false
+      required: [id, url]
+      properties:
+        id: { $ref: '../common.yaml#/components/schemas/Uuid' }
+        url: { type: string, description: URL ký sẵn }
+    CertificateSettings:
+      type: object
+      additionalProperties: false
+      x-db-table: learning.certificate_settings
+      required: [id, companyName, signerName, signerTitle, logo, signature, updatedAt]
+      properties:
+        id: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ], description: 'null trước lần lưu đầu tiên' }
+        companyName: { type: [string, 'null'] }
+        signerName: { type: [string, 'null'] }
+        signerTitle: { type: [string, 'null'] }
+        logo: { oneOf: [ { $ref: '#/components/schemas/CertificateImage' }, { type: 'null' } ] }
+        signature: { oneOf: [ { $ref: '#/components/schemas/CertificateImage' }, { type: 'null' } ] }
+        updatedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
+    CertificateSettingsInput:
+      type: object
+      additionalProperties: false
+      description: 'Cả mẫu; trường để trống thì không in ("Khôi phục mặc định" gửi tất cả rỗng)'
+      properties:
+        companyName: { type: [string, 'null'], maxLength: 200 }
+        signerName: { type: [string, 'null'], maxLength: 200 }
+        signerTitle: { type: [string, 'null'], maxLength: 200 }
+        logoImageId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
+        signatureImageId: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Uuid' }, { type: 'null' } ] }
     CertificateCourse:
       type: object
       additionalProperties: false

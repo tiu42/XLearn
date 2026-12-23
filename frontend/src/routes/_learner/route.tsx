@@ -5,6 +5,7 @@ import { AppShell, type NavItem } from '@/components/app/AppShell'
 import { requireUser } from '@/features/auth/guards'
 import { courseDetailQuery } from '@/features/catalog/api'
 import { membership } from '@/features/catalog/course-detail/outline'
+import { unreadCountQuery } from '@/features/notifications/api'
 import { useProgressSync } from '@/features/lesson/progress-sync'
 
 // Order and icons from Figma 318:17170.
@@ -14,6 +15,8 @@ const NAV: NavItem[] = [
   { label: 'Khóa học của tôi', icon: 'myCourses', to: '/my-courses' },
   { label: 'Kỳ thi', icon: 'exam', to: '/exams' },
   { label: 'Chứng chỉ', icon: 'certificate', to: '/certificates' },
+  // Not in Figma's sidebar (22/12/2026): the bell of 4.x's top bar, which is not built.
+  { label: 'Thông báo', icon: 'bell', to: '/notifications' },
 ]
 
 // Pathless layout of the Learning space: every signed-in user (LEARNER is implicit).
@@ -42,8 +45,10 @@ function LearnerLayout() {
   const activeTo = useActiveNav()
   const { me } = Route.useRouteContext()
   useProgressSync(me.id)
+  const unread = useQuery(unreadCountQuery()).data ?? 0
+  const nav = NAV.map((item) => (item.to === '/notifications' ? { ...item, badge: unread } : item))
   return (
-    <AppShell space="learn" nav={NAV} activeTo={activeTo} me={me}>
+    <AppShell space="learn" nav={nav} activeTo={activeTo} me={me}>
       <Outlet />
     </AppShell>
   )

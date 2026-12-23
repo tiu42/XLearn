@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from functools import lru_cache
 from typing import Any
+from urllib.parse import quote
 
 import boto3
 from botocore.config import Config
@@ -25,12 +28,21 @@ def _client(endpoint_url: str) -> Any:
     )
 
 
-def signed_url(key: str) -> str:
-    """Where a browser can read the file for a few hours. Computed here, without a request."""
+def signed_url(key: str, *, filename: str | None = None) -> str:
+    """Where a browser can read the file for a few hours. Computed here, without a request.
+    ``filename``: downloaded under that name rather than shown (an attachment)."""
     s = get_settings()
+    params = {"Bucket": s.s3_bucket, "Key": key}
+    if filename is not None:
+        # RFC 6266: an ASCII fallback plus the UTF-8 name, for Vietnamese titles.
+        plain = unicodedata.normalize("NFKD", filename).encode("ascii", "ignore").decode()
+        plain = re.sub(r"[^A-Za-z0-9._ -]+", "", plain).strip() or "tai-lieu"
+        params["ResponseContentDisposition"] = (
+            f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(filename, safe='')}"
+        )
     # The signature covers the host, so it must be made for the address the browser uses.
     url: str = _client(s.s3_public_url or s.s3_endpoint_url).generate_presigned_url(
-        "get_object", Params={"Bucket": s.s3_bucket, "Key": key}, ExpiresIn=s.s3_url_ttl_seconds
+        "get_object", Params=params, ExpiresIn=s.s3_url_ttl_seconds
     )
     return url
 
@@ -53,6 +65,14 @@ def upload(key: str, data: bytes, mime_type: str) -> None:
         ContentType=mime_type,
         CacheControl="private, max-age=31536000, immutable",
     )
+
+
+def download(key: str) -> bytes:
+    """Blocking. The bytes of a file the server stored itself."""
+    s = get_settings()
+    body = _client(s.s3_endpoint_url).get_object(Bucket=s.s3_bucket, Key=key)["Body"]
+    data: bytes = body.read()
+    return data
 
 
 # ---------- Large uploads: the browser sends the parts itself (UC-16 2a)

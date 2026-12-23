@@ -145,7 +145,322 @@ export interface paths {
         /** Cây phòng ban, theo tên */
         get: operations["listDepartments"];
         put?: never;
+        /**
+         * Tạo phòng ban (UC-22 bước 1)
+         * @description Mã viết hoa, duy nhất (409 DEPARTMENT_CODE_TAKEN). 422 UNKNOWN_DEPARTMENT khi phòng ban cha không tồn tại.
+         */
+        post: operations["createDepartment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Danh sách chức danh, theo tên */
+        get: operations["listJobTitles"];
+        put?: never;
+        /**
+         * Tạo chức danh
+         * @description Mã viết hoa, duy nhất (409 JOB_TITLE_CODE_TAKEN).
+         */
+        post: operations["createJobTitle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/job-titles/{jobTitleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobTitleId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa hoặc ngưng dùng chức danh
+         * @description Ngưng dùng khi còn người dùng đang hoạt động: 409 JOB_TITLE_IN_USE kèm userCount (UC-22 1a).
+         */
+        patch: operations["updateJobTitle"];
+        trace?: never;
+    };
+    "/departments/{departmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa, chuyển cha hoặc ngưng dùng phòng ban
+         * @description Ngưng dùng khi còn người dùng đang hoạt động hoặc phòng ban con đang dùng: 409 DEPARTMENT_IN_USE kèm userCount, childCount (UC-22 1a). 422 DEPARTMENT_CYCLE khi đặt dưới chính nó.
+         */
+        patch: operations["updateDepartment"];
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tìm và lọc người dùng (SCR-A02)
+         * @description Tài khoản mới nhất trước. q tìm không dấu theo tên, email, mã nhân viên. role=LEARNER là người không có vai trò lưu. counts bỏ qua bộ lọc status.
+         */
+        get: operations["listUsers"];
+        put?: never;
+        /**
+         * Tạo người dùng thủ công kèm mật khẩu ban đầu
+         * @description Người dùng phải đổi mật khẩu ở lần đăng nhập đầu. 409 EMAIL_TAKEN / EMPLOYEE_CODE_TAKEN; 422 WEAK_PASSWORD, UNKNOWN_DEPARTMENT, UNKNOWN_JOB_TITLE.
+         */
+        post: operations["createUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /** Chi tiết người dùng (SCR-A03) */
+        get: operations["getUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sửa hồ sơ (họ tên, email, mã nhân viên, phòng ban, chức danh)
+         * @description Chỉ trường được gửi thay đổi; null xóa trường tùy chọn.
+         */
+        patch: operations["updateUser"];
+        trace?: never;
+    };
+    "/users/{userId}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt toàn bộ vai trò lưu của người dùng
+         * @description Gỡ vai trò thì mọi phiên của người đó bị thu hồi; vai trò thêm có hiệu lực ở lần làm mới token. 409 LAST_ADMIN khi gỡ Admin cuối cùng đang hoạt động (UC-22 4a).
+         */
+        put: operations["setUserRoles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vô hiệu hóa tài khoản (UC-22 3a), thu hồi mọi phiên
+         * @description Dữ liệu học tập giữ nguyên. 409 CANNOT_DISABLE_SELF, LAST_ADMIN.
+         */
+        post: operations["disableUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Kích hoạt lại tài khoản đã vô hiệu hóa */
+        post: operations["enableUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{userId}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cấp lại mật khẩu (UC-22 3c)
+         * @description Người dùng phải đổi mật khẩu ở lần đăng nhập kế tiếp; mọi phiên bị thu hồi, khóa đăng nhập của email được gỡ. 422 WEAK_PASSWORD.
+         */
+        post: operations["resetUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kiểm tra các dòng của tệp Excel người dùng, không ghi gì (UC-22 2a)
+         * @description Trình duyệt đọc tệp và gửi từng dòng. Mỗi dòng thành CREATE (email mới), UPDATE (email đã có, 2b), DISABLE (Trạng thái Nghỉ việc, 3a), UNCHANGED hoặc ERROR kèm lý do. Tệp nhập không gán/gỡ Admin và không vô hiệu hóa Admin.
+         */
+        post: operations["previewUserImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Áp dụng tệp Excel người dùng (dòng lỗi bị bỏ qua)
+         * @description Kiểm tra lại như previewUserImport rồi áp dụng mọi dòng không lỗi trong một giao dịch; ghi audit log user.import kèm số liệu.
+         */
+        post: operations["applyUserImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nhóm người dùng, theo tên (SCR-A13)
+         * @description Số thành viên của nhóm động tính tại thời điểm gọi. usage đếm khóa có lượt chỉ định nhóm còn hiệu lực và kỳ thi chưa lưu trữ có nhóm trong thí sinh.
+         */
+        get: operations["listUserGroups"];
+        put?: never;
+        /**
+         * Tạo nhóm tĩnh hoặc động
+         * @description 409 GROUP_NAME_TAKEN; 422 GROUP_CRITERIA_EMPTY (nhóm động cần ít nhất một phòng ban hoặc chức danh), UNKNOWN_DEPARTMENT, UNKNOWN_JOB_TITLE.
+         */
+        post: operations["createUserGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user-groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /** Chi tiết nhóm (tiêu chí, số thành viên, nơi đang dùng) */
+        get: operations["getUserGroup"];
+        put?: never;
+        post?: never;
+        /**
+         * Xóa nhóm (xóa mềm)
+         * @description 409 GROUP_IN_USE kèm courses, exams khi nhóm còn được dùng trong lượt chỉ định khóa còn hiệu lực hoặc kỳ thi chưa lưu trữ (UC-22 5c).
+         */
+        delete: operations["deleteUserGroup"];
+        options?: never;
+        head?: never;
+        /**
+         * Sửa tên, mô tả, tiêu chí (nhóm động)
+         * @description Loại nhóm không đổi. 409 GROUP_NOT_DYNAMIC khi gửi tiêu chí cho nhóm tĩnh.
+         */
+        patch: operations["updateUserGroup"];
+        trace?: never;
+    };
+    "/user-groups/{groupId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        /** Thành viên đang hoạt động (nhóm động tính tạm tại thời điểm gọi) */
+        get: operations["listUserGroupMembers"];
+        put?: never;
+        /**
+         * Thêm/bớt thành viên nhóm tĩnh (theo userId, email hoặc mã nhân viên)
+         * @description Định danh không khớp tài khoản đang hoạt động nào được trả về trong notFound, phần còn lại vẫn được thêm (UC-22 5b). 409 GROUP_NOT_STATIC.
+         */
+        post: operations["changeUserGroupMembers"];
         delete?: never;
         options?: never;
         head?: never;
@@ -280,6 +595,28 @@ export interface paths {
          * @description Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ngay (quyết định 21/12/2026). departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN. selfEnrollEnabled, selfEnrollScope, departmentIds, issuesCertificate, certificateValidityMonths chỉ người phụ trách đổi được (22/12/2026): người dạy gửi giá trị khác hiện tại trả 403 NOT_COURSE_OWNER, gửi lại đúng giá trị cũ thì không sao.
          */
         patch: operations["updateCourse"];
+        trace?: never;
+    };
+    "/courses/{courseId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt tài liệu của khóa (tab Tài liệu)
+         * @description Một phần thông tin khóa: người được mời cũng sửa được, tới người học ngay. Lưu riêng: không cần If-Match, không đổi ETag của khóa.
+         */
+        put: operations["setCourseAttachments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/courses/{courseId}/cover": {
@@ -844,6 +1181,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lessons/{lessonId}/captions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Tải phụ đề (WebVTT hoặc SRT) cho video của bài (UC-16 2a)
+         * @description Thân yêu cầu là chính tệp phụ đề (UTF-8, tối đa 2 MB). Gắn vào video người soạn đang thấy: video mới chờ xuất bản nếu có, không thì video đã xuất bản (người học thấy ngay). Thay phụ đề cũ của video đó. Không cần If-Match, không đổi ETag. 409 NO_VIDEO, 413 CAPTIONS_TOO_LARGE, 422 CAPTIONS_UNREADABLE, 409 PUBLISH_REQUEST_PENDING.
+         */
+        put: operations["setLessonCaptions"];
+        post?: never;
+        /** Gỡ phụ đề của video người soạn đang thấy */
+        delete: operations["removeLessonCaptions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lessons/{lessonId}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tải ảnh lên để chèn vào văn bản của bài (UC-16 bước 2)
+         * @description Thân yêu cầu là chính tệp ảnh (PNG, JPEG, WebP, GIF lấy khung đầu; tối đa 10 MB). Ảnh được xoay đúng chiều, thu về rộng tối đa 1600 px và lưu WebP không kèm metadata. Body của bài chỉ giữ mediaId (node image). Chỉ bài TEXT (400 NOT_A_TEXT_LESSON); 413 IMAGE_TOO_LARGE, 422 IMAGE_UNREADABLE. Không đổi ETag của bài.
+         */
+        post: operations["addLessonImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lessons/{lessonId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt tệp đính kèm của bài (UC-16 bước 2)
+         * @description Lưu riêng, tới người học ngay (không có bản nháp). Không cần If-Match, không đổi ETag của bài. 409 PUBLISH_REQUEST_PENDING khi khóa đang chờ duyệt xuất bản.
+         */
+        put: operations["setLessonAttachments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lessons/{lessonId}/video": {
         parameters: {
             query?: never;
@@ -1021,6 +1425,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/courses/{courseId}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Báo cáo khóa — Tổng quan (Figma 351:19203)
+         * @description Người được tính: ghi danh chưa bị gỡ, khớp bộ lọc. Điểm quiz trung bình (thang 10) trên các lượt đã nộp. Tỉ lệ đúng theo topic gộp quiz và câu hỏi giữa video, không tính câu bỏ qua. questions: tối đa 10 câu có tỉ lệ sai hoặc bỏ qua cao nhất. warnings: quiz có lượt bị rút thiếu câu (UC-21 2b). Chủ khóa, giảng viên được mời, Admin; khóa khác 404.
+         */
+        get: operations["getCourseReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/courses/{courseId}/compliance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Báo cáo tuân thủ của người được chỉ định (UC-21 2a, Figma 351:19651)
+         * @description Chỉ ghi danh ASSIGNED chưa bị gỡ; bộ lọc type không áp dụng. NOT_COMPLETED gồm cả người quá hạn. Phân trang theo số trang (bảng báo cáo sắp theo hạn).
+         */
+        get: operations["getComplianceReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/courses/{courseId}/learners/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Chi tiết một người học trong khóa (UC-21 bước 4, Figma 351:20106)
+         * @description Cả người đã bị gỡ. Điểm kỳ thi hiện cho giảng viên dù chưa công bố. Người không ghi danh khóa: 404.
+         */
+        get: operations["getLearnerReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/courses/{courseId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Xuất Excel báo cáo khóa (UC-21 bước 5)
+         * @description Ba sheet: Người học (mỗi người được tính một dòng), Theo bài, Theo topic. Ghi audit report.export (dữ liệu cá nhân).
+         */
+        get: operations["exportCourseReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/learners/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Xuất Excel danh sách người học của khóa (tab Người học, cùng bộ lọc)
+         * @description Ghi audit report.export (kind learners).
+         */
+        get: operations["exportCourseLearners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thông báo của tôi (Figma 318:15268), mới nhất trước
+         * @description Mọi người dùng đã đăng nhập. unread=true chỉ trả thông báo chưa đọc; unreadCount luôn đếm mọi thông báo chưa đọc. Loại: COURSE_ASSIGNED (được chỉ định khóa, UC-15 bước 7), COURSE_DUE_SOON (Core Worker nhắc 7 ngày và ngày cuối trước hạn), COURSE_MESSAGE (giảng viên "Gửi thông báo"), CERTIFICATE_ISSUED. link là đường dẫn trong web.
+         */
+        get: operations["listMyNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Đánh dấu tất cả đã đọc (không có trong 8.x; nút của Figma) */
+        post: operations["markAllNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/notifications/{notificationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu đã đọc
+         * @description Đọc lại giữ thời điểm đọc đầu tiên. Thông báo của người khác trả 404.
+         */
+        post: operations["markNotificationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/courses/{courseId}/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Gửi thông báo" cho người học của khóa (tab Người học)
+         * @description Chủ khóa hoặc giảng viên được mời; Admin. audience ALL = người học ACTIVE và COMPLETED, NOT_COMPLETED = ACTIVE, OVERDUE = ACTIVE đã quá hạn (ngày Việt Nam). Người đã bị gỡ không nhận. Chỉ khóa đã xuất bản (422 COURSE_NOT_PUBLISHED). Ghi audit course.notify.
+         */
+        post: operations["sendCourseNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/certificates": {
         parameters: {
             query?: never;
@@ -1052,11 +1648,52 @@ export interface paths {
         };
         /**
          * Chi tiết chứng chỉ (SCR-L21): bản xem trước, thông tin, kết quả liên quan
-         * @description Chỉ chứng chỉ của chính người gọi. Chứng chỉ của người khác, đã thu hồi hoặc không tồn tại đều trả 404. holderName và title chụp lúc cấp; course/exam là khóa học hoặc kỳ thi hiện tại (đúng một trong hai khác null). Điểm kỳ thi chỉ có khi điểm đã công bố. Admin chưa xem được chứng chỉ của người khác (chưa có màn hình).
+         * @description Chứng chỉ của chính người gọi; Admin xem được mọi chứng chỉ, cả đã thu hồi (revoked). Với người khác, chứng chỉ của người khác, đã thu hồi hoặc không tồn tại đều trả 404. holderName và title chụp lúc cấp; course/exam là khóa học hoặc kỳ thi hiện tại (đúng một trong hai khác null). Điểm kỳ thi chỉ có khi điểm đã công bố.
          */
         get: operations["getCertificate"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificate-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mẫu chứng chỉ chung đang áp dụng (SCR-A10, UC-22 bước 6) */
+        get: operations["getCertificateSettings"];
+        /**
+         * Lưu phiên bản mẫu mới; chứng chỉ đã cấp giữ phiên bản lúc cấp
+         * @description 422 UNKNOWN_IMAGE khi ảnh không do POST /certificate-images tải lên.
+         */
+        put: operations["saveCertificateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificate-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tải logo hoặc ảnh chữ ký cho mẫu chứng chỉ
+         * @description Thân request là chính tệp ảnh (JPEG, PNG, WebP; tối đa 2 MB). Hệ thống thu về trong 1200×600 và lưu PNG giữ nền trong suốt. 422 IMAGE_UNREADABLE.
+         */
+        post: operations["uploadCertificateImage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1102,6 +1739,70 @@ export interface paths {
         get: operations["verifyCertificate"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mọi chứng chỉ (Admin)
+         * @description Cấp gần nhất trước, cả chứng chỉ đã thu hồi. q tìm trong tên chứng chỉ, họ tên, email (không phân biệt dấu) hoặc đúng mã xác minh (bỏ gạch, khoảng trắng). counts bỏ qua state.
+         */
+        get: operations["listCertificates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificates/{certificateId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thu hồi chứng chỉ
+         * @description Chủ sở hữu khóa học (hoặc kỳ thi; kỳ thi thuộc khóa thì chủ sở hữu khóa) và Admin. Giảng viên được mời 403 NOT_COURSE_OWNER, người khác 404. Lý do bắt buộc (≤ 500). Người nhận không còn thấy chứng chỉ, trang xác minh trả REVOKED, có thể được cấp chứng chỉ mới theo quy tắc thường. 409 CERTIFICATE_REVOKED khi đã thu hồi. Ghi audit certificate.revoke và gửi thông báo CERTIFICATE_REVOKED.
+         */
+        post: operations["revokeCertificate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/certificates/{certificateId}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gia hạn chứng chỉ
+         * @description Cùng người được thu hồi. expiresAt là ngày cuối còn hiệu lực (giờ Việt Nam), từ hôm nay trở đi (422 EXPIRY_IN_PAST), null là vô thời hạn. Giữ mã và bản chứng chỉ. Chứng chỉ đã thu hồi 409 CERTIFICATE_REVOKED. Ghi audit certificate.renew và gửi thông báo CERTIFICATE_RENEWED.
+         */
+        post: operations["renewCertificate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1601,6 +2302,46 @@ export interface paths {
          * @description Cùng quy tắc thí sinh với getExam (khác → 404) và cùng kiểm tra SEB (403 SEB_REQUIRED, không tạo lượt, UC-11 2a). Có lượt đang làm thì trả lượt đó (200). Không thì kiểm tra: đã đóng / chưa mở → 422 EXAM_NOT_OPEN kèm reason CLOSED | NOT_OPEN; hết lượt (đã cộng lượt cấp thêm) → 409 NO_ATTEMPTS_LEFT. Rút đề: câu cố định theo thứ tự, rồi câu ngẫu nhiên theo từng quy tắc (topic, độ khó), chỉ câu APPROVED dùng cho thi (EXAM/BOTH), bản hiện hành, không trùng câu; thiếu câu → 422 NOT_ENOUGH_QUESTIONS, không tạo lượt. shuffleQuestions xáo thứ tự câu, shuffleOptions xáo phương án (trừ Đúng/Sai). deadlineAt = min(bắt đầu + thời lượng + phút gia hạn, closeAt). Đặt cờ Redis exam:active:{userId} tới deadline (AI trả 423, NFR-AI-08).
          */
         post: operations["startExamAttempt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/regrade-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Câu hỏi đã sửa sau khi có bài nộp (UC-20 6b)
+         * @description Các câu của bài đã nộp mà phiên bản hiện tại trong ngân hàng mới hơn phiên bản thí sinh đã làm. Người chấm được (chủ sở hữu, giảng viên được mời, Admin); người khác 404.
+         */
+        get: operations["listRegradeCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/questions/{questionId}/regrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chấm lại một câu theo đáp án mới (UC-20 6b)
+         * @description Mọi bài đã nộp có câu này chuyển sang phiên bản hiện tại và được chấm lại câu đó, rồi tính lại điểm, đạt/không đạt. Điểm chấm tay được giữ. SHORT_TEXT không khớp (chưa chấm tay) lại chờ chấm. Bài đạt mới được cấp chứng chỉ nếu điểm đã công bố; chứng chỉ đã cấp không tự thu hồi. Ghi audit exam.regrade. 409 EXAM_NOT_PUBLISHED khi kỳ thi còn nháp; 404 khi không bài nộp nào có câu này.
+         */
+        post: operations["regradeExamQuestion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2190,6 +2931,8 @@ export interface components {
             sortOrder: number;
         };
         Department: {
+            /** @description Phòng ban ngay dưới, kể cả phòng ban đã ngưng dùng */
+            childCount: number;
             id: components["schemas"]["Uuid"];
             parentId: components["schemas"]["Uuid"] | null;
             code: string;
@@ -2197,6 +2940,212 @@ export interface components {
             isActive: boolean;
             /** @description Tài khoản đang hoạt động thuộc chính phòng ban này, không tính phòng ban con */
             userCount: number;
+        };
+        DepartmentCreate: {
+            code: string;
+            name: string;
+            parentId?: components["schemas"]["Uuid"] | null;
+        };
+        JobTitle: {
+            id: components["schemas"]["Uuid"];
+            code: string;
+            name: string;
+            isActive: boolean;
+            /** @description Tài khoản đang hoạt động có chức danh này */
+            userCount: number;
+        };
+        JobTitleCreate: {
+            code: string;
+            name: string;
+        };
+        JobTitleUpdate: {
+            code?: string;
+            name?: string;
+            isActive?: boolean;
+        };
+        DepartmentUpdate: {
+            code?: string;
+            name?: string;
+            parentId?: components["schemas"]["Uuid"] | null;
+            isActive?: boolean;
+        };
+        /** @enum {string} */
+        UserStatus: "ACTIVE" | "DISABLED";
+        /**
+         * @description Vai trò lưu; Learner là của mọi người, không lưu (7.2)
+         * @enum {string}
+         */
+        StoredRole: "INSTRUCTOR" | "TRAINING_MANAGER" | "ADMIN";
+        AdminUserRow: {
+            id: components["schemas"]["Uuid"];
+            fullName: string;
+            email: string;
+            employeeCode: string | null;
+            departmentId: components["schemas"]["Uuid"] | null;
+            departmentName: string | null;
+            jobTitleId: components["schemas"]["Uuid"] | null;
+            jobTitleName: string | null;
+            roles: components["schemas"]["StoredRole"][];
+            status: components["schemas"]["UserStatus"];
+            lastLoginAt: components["schemas"]["Timestamp"] | null;
+            createdAt: components["schemas"]["Timestamp"];
+        };
+        AdminUsersPage: {
+            items: components["schemas"]["AdminUserRow"][];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+            counts: {
+                all: number;
+                active: number;
+                disabled: number;
+                /** @description Tài khoản đang hoạt động chưa có phòng ban */
+                noDepartment: number;
+            };
+        };
+        UserCreate: {
+            fullName: string;
+            /** Format: email */
+            email: string;
+            employeeCode?: string | null;
+            departmentId?: components["schemas"]["Uuid"] | null;
+            jobTitleId?: components["schemas"]["Uuid"] | null;
+            password: string;
+            roles?: components["schemas"]["StoredRole"][];
+        };
+        AdminUser: components["schemas"]["AdminUserRow"] & {
+            mustChangePassword: boolean;
+            passwordChangedAt: components["schemas"]["Timestamp"];
+            disabledAt: components["schemas"]["Timestamp"] | null;
+            disabledReason: string | null;
+            activeSessions: number;
+            learning: {
+                active: number;
+                activeAssigned: number;
+                completed: number;
+                overdue: number;
+                certificates: number;
+            };
+        };
+        UserUpdate: {
+            fullName?: string;
+            /** Format: email */
+            email?: string;
+            employeeCode?: string | null;
+            departmentId?: components["schemas"]["Uuid"] | null;
+            jobTitleId?: components["schemas"]["Uuid"] | null;
+        };
+        UserRolesInput: {
+            roles: components["schemas"]["StoredRole"][];
+        };
+        UserDisableInput: {
+            reason: string;
+        };
+        PasswordResetInput: {
+            password: string;
+        };
+        /** @description Ô thô của một dòng (cột Họ và tên, Email, Mã nhân viên, Mã phòng ban, Mã chức danh, Vai trò, Trạng thái, Mật khẩu ban đầu) */
+        UserImportRow: {
+            rowNo: number;
+            fullName?: string | null;
+            email?: string | null;
+            employeeCode?: string | null;
+            departmentCode?: string | null;
+            jobTitleCode?: string | null;
+            /** @description Instructor, Quản lý đào tạo, phân cách bằng dấu phẩy; trống thì giữ nguyên */
+            roles?: string | null;
+            /** @description Hoạt động (mặc định) hoặc Nghỉ việc */
+            status?: string | null;
+            /** @description Chỉ dùng cho tài khoản mới */
+            password?: string | null;
+        };
+        UserImportInput: {
+            fileName?: string | null;
+            rows: components["schemas"]["UserImportRow"][];
+        };
+        ImportCounts: {
+            create: number;
+            update: number;
+            disable: number;
+            unchanged: number;
+            error: number;
+        };
+        /** @enum {string} */
+        ImportAction: "CREATE" | "UPDATE" | "DISABLE" | "UNCHANGED" | "ERROR";
+        UserImportPreview: {
+            counts: components["schemas"]["ImportCounts"];
+            rows: {
+                rowNo: number;
+                email: string;
+                fullName: string;
+                action: components["schemas"]["ImportAction"];
+                changes: string[];
+                error: string | null;
+                userId: components["schemas"]["Uuid"] | null;
+            }[];
+        };
+        /** @enum {string} */
+        UserGroupType: "STATIC" | "DYNAMIC";
+        /** @description Chỉ nhóm động: AND giữa hai danh sách, OR trong một danh sách (UC-22 5a) */
+        GroupCriteria: {
+            departmentIds?: components["schemas"]["Uuid"][];
+            /** @default true */
+            includeSubDepartments: boolean;
+            jobTitleIds?: components["schemas"]["Uuid"][];
+        };
+        UserGroupRow: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            description: string | null;
+            type: components["schemas"]["UserGroupType"];
+            criteria: components["schemas"]["GroupCriteria"] | null;
+            memberCount: number;
+            usage: {
+                courses: number;
+                exams: number;
+            };
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        UserGroupCreate: {
+            name: string;
+            description?: string | null;
+            type: components["schemas"]["UserGroupType"];
+            criteria?: components["schemas"]["GroupCriteria"] | null;
+        };
+        UserGroupDetail: components["schemas"]["UserGroupRow"] & {
+            usedBy: {
+                /** @enum {string} */
+                kind: "COURSE" | "EXAM";
+                id: components["schemas"]["Uuid"];
+                title: string;
+            }[];
+        };
+        UserGroupUpdate: {
+            name?: string;
+            description?: string | null;
+            criteria?: components["schemas"]["GroupCriteria"];
+        };
+        GroupMembersPage: {
+            items: {
+                id: components["schemas"]["Uuid"];
+                fullName: string;
+                email: string;
+                employeeCode: string | null;
+                departmentName: string | null;
+                jobTitleName: string | null;
+            }[];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+        };
+        GroupMembersChange: {
+            /** @description userId, email hoặc mã nhân viên */
+            add?: string[];
+            remove?: components["schemas"]["Uuid"][];
+        };
+        GroupMembersResult: {
+            added: number;
+            alreadyIn: number;
+            removed: number;
+            notFound: string[];
         };
         Instructor: {
             id: components["schemas"]["Uuid"];
@@ -2301,6 +3250,16 @@ export interface components {
             /** @description Lý do từ chối hoặc ghi chú khi duyệt */
             decisionNote: string | null;
         };
+        Attachment: {
+            id: components["schemas"]["Uuid"];
+            mediaId: components["schemas"]["Uuid"];
+            title: string;
+            fileName: string | null;
+            mimeType: string;
+            sizeBytes: number;
+            /** @description URL tải về có chữ ký (tải xuống với tên tài liệu); null với người chưa được mở bài của khóa */
+            url: string | null;
+        };
         AuthoringCourse: {
             id: components["schemas"]["Uuid"];
             slug: string;
@@ -2339,6 +3298,8 @@ export interface components {
             myRole: components["schemas"]["CourseRole"];
             /** @description Yêu cầu xuất bản gần nhất, bất kể kết quả; null khi chưa từng có */
             publishRequest: components["schemas"]["PublishRequest"] | null;
+            /** @description Tài liệu của khóa; tới người học ngay khi lưu */
+            attachments: components["schemas"]["Attachment"][];
         };
         CourseInstructorRef: {
             id: components["schemas"]["Uuid"];
@@ -2422,6 +3383,8 @@ export interface components {
             /** @description Chỉ module có bài đã xuất bản */
             modules: components["schemas"]["ModuleOutline"][];
             enrollment: components["schemas"]["CourseDetailEnrollment"] | null;
+            /** @description Tài liệu của khóa (tab Tài liệu); url chỉ có với người được mở bài của khóa và trong bản xem trước */
+            attachments: components["schemas"]["Attachment"][];
         };
         CourseInput: {
             title: string;
@@ -2464,6 +3427,14 @@ export interface components {
             issuesCertificate?: boolean;
             /** @description null = vô thời hạn */
             certificateValidityMonths?: number | null;
+        };
+        /** @description Cả danh sách theo thứ tự. Tệp phải được tải lên với purpose ATTACHMENT, đã xong (READY), do người gọi tải hoặc đang dùng trong khóa. 422 UNKNOWN_ATTACHMENT, ATTACHMENT_NOT_READY, DUPLICATE_ATTACHMENT. */
+        AttachmentsInput: {
+            items: {
+                mediaId: components["schemas"]["Uuid"];
+                /** @description Mặc định là tên tệp */
+                title?: string | null;
+            }[];
         };
         PublishIssue: {
             /** @enum {string} */
@@ -2620,7 +3591,7 @@ export interface components {
             enrollmentType: components["schemas"]["EnrollmentType"] | null;
             enrollmentStatus: components["schemas"]["EnrollmentStatus"] | null;
         };
-        /** @description Cần ít nhất một người hoặc một phòng ban */
+        /** @description Cần ít nhất một người, một phòng ban hoặc một nhóm */
         AssignLearnersInput: {
             userIds?: components["schemas"]["Uuid"][];
             /** @description Email hoặc mã nhân viên đọc từ file Excel */
@@ -2628,6 +3599,8 @@ export interface components {
             departmentIds?: components["schemas"]["Uuid"][];
             /** @default true */
             includeSubDepartments: boolean;
+            /** @description Nhóm người dùng (UC-22); thành viên hiện tại */
+            groupIds?: components["schemas"]["Uuid"][];
             /** Format: date */
             dueDate?: string | null;
         };
@@ -2661,7 +3634,7 @@ export interface components {
         MediaAsset: {
             id: components["schemas"]["Uuid"];
             /** @enum {string} */
-            kind: "VIDEO" | "IMAGE" | "DOCUMENT";
+            kind: "VIDEO" | "IMAGE" | "DOCUMENT" | "ATTACHMENT";
             /** @enum {string} */
             status: "UPLOADING" | "PROCESSING" | "READY" | "FAILED";
             originalFilename: string | null;
@@ -2676,6 +3649,12 @@ export interface components {
              */
             url: string | null;
             createdAt: components["schemas"]["Timestamp"];
+            /** @description Phụ đề của video; chỉ có trong video/publishedVideo của bài khi soạn, null khi chưa có */
+            captions?: null | {
+                cueCount: number;
+                fileName: string | null;
+                updatedAt: components["schemas"]["Timestamp"];
+            };
         };
         CheckpointContent: {
             /** @enum {string} */
@@ -2782,6 +3761,11 @@ export interface components {
             checkpoints: components["schemas"]["AuthoringCheckpoint"][];
             /** @description Bài QUIZ: bản nháp, không có thì bản đã xuất bản */
             quiz: components["schemas"]["AuthoringQuiz"] | null;
+            attachments: components["schemas"]["Attachment"][];
+            /** @description URL có chữ ký của từng ảnh trong body, theo mediaId */
+            imageUrls: {
+                [key: string]: string;
+            };
             updatedAt: components["schemas"]["Timestamp"];
         };
         AuthoringSlideDeck: {
@@ -2820,6 +3804,11 @@ export interface components {
             /** @description false: phải trả lời, không bỏ qua được; tua tới vượt mốc thì dừng ở mốc (18/12/2026) */
             allowSkip: boolean;
         };
+        CaptionCue: {
+            startMs: number;
+            endMs: number;
+            text: string;
+        };
         VideoLearnerView: {
             /**
              * Format: uri
@@ -2838,6 +3827,8 @@ export interface components {
             allowSeekForward: boolean;
             /** @description Mốc câu hỏi giữa video theo thời gian: ACTIVE và câu còn APPROVED (UC-05 2b); không kèm đề */
             checkpoints: components["schemas"]["CheckpointMarker"][];
+            /** @description Phụ đề theo thời gian, hiện bằng nút CC; rỗng khi video chưa có */
+            captions: components["schemas"]["CaptionCue"][];
         };
         LessonLearnerView: {
             id: components["schemas"]["Uuid"];
@@ -2859,6 +3850,12 @@ export interface components {
             resumePositionMs: number | null;
             /** @description Bài VIDEO: video chính đã xử lý xong. null với loại bài khác hoặc khi bài chưa có video */
             video: components["schemas"]["VideoLearnerView"] | null;
+            /** @description Tệp đính kèm (UC-06 2a); tải về không tính vào điều kiện hoàn thành */
+            attachments: components["schemas"]["Attachment"][];
+            /** @description URL có chữ ký (6 giờ) của từng ảnh trong body, theo mediaId; body chỉ giữ mediaId */
+            imageUrls: {
+                [key: string]: string;
+            };
         };
         SlideLearnerView: {
             position: number;
@@ -2955,12 +3952,25 @@ export interface components {
                 name: string;
             }[];
         };
+        LessonImage: {
+            mediaId: components["schemas"]["Uuid"];
+            /** @description URL có chữ ký để hiện ngay trong trình soạn */
+            url: string;
+            width: number;
+            height: number;
+        };
         LessonVideoInput: {
             mediaId: components["schemas"]["Uuid"];
         };
         MediaUploadInput: {
             filename: string;
             sizeBytes: number;
+            /**
+             * @description LESSON_MEDIA: video hoặc tệp slide, Content Worker xử lý. ATTACHMENT: tệp đính kèm cho người học tải (PDF, Word, Excel, PowerPoint, TXT/CSV, ZIP, ảnh; tối đa 100 MB), sẵn sàng ngay khi tải xong
+             * @default LESSON_MEDIA
+             * @enum {string}
+             */
+            purpose: "LESSON_MEDIA" | "ATTACHMENT";
         };
         MediaUpload: {
             mediaId: components["schemas"]["Uuid"];
@@ -3060,6 +4070,212 @@ export interface components {
             inProgress: number;
             completed: number;
         };
+        CourseOverview: {
+            stats: {
+                learners: number;
+                assigned: number;
+                selfEnrolled: number;
+                completed: number;
+                completedPct: number;
+                /** @description Thang 10 */
+                quizAverage: number | null;
+                quizCount: number;
+                quizAttempts: number;
+                /** @description Số người có lượt thi đã chấm */
+                examGraded: number;
+                examPassedPct: number | null;
+            };
+            lessons: {
+                /** Format: uuid */
+                lessonId: string;
+                title: string;
+                type: components["schemas"]["LessonType"];
+                completed: number;
+                completedPct: number;
+            }[];
+            topics: {
+                /** Format: uuid */
+                topicId: string;
+                name: string;
+                answers: number;
+                correctPct: number;
+            }[];
+            questions: {
+                /** Format: uuid */
+                questionId: string;
+                stem: string;
+                /** @enum {string} */
+                source: "IN_VIDEO" | "QUIZ";
+                /** Format: uuid */
+                lessonId: string;
+                lessonTitle: string;
+                atMs: number | null;
+                answers: number;
+                wrongPct: number;
+                skippedPct: number;
+            }[];
+            warnings: {
+                /** Format: uuid */
+                lessonId: string;
+                title: string;
+                attempts: number;
+            }[];
+            /** Format: date-time */
+            generatedAt: string;
+        };
+        ComplianceReport: {
+            stats: {
+                assigned: number;
+                withDue: number;
+                withoutDue: number;
+                completed: number;
+                onTrack: number;
+                overdue: number;
+                /** Format: date */
+                nearestDue: string | null;
+            };
+            departments: {
+                /** Format: uuid */
+                departmentId: string | null;
+                name: string | null;
+                assigned: number;
+                completedPct: number;
+            }[];
+            counts: {
+                overdue: number;
+                notCompleted: number;
+                completed: number;
+            };
+            items: {
+                /** Format: uuid */
+                enrollmentId: string;
+                /** Format: uuid */
+                userId: string;
+                fullName: string;
+                email: string;
+                departmentName: string | null;
+                /** Format: date */
+                dueDate: string | null;
+                overdueDays: number | null;
+                progressPct: number;
+                /** Format: date-time */
+                completedAt: string | null;
+            }[];
+            totalCount: number;
+            /** Format: date-time */
+            generatedAt: string;
+        };
+        LearnerReport: {
+            learner: {
+                /** Format: uuid */
+                userId: string;
+                fullName: string;
+                email: string;
+                employeeCode: string | null;
+                departmentName: string | null;
+            };
+            enrollment: {
+                /** Format: uuid */
+                enrollmentId: string;
+                /** @enum {string} */
+                type: "SELF" | "ASSIGNED";
+                /** @enum {string} */
+                status: "ACTIVE" | "COMPLETED" | "REMOVED";
+                /** Format: date-time */
+                enrolledAt: string;
+                /** Format: date */
+                dueDate: string | null;
+                overdueDays: number | null;
+                /** Format: date-time */
+                completedAt: string | null;
+                progressPct: number;
+                requiredDone: number;
+                requiredTotal: number;
+            };
+            /** @description Lượt cao nhất của mỗi quiz, thang 10, lấy trung bình */
+            quizAverage: number | null;
+            lessons: {
+                /** Format: uuid */
+                lessonId: string;
+                title: string;
+                type: components["schemas"]["LessonType"];
+                isRequired: boolean;
+                /** @enum {string} */
+                status: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+                /** Format: date-time */
+                completedAt: string | null;
+                /** Format: date-time */
+                lastAt: string | null;
+                checkpoints: {
+                    correct: number;
+                    total: number;
+                } | null;
+                quizAttempts: {
+                    attemptNo: number;
+                    /** @enum {string} */
+                    status: "IN_PROGRESS" | "SUBMITTED";
+                    score: number | null;
+                    maxScore: number;
+                    passed: boolean | null;
+                }[];
+            }[];
+            exams: {
+                /** Format: uuid */
+                examId: string;
+                title: string;
+                attempts: {
+                    /** Format: uuid */
+                    attemptId: string;
+                    attemptNo: number;
+                    /** @enum {string} */
+                    status: "IN_PROGRESS" | "SUBMITTED" | "PENDING_GRADING" | "GRADED";
+                    /** Format: date-time */
+                    submittedAt: string | null;
+                    score: number | null;
+                    maxScore: number | null;
+                    passed: boolean | null;
+                }[];
+            }[];
+            /** @description Chứng chỉ của người học cho khóa và các kỳ thi của khóa, cả đã thu hồi */
+            certificates: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+                fromExam: boolean;
+                /** Format: date-time */
+                issuedAt: string;
+                /** Format: date-time */
+                expiresAt: string | null;
+                /** @enum {string} */
+                state: "ACTIVE" | "EXPIRING" | "EXPIRED" | "REVOKED";
+                revokedReason: string | null;
+                /** @description Người gọi thu hồi, gia hạn được */
+                canManage: boolean;
+            }[];
+        };
+        Notification: {
+            /** Format: uuid */
+            id: string;
+            /** @description COURSE_ASSIGNED, COURSE_DUE_SOON, COURSE_MESSAGE, CERTIFICATE_ISSUED (có thể thêm loại mới) */
+            type: string;
+            title: string;
+            body: string | null;
+            /** @description Đường dẫn trong web */
+            link: string | null;
+            /** Format: date-time */
+            readAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CourseMessageInput: {
+            title: string;
+            body?: string | null;
+            /**
+             * @default ALL
+             * @enum {string}
+             */
+            audience: "ALL" | "NOT_COMPLETED" | "OVERDUE";
+        };
         /**
          * @description Theo expiresAt lúc gọi: EXPIRED khi đã qua, EXPIRING khi hết hạn trong ≤ 30 ngày, còn lại ACTIVE (kể cả vô thời hạn)
          * @enum {string}
@@ -3106,6 +4322,20 @@ export interface components {
             score: number | null;
             maxScore: number | null;
         };
+        /** @description Mẫu chứng chỉ chung (UC-22 bước 6) của phiên bản lúc cấp; chứng chỉ cấp trước khi có mẫu dùng phiên bản đang áp dụng */
+        CertificateLayoutView: {
+            companyName: string | null;
+            signerName: string | null;
+            signerTitle: string | null;
+            /** @description URL ký sẵn */
+            logoUrl: string | null;
+            /** @description URL ký sẵn */
+            signatureUrl: string | null;
+        };
+        CertificateRevocation: {
+            at: components["schemas"]["Timestamp"];
+            reason: string | null;
+        };
         CertificateDetail: {
             id: components["schemas"]["Uuid"];
             /** @enum {string} */
@@ -3121,6 +4351,34 @@ export interface components {
             state: components["schemas"]["CertificateState"];
             course: components["schemas"]["CertificateCourse"] | null;
             exam: components["schemas"]["CertificateExam"] | null;
+            layout: components["schemas"]["CertificateLayoutView"];
+            /** @description Chỉ khi Admin mở chứng chỉ đã thu hồi */
+            revoked?: components["schemas"]["CertificateRevocation"] | null;
+            /** @description Người gọi thu hồi, gia hạn được (chủ sở hữu khóa/kỳ thi, Admin) */
+            canManage?: boolean;
+        };
+        CertificateImage: {
+            id: components["schemas"]["Uuid"];
+            /** @description URL ký sẵn */
+            url: string;
+        };
+        CertificateSettings: {
+            /** @description null trước lần lưu đầu tiên */
+            id: components["schemas"]["Uuid"] | null;
+            companyName: string | null;
+            signerName: string | null;
+            signerTitle: string | null;
+            logo: components["schemas"]["CertificateImage"] | null;
+            signature: components["schemas"]["CertificateImage"] | null;
+            updatedAt: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description Cả mẫu; trường để trống thì không in ("Khôi phục mặc định" gửi tất cả rỗng) */
+        CertificateSettingsInput: {
+            companyName?: string | null;
+            signerName?: string | null;
+            signerTitle?: string | null;
+            logoImageId?: components["schemas"]["Uuid"] | null;
+            signatureImageId?: components["schemas"]["Uuid"] | null;
         };
         CertificateVerification: {
             /** @enum {string} */
@@ -3131,6 +4389,33 @@ export interface components {
             title: string;
             issuedAt: components["schemas"]["Timestamp"];
             expiresAt: components["schemas"]["Timestamp"] | null;
+        };
+        AdminCertificateRow: {
+            id: components["schemas"]["Uuid"];
+            holderName: string;
+            email: string;
+            /** @enum {string} */
+            source: "COURSE" | "EXAM";
+            title: string;
+            verificationCode: string;
+            issuedAt: components["schemas"]["Timestamp"];
+            expiresAt: components["schemas"]["Timestamp"] | null;
+            /** @enum {string} */
+            state: "ACTIVE" | "EXPIRING" | "EXPIRED" | "REVOKED";
+            revokedAt: components["schemas"]["Timestamp"] | null;
+            revokedReason: string | null;
+        };
+        AdminCertificatesPage: {
+            items: components["schemas"]["AdminCertificateRow"][];
+            page: components["schemas"]["PageInfo"];
+            totalCount: number;
+            counts: {
+                all: number;
+                active: number;
+                expiring: number;
+                expired: number;
+                revoked: number;
+            };
         };
         Topic: {
             id: components["schemas"]["Uuid"];
@@ -3571,6 +4856,13 @@ export interface components {
             name: string;
             candidateCount: number;
         };
+        ExamGroupTarget: {
+            id: components["schemas"]["Uuid"];
+            name: string;
+            /** @enum {string} */
+            type: "STATIC" | "DYNAMIC";
+            candidateCount: number;
+        };
         ExamPerson: {
             id: components["schemas"]["Uuid"];
             fullName: string;
@@ -3580,6 +4872,7 @@ export interface components {
         ExamTargets: {
             courses: components["schemas"]["ExamCourseTarget"][];
             departments: components["schemas"]["ExamDepartmentTarget"][];
+            groups: components["schemas"]["ExamGroupTarget"][];
             people: components["schemas"]["ExamPerson"][];
         };
         /** @enum {string} */
@@ -3716,6 +5009,20 @@ export interface components {
             requireSeb: boolean;
             /** @description Rỗng khi lượt đã nộp */
             questions: components["schemas"]["ExamAttemptQuestion"][];
+        };
+        RegradeCandidate: {
+            /** Format: uuid */
+            questionId: string;
+            stem: string;
+            currentVersionNo: number;
+            /** @description Bài đã nộp có câu này */
+            attempts: number;
+            /** @description Trong đó làm theo phiên bản cũ */
+            outdated: number;
+        };
+        RegradeResult: {
+            attempts: number;
+            changed: number;
         };
         ExamAnswerInput: {
             /** @description null để xóa câu trả lời */
@@ -3870,6 +5177,11 @@ export interface components {
             courseIds: components["schemas"]["Uuid"][];
             /** @default [] */
             departmentIds: components["schemas"]["Uuid"][];
+            /**
+             * @description Nhóm người dùng (UC-22); nhóm động tính thành viên tại thời điểm đọc
+             * @default []
+             */
+            groupIds: components["schemas"]["Uuid"][];
             /** @default [] */
             userIds: components["schemas"]["Uuid"][];
         };
@@ -3941,15 +5253,6 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Không tồn tại hoặc người gọi không được biết là có (NOT_FOUND) */
-        NotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
         /** @description Trạng thái nghiệp vụ không cho phép thao tác (409, mã con trong code) */
         Conflict: {
             headers: {
@@ -3959,8 +5262,8 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description If-Match không khớp ETag hiện tại (PRECONDITION_FAILED) */
-        PreconditionFailed: {
+        /** @description Hợp lệ cú pháp nhưng vi phạm quy tắc nghiệp vụ (422, mã con trong code) */
+        UnprocessableEntity: {
             headers: {
                 [name: string]: unknown;
             };
@@ -3968,8 +5271,17 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Hợp lệ cú pháp nhưng vi phạm quy tắc nghiệp vụ (422, mã con trong code) */
-        UnprocessableEntity: {
+        /** @description Không tồn tại hoặc người gọi không được biết là có (NOT_FOUND) */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description If-Match không khớp ETag hiện tại (PRECONDITION_FAILED) */
+        PreconditionFailed: {
             headers: {
                 [name: string]: unknown;
             };
@@ -3999,6 +5311,13 @@ export interface components {
         EnrollmentId: components["schemas"]["Uuid"];
         LessonId: components["schemas"]["Uuid"];
         MediaId: components["schemas"]["Uuid"];
+        /** @description Phòng ban, gồm cả các phòng ban bên dưới */
+        DepartmentId: string;
+        EnrollmentType: "SELF" | "ASSIGNED";
+        /** @description Tham gia từ ngày (ngày Việt Nam, tính cả ngày này) */
+        From: string;
+        /** @description Tham gia đến ngày (tính cả ngày này) */
+        To: string;
         CertificateId: components["schemas"]["Uuid"];
         TopicId: components["schemas"]["Uuid"];
         QuestionId: components["schemas"]["Uuid"];
@@ -4259,6 +5578,636 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
+    createDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listJobTitles: {
+        parameters: {
+            query?: {
+                includeInactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chức danh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobTitle"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createJobTitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobTitleCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobTitle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateJobTitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobTitleId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobTitleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobTitle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateDepartment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepartmentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listUsers: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+                departmentId?: components["schemas"]["Uuid"];
+                jobTitleId?: components["schemas"]["Uuid"];
+                role?: components["schemas"]["Role"];
+                status?: components["schemas"]["UserStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang người dùng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUsersPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Người dùng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    setUserRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserRolesInput"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    disableUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserDisableInput"];
+            };
+        };
+        responses: {
+            /** @description Đã vô hiệu hóa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    enableUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã kích hoạt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    resetUserPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetInput"];
+            };
+        };
+        responses: {
+            /** @description Đã cấp lại */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    previewUserImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserImportInput"];
+            };
+        };
+        responses: {
+            /** @description Kết quả từng dòng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserImportPreview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    applyUserImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserImportInput"];
+            };
+        };
+        responses: {
+            /** @description Số dòng đã áp dụng theo loại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportCounts"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listUserGroups: {
+        parameters: {
+            query?: {
+                q?: string;
+                type?: components["schemas"]["UserGroupType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Các nhóm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGroupRow"][];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createUserGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserGroupCreate"];
+            };
+        };
+        responses: {
+            /** @description Đã tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGroupDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getUserGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nhóm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGroupDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteUserGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã xóa */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    updateUserGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserGroupUpdate"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserGroupDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listUserGroupMembers: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+            };
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang thành viên */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMembersPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    changeUserGroupMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupMembersChange"];
+            };
+        };
+        responses: {
+            /** @description Kết quả */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupMembersResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     listInstructors: {
         parameters: {
             query?: {
@@ -4463,6 +6412,38 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    setCourseAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentsInput"];
+            };
+        };
+        responses: {
+            /** @description Khóa học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringCourse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     setCourseCover: {
@@ -5323,6 +7304,158 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    setLessonCaptions: {
+        parameters: {
+            query?: {
+                /** @description Tên tệp để hiện lại cho người soạn */
+                fileName?: string;
+            };
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/plain": string;
+                "text/vtt": string;
+                "application/x-subrip": string;
+            };
+        };
+        responses: {
+            /** @description Bài học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Tệp quá 2 MB (CAPTIONS_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    removeLessonCaptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bài học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    addLessonImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/png": string;
+                "image/jpeg": string;
+                "image/webp": string;
+                "image/gif": string;
+            };
+        };
+        responses: {
+            /** @description Ảnh đã lưu */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonImage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Ảnh quá 10 MB (IMAGE_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    setLessonAttachments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lessonId: components["parameters"]["LessonId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentsInput"];
+            };
+        };
+        responses: {
+            /** @description Bài học */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringLesson"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     setLessonVideo: {
         parameters: {
             query?: never;
@@ -5695,6 +7828,273 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    getCourseReport: {
+        parameters: {
+            query?: {
+                /** @description Phòng ban, gồm cả các phòng ban bên dưới */
+                departmentId?: components["parameters"]["DepartmentId"];
+                type?: components["parameters"]["EnrollmentType"];
+                /** @description Tham gia từ ngày (ngày Việt Nam, tính cả ngày này) */
+                from?: components["parameters"]["From"];
+                /** @description Tham gia đến ngày (tính cả ngày này) */
+                to?: components["parameters"]["To"];
+            };
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tổng quan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseOverview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getComplianceReport: {
+        parameters: {
+            query?: {
+                /** @description Phòng ban, gồm cả các phòng ban bên dưới */
+                departmentId?: components["parameters"]["DepartmentId"];
+                /** @description Tham gia từ ngày (ngày Việt Nam, tính cả ngày này) */
+                from?: components["parameters"]["From"];
+                /** @description Tham gia đến ngày (tính cả ngày này) */
+                to?: components["parameters"]["To"];
+                state?: "OVERDUE" | "NOT_COMPLETED" | "COMPLETED";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tuân thủ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplianceReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getLearnerReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chi tiết */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    exportCourseReport: {
+        parameters: {
+            query?: {
+                /** @description Phòng ban, gồm cả các phòng ban bên dưới */
+                departmentId?: components["parameters"]["DepartmentId"];
+                type?: components["parameters"]["EnrollmentType"];
+                /** @description Tham gia từ ngày (ngày Việt Nam, tính cả ngày này) */
+                from?: components["parameters"]["From"];
+                /** @description Tham gia đến ngày (tính cả ngày này) */
+                to?: components["parameters"]["To"];
+            };
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tệp .xlsx */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    exportCourseLearners: {
+        parameters: {
+            query?: {
+                q?: string;
+                state?: "ACTIVE" | "COMPLETED" | "OVERDUE" | "REMOVED";
+                /** @description Phòng ban, gồm cả các phòng ban bên dưới */
+                departmentId?: components["parameters"]["DepartmentId"];
+                type?: components["parameters"]["EnrollmentType"];
+            };
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tệp .xlsx */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listMyNotifications: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: number;
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thông báo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Notification"][];
+                        page: components["schemas"]["PageInfo"];
+                        unreadCount: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    markAllNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã đánh dấu */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    markNotificationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã đánh dấu */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendCourseNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseMessageInput"];
+            };
+        };
+        responses: {
+            /** @description Đã gửi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Số người nhận */
+                        sent: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     listMyCertificates: {
         parameters: {
             query?: {
@@ -5755,6 +8155,94 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getCertificateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mẫu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    saveCertificateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificateSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description Đã lưu */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    uploadCertificateImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description Đã tải */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateImage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Ảnh quá 2 MB (IMAGE_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
     downloadCertificatePdf: {
         parameters: {
             query?: never;
@@ -5804,6 +8292,99 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listCertificates: {
+        parameters: {
+            query?: {
+                /** @description Con trỏ trang kế tiếp, lấy từ page.nextCursor */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                q?: string;
+                state?: "ACTIVE" | "EXPIRING" | "EXPIRED" | "REVOKED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Danh sách chứng chỉ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCertificatesPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    revokeCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Đã thu hồi */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    renewCertificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                certificateId: components["parameters"]["CertificateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date */
+                    expiresAt: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Đã gia hạn */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
         };
     };
     listTopics: {
@@ -6815,6 +9396,58 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    listRegradeCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Câu cần chấm lại */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegradeCandidate"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    regradeExamQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: string;
+                questionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Số bài đã chấm lại và số bài đổi điểm/trạng thái */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegradeResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getExamAttempt: {

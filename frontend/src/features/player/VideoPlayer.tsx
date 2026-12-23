@@ -76,6 +76,29 @@ type Props = {
   markers?: ReactNode
   /** Drawn over the video; told whether the player is in full screen. */
   overlay?: (fullscreen: boolean) => ReactNode
+  /** Lines to show with the CC button, in time order; none hides the button. */
+  captions?: Caption[]
+}
+
+export type Caption = { startMs: number; endMs: number; text: string }
+
+const CAPTIONS_KEY = 'xl:captions'
+
+/** The line being said at ms, by halving the list (it may hold thousands). */
+function captionAt(captions: Caption[], ms: number): Caption | undefined {
+  let low = 0
+  let high = captions.length - 1
+  let found: Caption | undefined
+  while (low <= high) {
+    const middle = (low + high) >> 1
+    if (captions[middle].startMs <= ms) {
+      found = captions[middle]
+      low = middle + 1
+    } else {
+      high = middle - 1
+    }
+  }
+  return found && ms < found.endMs ? found : undefined
 }
 
 /**
@@ -96,7 +119,15 @@ export function VideoPlayer({
   stopBefore,
   markers,
   overlay,
+  captions = [],
 }: Props) {
+  // Remembered between videos: someone who needs them keeps them on.
+  const [captionsOn, setCaptionsOn] = useState(() => localStorage.getItem(CAPTIONS_KEY) === 'on')
+  const toggleCaptions = () =>
+    setCaptionsOn((on) => {
+      localStorage.setItem(CAPTIONS_KEY, on ? 'off' : 'on')
+      return !on
+    })
   const playerRef = useRef<HTMLDivElement>(null)
   // For the speed menu, which must open inside the player in full screen.
   const [player, setPlayer] = useState<HTMLDivElement | null>(null)
@@ -336,6 +367,8 @@ export function VideoPlayer({
         </div>
       ) : null}
 
+      {captionsOn && captions.length ? <CaptionLine caption={captionAt(captions, currentMs)} /> : null}
+
       {overlay?.(fullscreen.active)}
 
       {/* Out of sight while playing until the pointer or Tab gets there. Touch screens cannot
@@ -365,6 +398,16 @@ export function VideoPlayer({
           {markers}
         </SeekBar>
         <TimeLabel ms={durationMs} longest={durationMs} />
+        {captions.length ? (
+          <ControlButton
+            label={captionsOn ? 'Tắt phụ đề' : 'Bật phụ đề'}
+            aria-pressed={captionsOn}
+            onClick={toggleCaptions}
+            className="font-semibold aria-pressed:border-white aria-pressed:bg-white aria-pressed:text-foreground"
+          >
+            CC
+          </ControlButton>
+        ) : null}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <ControlButton label={`Tốc độ phát ${rate}x`}>{rate}x</ControlButton>
@@ -420,6 +463,21 @@ function TimeLabel({ ms, longest }: { ms: number; longest: number }) {
     >
       {formatTime(ms)}
     </span>
+  )
+}
+
+function CaptionLine({ caption }: { caption?: Caption }) {
+  return (
+    <div
+      aria-live="off"
+      className="pointer-events-none absolute inset-x-4 bottom-[76px] flex justify-center"
+    >
+      {caption ? (
+        <p className="max-w-[min(90%,720px)] rounded-md bg-black/75 px-3 py-1.5 text-center text-[15px] leading-[22px] whitespace-pre-line sm:text-lg sm:leading-7">
+          {caption.text}
+        </p>
+      ) : null}
+    </div>
   )
 }
 

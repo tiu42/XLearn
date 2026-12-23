@@ -148,8 +148,8 @@ class ExamRule(Base):
 
 
 class ExamAssignee(Base):
-    """Exactly one of user, department (and the ones below it) or course (its active and
-    completed enrollments). Groups wait for UC-22."""
+    """Exactly one of user, department (and the ones below it), course (its active and
+    completed enrollments) or user group (UC-22)."""
 
     __tablename__ = "exam_assignees"
     __table_args__ = {"schema": "exam"}
@@ -159,6 +159,7 @@ class ExamAssignee(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
     department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.departments.id"))
     course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
+    group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.user_groups.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

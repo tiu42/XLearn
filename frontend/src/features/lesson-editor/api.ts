@@ -68,3 +68,18 @@ export function useSaveLesson({ id, courseId }: AuthoringLesson) {
     },
   })
 }
+
+export type LessonImage = components['schemas']['LessonImage']
+
+/** An image for the text of the lesson; the file itself is the body, like a cover. */
+export async function uploadLessonImage(lessonId: string, file: File): Promise<LessonImage> {
+  const { data, error, response } = await api.POST('/lessons/{lessonId}/images', {
+    params: { path: { lessonId } },
+    // The generated type for binary is string.
+    body: file as unknown as string,
+    bodySerializer: (body) => body,
+    headers: { 'Content-Type': file.type },
+  })
+  if (!data) throw toApiError(response, error)
+  return data
+}

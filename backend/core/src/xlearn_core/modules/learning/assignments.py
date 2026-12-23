@@ -7,13 +7,13 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
-from sqlalchemy import insert, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit
+from xlearn_core.common import audit, xlsx
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import Course, CourseStatus
-from xlearn_core.common.db.models.core import Department, User, UserStatus
+from xlearn_core.common.db.models.core import Department, User, UserGroup, UserStatus
 from xlearn_core.common.db.models.learning import (
     AssignmentTarget,
     CourseAssignment,
@@ -21,9 +21,11 @@ from xlearn_core.common.db.models.learning import (
     EnrollmentStatus,
     EnrollmentType,
 )
-from xlearn_core.common.due import due_state, today_in_vietnam
+from xlearn_core.common.due import DueState, due_state, today_in_vietnam
 from xlearn_core.common.managed_courses import managed_course, owned_course
+from xlearn_core.common.notifications import notify_assigned
 from xlearn_core.common.pagination import Cursor, PageInfo
+from xlearn_core.common.user_groups import member_ids
 from xlearn_core.modules.learning import learner_repository as repository
 from xlearn_core.modules.learning.learner_repository import LearnersFilter
 from xlearn_core.modules.learning.learner_schemas import (
@@ -122,6 +124,83 @@ async def list_learners(
     )
 
 
+EXPORT_LIMIT = 10_000
+_TYPE = {EnrollmentType.SELF: "Tự đăng ký", EnrollmentType.ASSIGNED: "Được chỉ định"}
+_STATUS = {
+    EnrollmentStatus.ACTIVE: "Đang học",
+    EnrollmentStatus.COMPLETED: "Hoàn thành",
+    EnrollmentStatus.REMOVED: "Đã gỡ",
+}
+
+
+async def export_learners(
+    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, flt: LearnersFilter
+) -> tuple[bytes, str]:
+    """The learners tab as a workbook, with its filters (UC-21 step 5); audited as an export of
+    personal data. The file and its title."""
+    course = await managed_course(db, user, course_id)
+    today = today_in_vietnam()
+    rows = await repository.list_learners(
+        db,
+        repository.conditions_of(course_id, flt),
+        flt.state,
+        today,
+        cursor=None,
+        limit=EXPORT_LIMIT,
+    )
+    content = xlsx.workbook(
+        [
+            xlsx.Sheet(
+                "Người học",
+                [
+                    "Họ và tên",
+                    "Email",
+                    "Mã nhân viên",
+                    "Phòng ban",
+                    "Loại",
+                    "Trạng thái",
+                    "Tiến độ (%)",
+                    "Hạn hoàn thành",
+                    "Quá hạn",
+                    "Tham gia lúc",
+                    "Hoàn thành lúc",
+                    "Gỡ lúc",
+                    "Lý do gỡ",
+                ],
+                [
+                    [
+                        r.user.full_name,
+                        r.user.email,
+                        r.user.employee_code,
+                        r.department_name,
+                        _TYPE[r.enrollment.type],
+                        _STATUS[r.enrollment.status],
+                        r.enrollment.progress_pct,
+                        r.enrollment.due_date,
+                        "Có" if due_state(r.enrollment, today) == DueState.OVERDUE else "",
+                        r.enrollment.enrolled_at,
+                        r.enrollment.completed_at,
+                        r.enrollment.removed_at,
+                        r.enrollment.removed_reason,
+                    ]
+                    for r in rows
+                ],
+                widths=[28, 32, 14, 24, 16, 14, 12, 16, 10, 18, 18, 18, 30],
+            )
+        ]
+    )
+    audit.record(
+        db,
+        user.user_id,
+        "report.export",
+        "course",
+        course.id,
+        after={"kind": "learners", "rows": len(rows), "filter": flt.as_audit()},
+    )
+    await db.commit()
+    return content, f"nguoi-hoc-{course.code or course.slug}"
+
+
 async def list_assignable(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, q: str | None, *, limit: int
 ) -> list[AssignableUser]:
@@ -147,10 +226,11 @@ async def list_assignable(
 @dataclass
 class _People:
     """Who the input names. A person named twice counts once, by the first of: chosen, in the
-    file, in a department (the closest one chosen)."""
+    file, in a department (the closest one chosen), in a group (the first one by id)."""
 
     users: dict[uuid.UUID, User] = field(default_factory=dict)
     departments: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user → chosen one
+    groups: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # user → chosen group
     identifiers: dict[uuid.UUID, str] = field(default_factory=dict)  # user → as written
     unmatched: list[str] = field(default_factory=list)
 
@@ -172,7 +252,27 @@ async def _find_people(db: AsyncSession, data: AssignLearnersInput) -> _People:
     people.users = {u.id: u for u in found}
     await _add_identifiers(db, data.identifiers, people)
     await _add_departments(db, data, people)
+    await _add_groups(db, data, people)
     return people
+
+
+async def _add_groups(db: AsyncSession, data: AssignLearnersInput, people: _People) -> None:
+    chosen = sorted(set(data.group_ids))
+    if not chosen:
+        return
+    groups = (
+        await db.scalars(
+            select(UserGroup).where(UserGroup.id.in_(chosen), UserGroup.deleted_at.is_(None))
+        )
+    ).all()
+    if len(groups) != len(chosen):
+        raise _invalid("groupIds", "NOT_FOUND")
+    for group in sorted(groups, key=lambda g: g.id):
+        members = (await db.scalars(select(User).where(User.id.in_(member_ids(group))))).all()
+        for member in members:
+            if member.id not in people.users:
+                people.users[member.id] = member
+                people.groups[member.id] = group.id
 
 
 async def _add_identifiers(db: AsyncSession, identifiers: list[str], people: _People) -> None:
@@ -283,16 +383,21 @@ async def assign_learners(
     """New learners join, those who joined by themselves become ASSIGNED and keep their
     progress (7b), removed ones come back to it (7f), assigned ones are left alone (7c)."""
     # Locked: nobody can join, archive the course or assign to it until this is done.
-    _check_published(await owned_course(db, user, course_id, lock=True))
+    course = await owned_course(db, user, course_id, lock=True)
+    _check_published(course)
     _check_due_date(data.due_date)
     people = await _find_people(db, data)
     plan = await _plan(db, course_id, people, lock=True)
 
     by_department = await _assign_departments(db, user, course_id, data)
+    by_group = await _assign_groups(db, user, course_id, data)
     by_user: dict[uuid.UUID, uuid.UUID] = {}
     for user_id in [*plan.create, *(e.user_id for e in (*plan.convert, *plan.restore))]:
         if department_id := people.departments.get(user_id):
             by_user[user_id] = by_department[department_id]
+            continue
+        if group_id := people.groups.get(user_id):
+            by_user[user_id] = by_group[group_id]
             continue
         by_user[user_id] = uuid7()
         db.add(
@@ -337,6 +442,12 @@ async def assign_learners(
         enrollment.removed_by = None
         enrollment.removed_reason = None
 
+    await notify_assigned(
+        db,
+        [*plan.create, *(e.user_id for e in (*plan.convert, *plan.restore))],
+        course,
+        data.due_date,
+    )
     audit.record(
         db,
         user.user_id,
@@ -347,6 +458,7 @@ async def assign_learners(
             "dueDate": data.due_date.isoformat() if data.due_date else None,
             "departmentIds": sorted(str(id_) for id_ in by_department),
             "includeSubDepartments": data.include_sub_departments,
+            "groupIds": sorted(str(id_) for id_ in by_group),
             "created": [str(id_) for id_ in plan.create],
             "converted": [str(e.user_id) for e in plan.convert],
             "restored": [str(e.user_id) for e in plan.restore],
@@ -386,6 +498,37 @@ async def _assign_departments(
             assigned_by=user.user_id,
         )
         for department_id, id_ in ids.items()
+    )
+    return ids
+
+
+async def _assign_groups(
+    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: AssignLearnersInput
+) -> dict[uuid.UUID, uuid.UUID]:
+    """Like departments: the new assignment of each chosen group replaces the active one."""
+    chosen = set(data.group_ids)
+    if not chosen:
+        return {}
+    await db.execute(
+        update(CourseAssignment)
+        .where(
+            CourseAssignment.course_id == course_id,
+            CourseAssignment.group_id.in_(chosen),
+            CourseAssignment.is_active,
+        )
+        .values(is_active=False, deactivated_at=datetime.now(UTC), deactivated_by=user.user_id)
+    )
+    ids = {group_id: uuid7() for group_id in chosen}
+    db.add_all(
+        CourseAssignment(
+            id=id_,
+            course_id=course_id,
+            target=AssignmentTarget.GROUP,
+            group_id=group_id,
+            due_date=data.due_date,
+            assigned_by=user.user_id,
+        )
+        for group_id, id_ in ids.items()
     )
     return ids
 

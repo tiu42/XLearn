@@ -26,7 +26,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from xlearn_core.common.db.models.content import Course
 from xlearn_core.common.db.models.core import User
 from xlearn_core.common.db.models.exam import Exam, ExamAttempt
-from xlearn_core.common.db.models.learning import Certificate, CertificateStatus
+from xlearn_core.common.db.models.learning import (
+    Certificate,
+    CertificateSettings,
+    CertificateStatus,
+)
+from xlearn_core.common.notifications import NotificationType, notify
 from xlearn_shared.ids import uuid7
 
 # "Sắp hết hạn" (Figma 318:18797): expires within 30 days.
@@ -120,16 +125,21 @@ async def _insert(
     conflict: tuple[list[str], ColumnElement[bool]],
 ) -> None:
     columns, source_set = conflict
-    await db.execute(
+    certificate_id = uuid7()
+    issued = await db.execute(
         insert(Certificate)
         .values(
-            id=uuid7(),
+            id=certificate_id,
             title=title,
             holder_name=select(User.full_name)
             .where(User.id == source["user_id"])
             .scalar_subquery(),
             verification_code=new_verification_code(),
             status=CertificateStatus.VALID,
+            # The company-wide layout of the day (UC-22 step 6), kept for this certificate.
+            settings_id=select(CertificateSettings.id)
+            .where(CertificateSettings.is_active)
+            .scalar_subquery(),
             issued_at=at,
             expires_at=add_months(at, months) if months else None,
             **source,
@@ -140,4 +150,13 @@ async def _insert(
             index_elements=columns,
             index_where=and_(Certificate.status == CertificateStatus.VALID, source_set),
         )
+        .returning(Certificate.id)
     )
+    if issued.first() is not None:  # not one already there
+        await notify(
+            db,
+            [source["user_id"]],
+            NotificationType.CERTIFICATE_ISSUED,
+            f"Bạn đã nhận chứng chỉ “{title}”",
+            link=f"/certificates/{certificate_id}",
+        )

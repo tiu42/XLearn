@@ -17,7 +17,7 @@ from sqlalchemy import Select, and_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import draft_checkpoints, draft_quiz
+from xlearn_core.common import attachments, draft_checkpoints, draft_quiz
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.bank import (
     Question,
@@ -122,6 +122,7 @@ async def duplicate_course(
     )
     lessons = await _copy_lessons(db, user, source, course)
     await _copy_lesson_media(db, user, lessons)
+    await attachments.copy(db, from_course=source.id, to_course=course.id)
     await _copy_quizzes(db, user, lessons, topics, questions)
     await _copy_checkpoints(db, user, lessons, questions, data.include_question_bank)
     await db.flush()
@@ -293,6 +294,7 @@ async def _copy_lesson_media(db: AsyncSession, user: CurrentUser, lessons: IdMap
     """Videos and attachments, and the slides learners see (or the newest of a lesson they do not
     have yet, once it has its pages)."""
     for resource in await _all(db, select(Resource).where(Resource.lesson_id.in_(lessons))):
+        assert resource.lesson_id is not None  # chosen by its lesson
         db.add(_copy(resource, id=uuid7(), lesson_id=lessons[resource.lesson_id]))
 
     decks: IdMap = {}

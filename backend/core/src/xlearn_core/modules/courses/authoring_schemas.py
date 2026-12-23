@@ -8,6 +8,7 @@ from typing import Annotated, Self
 
 from pydantic import AfterValidator, ConfigDict, Field, StringConstraints, model_validator
 
+from xlearn_core.common.attachments import MAX_ATTACHMENTS, AttachmentItem, AttachmentView
 from xlearn_core.common.db.models.content import (
     CompletionRule,
     CourseLevel,
@@ -229,3 +230,13 @@ class AuthoringCourse(ApiModel):
     my_role: CourseRole
     # The latest request to publish, whatever became of it; null when none was ever made.
     publish_request: PublishRequestView | None
+    # Files of the course (Figma 318:17999 "Tài liệu"), reaching learners as soon as saved.
+    attachments: list[AttachmentView]
+
+
+class CourseAttachmentsInput(ApiModel):
+    """The whole ordered list."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[AttachmentItem] = Field(max_length=MAX_ATTACHMENTS)

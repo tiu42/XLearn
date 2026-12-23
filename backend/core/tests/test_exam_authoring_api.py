@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -519,3 +520,28 @@ def test_extra_attempts_and_minutes(teach: World) -> None:
 def test_learners_can_change_nothing(world: World, action: str) -> None:
     id_ = exam(world, "Thi")
     refused(act(world, id_, action), 403, "FORBIDDEN")
+
+
+def test_user_groups_as_candidates(teach: World) -> None:
+    """UC-22: a dynamic group reaches whoever fits its criteria now, the learner's side too."""
+    bank = Bank(teach)
+    id_ = bank.draft
+    group = teach.insert(
+        "core.user_groups",
+        name="Kinh doanh",
+        type="DYNAMIC",
+        criteria=json.dumps({"departmentIds": [str(teach.sales)]}),
+        created_by=teach.instructor,
+    )
+    after = ok(assign(teach, id_, groupIds=[group]))
+    assert after["targets"]["groups"] == [
+        {"id": str(group), "name": "Kinh doanh", "type": "DYNAMIC", "candidateCount": 1}
+    ]
+    teach.user("moi@x.internal", "Người mới", department_id=teach.sales)
+    assert read(teach, id_)["candidateCount"] == 2
+    unknown = assign(teach, id_, groupIds=[uuid.uuid4()])
+    assert ("groupIds", "NOT_FOUND") in codes(refused(unknown, 400, "VALIDATION_FAILED"))
+    ok(set_paper(teach, id_, [{"questionId": str(bank.pick()), "points": 2}]))
+    ok(act(teach, id_, "publish"))
+    sign_in(teach, EMAIL)
+    assert id_ in [e["id"] for e in teach.get("/me/exams")["items"]]

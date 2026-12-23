@@ -120,3 +120,32 @@ class World:
 
     def mine(self, **params: Any) -> list[str]:
         return [e["courseTitle"] for e in self.get("/me/enrollments", **params)["items"]]
+
+
+def sign_in(world: World, email: str, password: str = PASSWORD) -> Any:
+    """Calls the API as ``email`` from now on; returns the login response."""
+    world.client.headers.pop("Authorization", None)
+    res = world.client.post("/auth/login", json={"email": email, "password": password})
+    if res.status_code == 200:
+        world.client.headers["Authorization"] = f"Bearer {res.json()['accessToken']}"
+    return res
+
+
+def with_role(world: World, user_id: uuid.UUID, role: str) -> None:
+    world.execute(
+        "INSERT INTO core.user_roles (user_id, role, granted_by) "
+        "VALUES (:u, CAST(:r AS core.app_role), :u)",
+        u=user_id,
+        r=role,
+    )
+
+
+ADMIN_EMAIL = "admin@x.internal"
+
+
+def make_admin(world: World) -> uuid.UUID:
+    """An admin, signed in."""
+    admin_id = world.user(ADMIN_EMAIL, "Lê Thu Hà")
+    with_role(world, admin_id, "ADMIN")
+    sign_in(world, ADMIN_EMAIL)
+    return admin_id

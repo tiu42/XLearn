@@ -16,6 +16,8 @@ export type NavItem = {
   icon: SidebarIconName
   /** Leave out while the page is not built yet: the item shows but cannot be opened. */
   to?: LinkProps['to']
+  /** A count shown after the label (unread notifications); hidden when 0. */
+  badge?: number
 }
 
 type AppShellProps = {
@@ -45,6 +47,17 @@ function NavEntry({
       <span className="absolute top-2.5 left-0 hidden h-6 w-[3px] rounded-r-[3px] bg-primary group-data-[status=active]/nav:block" />
       <SidebarIcon name={item.icon} />
       <span className={cn(collapsed && 'sr-only')}>{item.label}</span>
+      {item.badge ? (
+        <span
+          aria-label={`${item.badge} chưa đọc`}
+          className={cn(
+            'rounded-full bg-primary text-[11px] leading-[18px] font-semibold text-primary-foreground',
+            collapsed ? 'absolute top-1.5 right-1.5 size-2 overflow-hidden text-transparent' : 'ml-auto min-w-[18px] px-1.5 text-center',
+          )}
+        >
+          {item.badge > 99 ? '99+' : item.badge}
+        </span>
+      ) : null}
     </>
   )
   if (!item.to) {

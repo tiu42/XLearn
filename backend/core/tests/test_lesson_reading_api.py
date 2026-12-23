@@ -100,6 +100,8 @@ def test_read(world: World) -> None:
         "resumeSlideNo": None,
         "resumePositionMs": None,
         "video": None,
+        "attachments": [],
+        "imageUrls": {},
     }
     assert enrollment(world, course).last_lesson_id is None  # reading changes nothing
 

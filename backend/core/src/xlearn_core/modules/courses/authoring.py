@@ -17,7 +17,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import course_covers, storage
+from xlearn_core.common import attachments, course_covers, storage
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import (
     CompletionRule,
@@ -50,6 +50,7 @@ from xlearn_core.modules.courses.authoring_schemas import (
     AuthoringCourseRow,
     AuthoringCoursesPage,
     AuthoringCourseStats,
+    CourseAttachmentsInput,
     CourseExamRef,
     CourseInput,
     CoursePatch,
@@ -220,6 +221,7 @@ async def view_of(db: AsyncSession, user: CurrentUser, course: Course) -> Author
         can_delete=not await repository.is_used(db, course.id),
         my_role=_role(user, user.user_id == owner_id) or "INSTRUCTOR",
         publish_request=_request_view(*request) if request else None,
+        attachments=await attachments.list_views(db, course_id=course.id, links=True),
     )
 
 
@@ -437,6 +439,21 @@ async def set_cover(
         await db.flush()
     course.cover_image_id = asset.id
     return await save(db, user, course)
+
+
+async def set_attachments(
+    db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, data: CourseAttachmentsInput
+) -> AuthoringCourse:
+    """The files of the course: part of its information, so invited instructors change them
+    too and they reach learners at once (UC-15)."""
+    course = await managed_course(db, user, course_id, lock=True)
+    await attachments.replace(db, user.user_id, course.id, lesson_id=None, items=data.items)
+    # Saved by themselves, leaving updated_at (the ETag) alone so an open form can still be
+    # saved, like the video of a lesson.
+    await db.flush()
+    view = await view_of(db, user, course)
+    await db.commit()
+    return view
 
 
 async def remove_cover(

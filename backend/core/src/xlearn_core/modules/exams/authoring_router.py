@@ -18,7 +18,7 @@ from xlearn_core.common.db.session import get_session
 from xlearn_core.common.instructors import InstructorsInput
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
 from xlearn_core.common.redis import get_redis
-from xlearn_core.modules.exams import authoring, grading, instructors, seb_config
+from xlearn_core.modules.exams import authoring, grading, instructors, regrade, seb_config
 from xlearn_core.modules.exams.authoring_repository import CandidateFilter, ExamFilter
 from xlearn_core.modules.exams.authoring_schemas import (
     AuthoringExam,
@@ -283,6 +283,31 @@ async def list_exam_attempts(
 ) -> ExamCandidatesPage:
     flt = CandidateFilter(q=clean_query(q), state=state)
     return await grading.list_candidates(db, redis, user, exam_id, flt, cursor=cursor, limit=limit)
+
+
+@router.get(
+    "/exams/{examId}/regrade-candidates",
+    operation_id="listRegradeCandidates",
+    response_model=list[regrade.RegradeCandidate],
+)
+async def list_regrade_candidates(
+    user: Instructor, db: Db, exam_id: ExamId
+) -> list[regrade.RegradeCandidate]:
+    return await regrade.candidates(db, user, exam_id)
+
+
+@router.post(
+    "/exams/{examId}/questions/{questionId}/regrade",
+    operation_id="regradeExamQuestion",
+    response_model=regrade.RegradeResult,
+)
+async def regrade_exam_question(
+    user: Instructor,
+    db: Db,
+    exam_id: ExamId,
+    question_id: Annotated[uuid.UUID, Path(alias="questionId")],
+) -> regrade.RegradeResult:
+    return await regrade.regrade(db, user, exam_id, question_id)
 
 
 @router.get(

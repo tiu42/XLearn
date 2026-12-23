@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight, Check } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { AttachmentList, type Attachment } from '@/features/attachments/AttachmentList'
 import type { CourseDetail } from '@/features/catalog/api'
 import { membership } from '@/features/catalog/course-detail/outline'
 
@@ -11,10 +12,13 @@ export function LessonNav({
   course,
   lessonId,
   completed,
+  attachments = [],
 }: {
   course: CourseDetail
   lessonId: string
   completed: boolean
+  /** Files of the lesson, listed above (UC-06 2a). */
+  attachments?: Attachment[]
 }) {
   const lessons = course.modules.flatMap((module) => module.lessons)
   const index = lessons.findIndex((l) => l.id === lessonId)
@@ -42,7 +46,7 @@ export function LessonNav({
     }[lessons[index].type as string] ?? 'Đọc hết bài này để mở bài tiếp theo.'
   }
 
-  return (
+  const nav = (
     <nav aria-label="Chuyển bài" className="flex flex-wrap items-center justify-end gap-2.5">
       <div role="status" className="mr-auto text-sm leading-[21px] text-muted-foreground">
         {note}
@@ -80,5 +84,21 @@ export function LessonNav({
         </Button>
       )}
     </nav>
+  )
+  if (attachments.length === 0) return nav
+  return (
+    <>
+      <section
+        aria-labelledby="lesson-files"
+        className="flex flex-col gap-2 rounded-2xl border bg-card p-5"
+      >
+        <h2 id="lesson-files" className="text-base leading-6 font-semibold">
+          Tài liệu đính kèm
+          <span className="font-normal text-muted-foreground"> · {attachments.length} tệp</span>
+        </h2>
+        <AttachmentList items={attachments} className="-mx-2" />
+      </section>
+      {nav}
+    </>
   )
 }

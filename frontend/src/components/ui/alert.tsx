@@ -13,6 +13,8 @@ const alertVariants = cva(
         // Figma login errors (363:20358): orange border and tint, secondary text.
         warning:
           "rounded-[10px] border-warning bg-warning-subtle px-3.5 py-3 text-text-secondary *:[svg]:text-warning *:data-[slot=alert-description]:text-text-secondary",
+        success:
+          "rounded-[10px] border-success/30 bg-success-subtle px-3.5 py-3 text-text-secondary *:[svg]:text-success *:data-[slot=alert-description]:text-text-secondary",
       },
     },
     defaultVariants: {

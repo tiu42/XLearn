@@ -29,6 +29,7 @@ from xlearn_core.modules.media.schemas import (
     MediaPart,
     MediaParts,
     MediaPartsInput,
+    MediaPurpose,
     MediaUpload,
     MediaUploadInput,
 )
@@ -38,8 +39,9 @@ from xlearn_shared.problem import ProblemError
 MAX_VIDEO_BYTES = 4 * 1024**3
 MAX_DOCUMENT_BYTES = 50 * 1024**2
 PART_BYTES = 16 * 1024**2
+MAX_ATTACHMENT_BYTES = 100 * 1024**2
 # Images come another way (covers) or from the Content Worker (slides).
-UPLOADED = (MediaKind.VIDEO, MediaKind.DOCUMENT)
+UPLOADED = (MediaKind.VIDEO, MediaKind.DOCUMENT, MediaKind.ATTACHMENT)
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,25 @@ FILE_TYPES = {
 }
 
 
+# Attachments (UC-06 2a): documents, sheets, slides, text, archives and images.
+ATTACHMENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".txt": "text/plain",
+    ".csv": "text/csv",
+    ".zip": "application/zip",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+
 def _not_found() -> ProblemError:
     return ProblemError(404, "NOT_FOUND", "Không tìm thấy tệp")
 
@@ -71,6 +92,8 @@ def _part_count(size_bytes: int) -> int:
 
 async def create_upload(db: AsyncSession, user: CurrentUser, data: MediaUploadInput) -> MediaUpload:
     extension = PurePath(data.filename).suffix.lower()
+    if data.purpose == MediaPurpose.ATTACHMENT:
+        return await _create_attachment_upload(db, user, data, extension)
     file_type = FILE_TYPES.get(extension)
     if file_type is None:
         raise ProblemError(415, "UNSUPPORTED_MEDIA_TYPE", "Định dạng tệp không được hỗ trợ")
@@ -99,6 +122,36 @@ async def create_upload(db: AsyncSession, user: CurrentUser, data: MediaUploadIn
         media_id=media_id,
         part_size_bytes=PART_BYTES,
         part_count=_part_count(data.size_bytes),
+    )
+
+
+async def _create_attachment_upload(
+    db: AsyncSession, user: CurrentUser, data: MediaUploadInput, extension: str
+) -> MediaUpload:
+    mime_type = ATTACHMENT_TYPES.get(extension)
+    if mime_type is None:
+        raise ProblemError(415, "UNSUPPORTED_MEDIA_TYPE", "Định dạng tệp không được hỗ trợ")
+    if data.size_bytes > MAX_ATTACHMENT_BYTES:
+        raise ProblemError(413, "FILE_TOO_LARGE", "Tệp đính kèm quá 100 MB")
+    media_id = uuid7()
+    key = f"attachments/{media_id}/original{extension}"
+    upload_id = await asyncio.to_thread(storage.start_upload, key, mime_type)
+    db.add(
+        MediaAsset(
+            id=media_id,
+            kind=MediaKind.ATTACHMENT,
+            storage_key=key,
+            original_filename=data.filename,
+            mime_type=mime_type,
+            size_bytes=data.size_bytes,
+            status=MediaStatus.UPLOADING,
+            upload_id=upload_id,
+            uploaded_by=user.user_id,
+        )
+    )
+    await db.commit()
+    return MediaUpload(
+        media_id=media_id, part_size_bytes=PART_BYTES, part_count=_part_count(data.size_bytes)
     )
 
 
@@ -143,7 +196,10 @@ async def complete_upload(
             storage.finish_upload, asset.storage_key, asset.upload_id, asset.size_bytes
         ):
             raise ProblemError(409, "UPLOAD_INCOMPLETE", "Tệp chưa được tải lên đủ")
-        asset.status = MediaStatus.PROCESSING
+        # An attachment is ready at once; a video or a slide file waits for the Content Worker.
+        asset.status = (
+            MediaStatus.READY if asset.kind == MediaKind.ATTACHMENT else MediaStatus.PROCESSING
+        )
         asset.upload_id = None
         await db.flush()
         await db.refresh(asset)

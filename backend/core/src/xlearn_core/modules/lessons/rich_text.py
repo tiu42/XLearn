@@ -27,6 +27,7 @@ _BLOCKS = frozenset(
         "codeBlock",
         "callout",
         "table",
+        "image",
     }
 )
 _INLINE = frozenset({"text", "hardBreak"})
@@ -45,6 +46,7 @@ _CHILDREN: dict[str, frozenset[str]] = {
     "tableHeader": _BLOCKS,
     "tableCell": _BLOCKS,
     "horizontalRule": frozenset(),
+    "image": frozenset(),
     "hardBreak": frozenset(),
 }
 _MARKS = frozenset({"bold", "italic", "underline", "strike", "code", "link"})
@@ -118,9 +120,29 @@ def _attrs(kind: str, attrs: Node) -> Node:
         return {"variant": "example" if attrs.get("variant") == "example" else "note"}
     if kind == "orderedList":
         return _positive(attrs, "start", 100_000)
+    if kind == "image":
+        return _image(attrs)
     if kind in ("tableHeader", "tableCell"):
         return _positive(attrs, "colspan", 50) | _positive(attrs, "rowspan", 500)
     return {}
+
+
+def _image(attrs: Node) -> Node:
+    """A mediaId (an upload of POST /lessons/{id}/images), never an address: signed ones
+    expire, and the page signs them when it is read."""
+    try:
+        media_id = str(uuid.UUID(str(attrs.get("mediaId"))))
+    except ValueError as exc:
+        raise InvalidBodyError("image without mediaId") from exc
+    kept: Node = {"mediaId": media_id}
+    alt = attrs.get("alt")
+    if isinstance(alt, str) and alt.strip():
+        kept["alt"] = storable(alt.strip())[:300]
+    for name in ("width", "height"):
+        value = attrs.get(name)
+        if type(value) is int and 0 < value <= 10_000:
+            kept[name] = value
+    return kept
 
 
 def _positive(attrs: Node, name: str, most: int) -> Node:
@@ -154,5 +176,7 @@ def plain_text(node: Node) -> str:
         return str(node["text"])
     if node["type"] == "hardBreak":
         return "\n"
+    if node["type"] == "image":
+        return str((node.get("attrs") or {}).get("alt", ""))
     inline = node["type"] in ("paragraph", "heading", "codeBlock")
     return ("" if inline else "\n").join(plain_text(child) for child in node.get("content", []))

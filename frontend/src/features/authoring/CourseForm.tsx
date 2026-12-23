@@ -77,6 +77,7 @@ export function CourseForm({
   form,
   course,
   cover,
+  attachments,
   onChangeInstructors,
   ownerFields = true,
 }: {
@@ -84,6 +85,8 @@ export function CourseForm({
   /** The course being edited; none while creating one. */
   course?: AuthoringCourse
   cover: ReactNode
+  /** Saved by itself (the files of the course); absent before the course exists. */
+  attachments?: ReactNode
   /** Left out when the user may not (only the owner and admins). */
   onChangeInstructors?: () => void
   /** False for an invited instructor: self-enrolment and certificates are read-only. */
@@ -309,6 +312,9 @@ export function CourseForm({
             </p>
           ) : null}
         </FormCard>
+        {attachments ? (
+          <div className="rounded-2xl border bg-card p-6">{attachments}</div>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-5">

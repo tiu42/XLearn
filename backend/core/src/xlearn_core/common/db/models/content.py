@@ -68,6 +68,7 @@ class MediaKind(enum.StrEnum):
     VIDEO = "VIDEO"
     IMAGE = "IMAGE"
     DOCUMENT = "DOCUMENT"
+    ATTACHMENT = "ATTACHMENT"  # a file learners download, never processed
 
 
 class MediaStatus(enum.StrEnum):
@@ -75,6 +76,12 @@ class MediaStatus(enum.StrEnum):
     PROCESSING = "PROCESSING"
     READY = "READY"
     FAILED = "FAILED"
+
+
+class TranscriptStatus(enum.StrEnum):
+    AUTO = "AUTO"  # speech-to-text (Phase 3)
+    EDITED = "EDITED"
+    UPLOADED = "UPLOADED"  # a WebVTT/SRT file given by the instructor
 
 
 class ResourceKind(enum.StrEnum):
@@ -376,19 +383,52 @@ class MediaAsset(Base):
 
 
 class Resource(Base):
-    """What a lesson plays or links to. A video lesson has exactly one MAIN_VIDEO (4.6)."""
+    """What a lesson plays or links to, or a file attached to a course or a lesson (exactly one
+    of the two). A video lesson has exactly one MAIN_VIDEO (4.6)."""
 
     __tablename__ = "resources"
     __table_args__ = {"schema": "content"}
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.lessons.id"))
+    lesson_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.lessons.id"))
+    course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
     kind: Mapped[ResourceKind] = mapped_column(pg_enum(ResourceKind, "resource_kind", "content"))
     media_asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.media_assets.id"))
     url: Mapped[str | None] = mapped_column(String(1000))  # LINK only
     title: Mapped[str | None] = mapped_column(String(250))
     position: Mapped[int] = mapped_column(SmallInteger, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Transcript(Base):
+    """The captions of a video file in one language (7.x); a duplicated course shares them."""
+
+    __tablename__ = "transcripts"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    media_asset_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.media_assets.id"))
+    language: Mapped[str] = mapped_column(String(10), server_default="vi")
+    status: Mapped[TranscriptStatus] = mapped_column(
+        pg_enum(TranscriptStatus, "transcript_status", "content"), server_default="AUTO"
+    )
+    version: Mapped[int] = mapped_column(Integer, server_default="1")
+    stt_provider: Mapped[str | None] = mapped_column(String(50))
+    source_filename: Mapped[str | None] = mapped_column(String(300))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TranscriptCue(Base):
+    __tablename__ = "transcript_cues"
+    __table_args__ = {"schema": "content"}
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    transcript_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("content.transcripts.id"))
+    start_ms: Mapped[int] = mapped_column(Integer)
+    end_ms: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
 
 
 class SlideDeck(Base):

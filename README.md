@@ -83,5 +83,29 @@ uv run lint-imports      # ranh giới module (10.6)
 
 # frontend/
 pnpm lint
+pnpm test                # Vitest + Testing Library (src/**/*.test.ts(x))
 pnpm build               # sinh routeTree, tsc, vite build
+pnpm exec playwright install chromium   # lần đầu
+XL_E2E_BASE_URL=http://localhost:5173 pnpm e2e   # Playwright (e2e/): cần app đang chạy với seed-dev
 ```
+
+## Production (Docker Compose)
+
+Bốn tiến trình backend (Core API, Core Worker, AI Service, Content Worker) chạy từ hai image
+(`infra/docker/api.Dockerfile`, `ai.Dockerfile`); web là NGINX phục vụ file Vite và chuyển
+`/api/v1` tới Core API (`infra/docker/web.Dockerfile`, `nginx.conf`). Dịch vụ `migrate` chạy
+Alembic và tạo bucket trước khi các app khởi động. Stack dev (`docker-compose.yml`) không bị đụng.
+
+```bash
+cp infra/env.prod.example .env.prod      # sửa mọi giá trị
+mkdir -p infra/secrets                   # khóa JWT (gitignored)
+(cd backend && uv run python -m xlearn_core.cli gen-keys) && cp backend/.keys/*.pem infra/secrets/
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Admin đầu tiên (hỏi mật khẩu ban đầu)
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm -it core-api \
+  python -m xlearn_core.cli create-user --email admin@x.internal --name "Quản trị" --role ADMIN
+```
+
+TLS do proxy của công ty đặt trước cổng web đảm nhận (hoặc thêm `listen 443 ssl` vào
+`nginx.conf`). `XL_S3_PUBLIC_URL` phải là địa chỉ trình duyệt tới được: link tải và tải lên
+video đều là URL ký sẵn trỏ thẳng vào object storage.

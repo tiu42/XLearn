@@ -171,6 +171,25 @@ components:
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
           '409': { $ref: '../common.yaml#/components/responses/Conflict' }
+    courseAttachments:
+      parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
+      put:
+        tags: [Courses]
+        operationId: setCourseAttachments
+        summary: 'Đặt tài liệu của khóa (tab Tài liệu)'
+        description: 'Một phần thông tin khóa: người được mời cũng sửa được, tới người học ngay. Lưu riêng: không cần If-Match, không đổi ETag của khóa.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-15]
+        x-scope: course
+        x-db-table: content.resources
+        requestBody: { required: true, content: { application/json: { schema: { $ref: './lessons-media.yaml#/components/schemas/AttachmentsInput' } } } }
+        responses:
+          '200': { description: Khóa học, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringCourse' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
     courseCover:
       parameters: [ { $ref: '../common.yaml#/components/parameters/CourseId' } ]
       put:
@@ -697,7 +716,7 @@ components:
     AuthoringCourse:
       type: object
       x-db-table: content.courses
-      required: [id, slug, code, title, shortDescription, description, coverUrl, categoryId, level, estimatedMinutes, status, hasUnpublishedChanges, publishedAt, updatedAt, selfEnrollEnabled, selfEnrollScope, departmentIds, completionRule, finalExamId, exams, issuesCertificate, certificateValidityMonths, instructors, canManageInstructors, learnerCount, approvedQuestionCount, canDelete, myRole, publishRequest]
+      required: [id, slug, code, title, shortDescription, description, coverUrl, categoryId, level, estimatedMinutes, status, hasUnpublishedChanges, publishedAt, updatedAt, selfEnrollEnabled, selfEnrollScope, departmentIds, completionRule, finalExamId, exams, issuesCertificate, certificateValidityMonths, instructors, canManageInstructors, learnerCount, approvedQuestionCount, canDelete, myRole, publishRequest, attachments]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         slug: { type: string }
@@ -728,6 +747,7 @@ components:
         canDelete: { type: boolean, description: 'false khi đã từng có người học hoặc có kỳ thi (UC-15 6c)' }
         myRole: { $ref: '#/components/schemas/CourseRole' }
         publishRequest: { oneOf: [ { $ref: '#/components/schemas/PublishRequest' }, { type: 'null' } ], description: 'Yêu cầu xuất bản gần nhất, bất kể kết quả; null khi chưa từng có' }
+        attachments: { type: array, items: { $ref: './lessons-media.yaml#/components/schemas/Attachment' }, description: 'Tài liệu của khóa; tới người học ngay khi lưu' }
     CourseLevel: { type: string, enum: [BASIC, INTERMEDIATE, ADVANCED] }
     EnrollmentType: { type: string, enum: [SELF, ASSIGNED] }
     EnrollmentStatus: { type: string, enum: [ACTIVE, COMPLETED, REMOVED] }
@@ -791,7 +811,7 @@ components:
     CourseDetail:
       type: object
       x-db-table: content.courses
-      required: [id, slug, title, shortDescription, description, coverUrl, level, estimatedMinutes, publishedAt, selfEnrollEnabled, selfEnrollScope, canSelfEnroll, completionRule, issuesCertificate, certificateValidityMonths, lessonCount, quizCount, instructors, modules, enrollment]
+      required: [id, slug, title, shortDescription, description, coverUrl, level, estimatedMinutes, publishedAt, selfEnrollEnabled, selfEnrollScope, canSelfEnroll, completionRule, issuesCertificate, certificateValidityMonths, lessonCount, quizCount, instructors, modules, enrollment, attachments]
       properties:
         id: { $ref: '../common.yaml#/components/schemas/Uuid' }
         slug: { type: string }
@@ -813,6 +833,7 @@ components:
         instructors: { type: array, items: { $ref: '#/components/schemas/CourseInstructorRef' }, description: Người phụ trách chính đứng đầu }
         modules: { type: array, items: { $ref: '#/components/schemas/ModuleOutline' }, description: Chỉ module có bài đã xuất bản }
         enrollment: { oneOf: [ { $ref: '#/components/schemas/CourseDetailEnrollment' }, { type: 'null' } ] }
+        attachments: { type: array, items: { $ref: './lessons-media.yaml#/components/schemas/Attachment' }, description: 'Tài liệu của khóa (tab Tài liệu); url chỉ có với người được mở bài của khóa và trong bản xem trước' }
     CourseCard:
       type: object
       x-db-table: content.courses

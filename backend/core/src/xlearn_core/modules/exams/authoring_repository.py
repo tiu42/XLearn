@@ -38,7 +38,7 @@ from xlearn_core.common.db.models.bank import (
     QuestionVersion,
 )
 from xlearn_core.common.db.models.content import Course, Topic
-from xlearn_core.common.db.models.core import Department, User, UserStatus
+from xlearn_core.common.db.models.core import Department, User, UserGroup, UserStatus
 from xlearn_core.common.db.models.exam import (
     Exam,
     ExamAnswer,
@@ -56,6 +56,7 @@ from xlearn_core.common.instructors import InstructorRow, course_instructors, ma
 from xlearn_core.common.managed_courses import managed_by
 from xlearn_core.common.pagination import Cursor, after
 from xlearn_core.common.question_banks import Bank, managed_exam
+from xlearn_core.common.user_groups import member_ids
 from xlearn_core.modules.exams.authoring_schemas import AuthoringExamState, CandidateState
 
 SUBMITTED = (
@@ -229,7 +230,21 @@ async def count_attempts(
 # ---------- Candidates (step 4)
 
 
-def _reached(exam_ids: Collection[uuid.UUID]) -> Subquery:
+GroupTarget = tuple[uuid.UUID, uuid.UUID, UserGroup]  # exam, assignee, group
+
+
+async def _group_targets(db: AsyncSession, exam_ids: Collection[uuid.UUID]) -> list[GroupTarget]:
+    """The user groups among the targets (UC-22), loaded first: a dynamic group's members come
+    from its criteria. A deleted group reaches nobody."""
+    rows = await db.execute(
+        select(ExamAssignee.exam_id, ExamAssignee.id, UserGroup)
+        .join(UserGroup, UserGroup.id == ExamAssignee.group_id)
+        .where(ExamAssignee.exam_id.in_(exam_ids), UserGroup.deleted_at.is_(None))
+    )
+    return [(e, a, g) for e, a, g in rows]
+
+
+def _reached(exam_ids: Collection[uuid.UUID], groups: list[GroupTarget]) -> Subquery:
     """(exam_id, assignee_id, user_id): whom each target reaches now, active accounts only. The
     same rule as the learner's side (repository._candidate), read the other way round."""
     targets = select(
@@ -256,7 +271,12 @@ def _reached(exam_ids: Collection[uuid.UUID]) -> Subquery:
             Enrollment.status.in_([EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED]),
         )
     )
-    everyone = union_all(by_person, by_department, by_course).subquery()
+    by_group = [
+        select(literal(exam_id), literal(assignee_id), members.c.id)
+        for exam_id, assignee_id, group in groups
+        for members in [member_ids(group).subquery()]
+    ]
+    everyone = union_all(by_person, by_department, by_course, *by_group).subquery()
     exam_id, assignee_id, user_id = everyone.c
     return (
         select(exam_id.label("exam_id"), assignee_id.label("assignee_id"), user_id.label("user_id"))
@@ -272,7 +292,7 @@ async def count_candidates(
     """Nobody counted twice, however many targets reach them."""
     if not exam_ids:
         return {}
-    reached = _reached(exam_ids)
+    reached = _reached(exam_ids, await _group_targets(db, exam_ids))
     rows = await db.execute(
         select(reached.c.exam_id, func.count(func.distinct(reached.c.user_id))).group_by(
             reached.c.exam_id
@@ -282,7 +302,7 @@ async def count_candidates(
 
 
 async def count_by_target(db: AsyncSession, exam_id: uuid.UUID) -> dict[uuid.UUID, int]:
-    reached = _reached([exam_id])
+    reached = _reached([exam_id], await _group_targets(db, [exam_id]))
     rows = await db.execute(
         select(reached.c.assignee_id, func.count(func.distinct(reached.c.user_id))).group_by(
             reached.c.assignee_id
@@ -293,7 +313,7 @@ async def count_by_target(db: AsyncSession, exam_id: uuid.UUID) -> dict[uuid.UUI
 
 async def is_candidate(db: AsyncSession, exam_id: uuid.UUID, user_id: uuid.UUID) -> bool:
     """Reached by a target, or took the exam already."""
-    reached = _reached([exam_id])
+    reached = _reached([exam_id], await _group_targets(db, [exam_id]))
     return bool(
         await db.scalar(
             select(
@@ -308,17 +328,20 @@ async def is_candidate(db: AsyncSession, exam_id: uuid.UUID, user_id: uuid.UUID)
 
 async def list_targets(
     db: AsyncSession, exam_id: uuid.UUID
-) -> Sequence[Row[ExamAssignee, Course, Department, User, str]]:
+) -> Sequence[Row[ExamAssignee, Course, Department, User, str, UserGroup]]:
     own = Department.__table__.alias("own")
     return (
         await db.execute(
-            select(ExamAssignee, Course, Department, User, own.c.name)
+            select(ExamAssignee, Course, Department, User, own.c.name, UserGroup)
             .outerjoin(Course, Course.id == ExamAssignee.course_id)
             .outerjoin(Department, Department.id == ExamAssignee.department_id)
+            .outerjoin(UserGroup, UserGroup.id == ExamAssignee.group_id)
             .outerjoin(User, User.id == ExamAssignee.user_id)
             .outerjoin(own, own.c.id == User.department_id)
             .where(ExamAssignee.exam_id == exam_id)
-            .order_by(Course.title, Department.name, User.full_name, ExamAssignee.id)
+            .order_by(
+                Course.title, Department.name, UserGroup.name, User.full_name, ExamAssignee.id
+            )
         )
     ).all()
 
@@ -331,6 +354,14 @@ async def managed_course_ids(
 
 async def department_ids(db: AsyncSession, ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
     return set(await db.scalars(select(Department.id).where(Department.id.in_(ids))))
+
+
+async def group_ids(db: AsyncSession, ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
+    return set(
+        await db.scalars(
+            select(UserGroup.id).where(UserGroup.id.in_(ids), UserGroup.deleted_at.is_(None))
+        )
+    )
 
 
 async def active_user_ids(db: AsyncSession, ids: Collection[uuid.UUID]) -> set[uuid.UUID]:
@@ -513,7 +544,7 @@ async def list_candidates(
 ) -> tuple[list[CandidateRow], dict[CandidateState, int]]:
     """The candidates and whoever took the exam without being one any more: those waiting for a
     grade first, then the latest to start, then those who have not."""
-    reached = _reached([exam_id])
+    reached = _reached([exam_id], await _group_targets(db, [exam_id]))
     status = ExamAttempt.status
     taken = (
         select(

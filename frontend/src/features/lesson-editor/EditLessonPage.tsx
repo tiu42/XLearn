@@ -6,6 +6,7 @@ import { useEditor, type JSONContent } from '@tiptap/react'
 import { CircleAlert, CircleCheck, Eye } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
+import { AttachmentsEditor } from '@/features/attachments/AttachmentsEditor'
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -133,7 +134,7 @@ function Editor({
   const [savedText, setSavedText] = useState('')
   const editor = useEditor({
     extensions,
-    content: toEditorContent(lesson.body),
+    content: toEditorContent(lesson.body, lesson.imageUrls),
     editorProps: { attributes: { class: 'lesson-editor', 'aria-label': 'Nội dung bài học' } },
     onCreate: ({ editor: e }) => {
       setText(fingerprint(bodyOf(e)))
@@ -415,7 +416,7 @@ function Editor({
             />
           </FormField>
           {isText ? (
-            <TextEditor editor={editor} />
+            <TextEditor editor={editor} lessonId={lesson.id} />
           ) : lesson.type === 'VIDEO' ? (
             <>
               <div className="self-start">
@@ -498,6 +499,14 @@ function Editor({
           ) : (
             <SlidesPanel lesson={lesson} upload={slideUpload} />
           )}
+          <div className="border-t pt-5">
+            <AttachmentsEditor
+              key={lesson.id}
+              owner={{ lessonId: lesson.id }}
+              initial={lesson.attachments}
+              description="Người học tải về dưới nội dung bài; lưu ngay, không chờ xuất bản."
+            />
+          </div>
         </section>
         <LessonSettings
           form={form}

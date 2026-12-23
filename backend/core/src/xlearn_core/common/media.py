@@ -11,6 +11,12 @@ from xlearn_core.common.lesson_video import is_playable, playback_url
 from xlearn_core.common.schemas import ApiModel
 
 
+class CaptionsView(ApiModel):
+    cue_count: int
+    file_name: str | None
+    updated_at: datetime
+
+
 class MediaAssetView(ApiModel):
     id: uuid.UUID
     kind: MediaKind
@@ -22,9 +28,11 @@ class MediaAssetView(ApiModel):
     failure_code: str | None
     url: str | None
     created_at: datetime
+    # A video's captions as the editor shows them; only in the authoring view of a lesson.
+    captions: CaptionsView | None = None
 
 
-def media_view(asset: MediaAsset) -> MediaAssetView:
+def media_view(asset: MediaAsset, captions: CaptionsView | None = None) -> MediaAssetView:
     return MediaAssetView(
         id=asset.id,
         kind=asset.kind,
@@ -36,4 +44,5 @@ def media_view(asset: MediaAsset) -> MediaAssetView:
         failure_code=asset.failure_code,
         url=playback_url(asset) if is_playable(asset) else None,
         created_at=asset.created_at,
+        captions=captions,
     )

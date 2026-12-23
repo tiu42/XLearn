@@ -12,6 +12,9 @@ dependencies = [
     "fpdf2>=2.8",
     "segno>=1.6",
     "pillow>=11",
+    "xlsxwriter>=3.3",
+    # The core image also runs the migrations (backend/db) before the apps start (11.2).
+    "alembic>=1.14",
 ]
 
 [tool.uv.sources]

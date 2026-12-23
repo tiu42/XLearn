@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import video_checkpoints
+from xlearn_core.common import attachments, video_checkpoints
 from xlearn_core.common.course_covers import cover_urls
 from xlearn_core.common.course_queries import count_lessons, instructor_names
 from xlearn_core.common.db.models.content import (
@@ -227,4 +227,5 @@ async def _detail(
         )
         if enrollment
         else None,
+        attachments=await attachments.list_views(db, course_id=course.id, links=member or drafts),
     )

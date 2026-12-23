@@ -25,6 +25,7 @@ import {
 import { ExamHeader, ExamPage, type ExamPageProps } from './ExamPage'
 import { CANDIDATE_LABEL, CANDIDATE_TONE, percent } from './format'
 import { OverrideDialog } from './OverrideDialog'
+import { RegradeNotice } from './RegradeNotice'
 import type { CandidatesSearch } from './search'
 
 const PAGE_SIZE = 20
@@ -95,6 +96,7 @@ function Attempts({
           },
         ]}
       />
+      <RegradeNotice examId={exam.id} />
       {data?.firstPendingAttemptId ? (
         <Alert variant="warning" role="note" className="mb-5">
           <CircleAlert />

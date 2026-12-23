@@ -164,6 +164,7 @@ class ExamAssigneesInput(ApiModel):
 
     course_ids: list[uuid.UUID] = Field(default=[], max_length=MAX_TARGETS)
     department_ids: list[uuid.UUID] = Field(default=[], max_length=MAX_TARGETS)
+    group_ids: list[uuid.UUID] = Field(default=[], max_length=MAX_TARGETS)  # user groups (UC-22)
     user_ids: list[uuid.UUID] = Field(default=[], max_length=MAX_PEOPLE)
 
 
@@ -267,6 +268,13 @@ class ExamDepartmentTarget(ApiModel):
     candidate_count: int  # with the departments below
 
 
+class ExamGroupTarget(ApiModel):
+    id: uuid.UUID
+    name: str
+    type: str  # STATIC | DYNAMIC
+    candidate_count: int  # a dynamic group's members now
+
+
 class ExamPerson(ApiModel):
     id: uuid.UUID
     full_name: str
@@ -277,6 +285,7 @@ class ExamPerson(ApiModel):
 class ExamTargets(ApiModel):
     courses: list[ExamCourseTarget]
     departments: list[ExamDepartmentTarget]
+    groups: list[ExamGroupTarget]
     people: list[ExamPerson]
 
 

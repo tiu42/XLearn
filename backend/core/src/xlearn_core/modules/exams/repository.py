@@ -37,6 +37,7 @@ from xlearn_core.common.db.models.exam import (
 from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus
 from xlearn_core.common.departments import own_and_above
 from xlearn_core.common.pagination import Cursor, after
+from xlearn_core.common.user_groups import groups_of
 from xlearn_core.modules.exams.schemas import ExamState
 
 
@@ -97,9 +98,10 @@ class _Timeline:
 
 def _candidate(user_id: uuid.UUID) -> ColumnElement[bool]:
     """Published, and the user is a candidate (UC-20 step 4): named, in a targeted department
-    or one below it, or enrolled (active or completed) in a targeted course. Also when the
-    user has taken it already, so a learner removed from the course still finds it; that is
-    all that remains of an archived exam, which counts as ended."""
+    or one below it, in a targeted user group (UC-22), or enrolled (active or completed) in a
+    targeted course. Also when the user has taken it already, so a learner removed from the
+    course still finds it; that is all that remains of an archived exam, which counts as
+    ended."""
     enrolled = select(Enrollment.course_id).where(
         Enrollment.user_id == user_id,
         Enrollment.status.in_([EnrollmentStatus.ACTIVE, EnrollmentStatus.COMPLETED]),
@@ -111,6 +113,7 @@ def _candidate(user_id: uuid.UUID) -> ColumnElement[bool]:
             or_(
                 ExamAssignee.user_id == user_id,
                 ExamAssignee.department_id.in_(own_and_above(user_id)),
+                ExamAssignee.group_id.in_(groups_of(user_id)),
                 ExamAssignee.course_id.in_(enrolled),
             ),
         )

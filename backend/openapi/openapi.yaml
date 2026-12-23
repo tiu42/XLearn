@@ -22,7 +22,7 @@ tags:
   - name: Auth
     description: Đăng nhập email + mật khẩu, phiên, đổi mật khẩu, thông tin người dùng hiện tại (UC-01)
   - name: Users
-    description: Phòng ban (chỉ đọc; quản lý ở UC-22)
+    description: Phòng ban, chức danh, người phụ trách; quản lý người dùng (UC-22)
   - name: Courses
     description: Danh mục khóa học, cây danh mục (UC-02), chi tiết khóa học (UC-03) quản lý khóa học (UC-15), chương và bài (UC-16)
   - name: Lessons
@@ -37,6 +37,12 @@ tags:
     description: Làm quiz kiểu Moodle (UC-08) và câu hỏi giữa video (UC-05). Không gọi AI
   - name: Exams
     description: Kỳ thi kiểu Moodle quiz, không AI (UC-09)
+  - name: Notifications
+    description: Thông báo của người dùng và "Gửi thông báo" cho người học của khóa
+  - name: Reports
+    description: Báo cáo khóa học, báo cáo tuân thủ, chi tiết người học, xuất Excel (UC-21)
+  - name: Administration
+    description: Cấu hình hệ thống của Admin; mẫu chứng chỉ chung (UC-22 bước 6)
 paths:
   /auth/login: { $ref: './paths/auth-users.yaml#/components/pathItems/authLogin' }
   /me/password: { $ref: './paths/auth-users.yaml#/components/pathItems/myPassword' }
@@ -46,12 +52,27 @@ paths:
   /catalog/courses: { $ref: './paths/courses.yaml#/components/pathItems/catalogCourses' }
   /categories: { $ref: './paths/courses.yaml#/components/pathItems/categories' }
   /departments: { $ref: './paths/auth-users.yaml#/components/pathItems/departments' }
+  /job-titles: { $ref: './paths/auth-users.yaml#/components/pathItems/jobTitles' }
+  /job-titles/{jobTitleId}: { $ref: './paths/auth-users.yaml#/components/pathItems/jobTitleById' }
+  /departments/{departmentId}: { $ref: './paths/auth-users.yaml#/components/pathItems/departmentById' }
+  /users: { $ref: './paths/auth-users.yaml#/components/pathItems/users' }
+  /users/{userId}: { $ref: './paths/auth-users.yaml#/components/pathItems/userById' }
+  /users/{userId}/roles: { $ref: './paths/auth-users.yaml#/components/pathItems/userRoles' }
+  /users/{userId}/disable: { $ref: './paths/auth-users.yaml#/components/pathItems/userDisable' }
+  /users/{userId}/enable: { $ref: './paths/auth-users.yaml#/components/pathItems/userEnable' }
+  /users/{userId}/password-reset: { $ref: './paths/auth-users.yaml#/components/pathItems/userPasswordReset' }
+  /user-imports/preview: { $ref: './paths/auth-users.yaml#/components/pathItems/userImportPreview' }
+  /user-imports: { $ref: './paths/auth-users.yaml#/components/pathItems/userImports' }
+  /user-groups: { $ref: './paths/auth-users.yaml#/components/pathItems/userGroups' }
+  /user-groups/{groupId}: { $ref: './paths/auth-users.yaml#/components/pathItems/userGroupById' }
+  /user-groups/{groupId}/members: { $ref: './paths/auth-users.yaml#/components/pathItems/userGroupMembers' }
   /instructors: { $ref: './paths/auth-users.yaml#/components/pathItems/instructors' }
   /authoring/courses: { $ref: './paths/courses.yaml#/components/pathItems/authoringCourses' }
   /authoring/courses/{courseId}: { $ref: './paths/courses.yaml#/components/pathItems/authoringCourseById' }
   /authoring/courses/{courseId}/preview: { $ref: './paths/courses.yaml#/components/pathItems/authoringCoursePreview' }
   /courses: { $ref: './paths/courses.yaml#/components/pathItems/courses' }
   /courses/{courseId}: { $ref: './paths/courses.yaml#/components/pathItems/courseById' }
+  /courses/{courseId}/attachments: { $ref: './paths/courses.yaml#/components/pathItems/courseAttachments' }
   /courses/{courseId}/cover: { $ref: './paths/courses.yaml#/components/pathItems/courseCover' }
   /authoring/courses/{courseId}/publish-check: { $ref: './paths/courses.yaml#/components/pathItems/coursePublishCheck' }
   /courses/{courseId}/publish: { $ref: './paths/courses.yaml#/components/pathItems/coursePublish' }
@@ -78,6 +99,9 @@ paths:
   /courses/{courseId}/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/courseEnrollments' }
   /lessons/{lessonId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonById' }
   /courses/{courseId}/checkpoint-questions: { $ref: './paths/lessons-media.yaml#/components/pathItems/checkpointQuestions' }
+  /lessons/{lessonId}/captions: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonCaptions' }
+  /lessons/{lessonId}/images: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonImages' }
+  /lessons/{lessonId}/attachments: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonAttachments' }
   /lessons/{lessonId}/video: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonVideo' }
   /media: { $ref: './paths/lessons-media.yaml#/components/pathItems/mediaUploads' }
   /media/{mediaId}: { $ref: './paths/lessons-media.yaml#/components/pathItems/mediaById' }
@@ -86,10 +110,24 @@ paths:
   /lessons/{lessonId}/slides: { $ref: './paths/lessons-media.yaml#/components/pathItems/lessonSlidesLearner' }
   /learning-events: { $ref: './paths/learning.yaml#/components/pathItems/learningEventsBatch' }
   /me/enrollments: { $ref: './paths/learning.yaml#/components/pathItems/myEnrollments' }
+  /reports/courses/{courseId}/overview: { $ref: './paths/reports.yaml#/components/pathItems/courseReport' }
+  /reports/courses/{courseId}/compliance: { $ref: './paths/reports.yaml#/components/pathItems/complianceReport' }
+  /reports/courses/{courseId}/learners/{userId}: { $ref: './paths/reports.yaml#/components/pathItems/learnerReport' }
+  /reports/courses/{courseId}/export: { $ref: './paths/reports.yaml#/components/pathItems/courseReportExport' }
+  /courses/{courseId}/learners/export: { $ref: './paths/reports.yaml#/components/pathItems/courseLearnersExport' }
+  /me/notifications: { $ref: './paths/notifications.yaml#/components/pathItems/myNotifications' }
+  /me/notifications/read-all: { $ref: './paths/notifications.yaml#/components/pathItems/notificationsReadAll' }
+  /me/notifications/{notificationId}/read: { $ref: './paths/notifications.yaml#/components/pathItems/notificationRead' }
+  /courses/{courseId}/notifications: { $ref: './paths/notifications.yaml#/components/pathItems/courseNotifications' }
   /me/certificates: { $ref: './paths/learning.yaml#/components/pathItems/myCertificates' }
   /certificates/{certificateId}: { $ref: './paths/learning.yaml#/components/pathItems/certificateById' }
+  /certificate-settings: { $ref: './paths/learning.yaml#/components/pathItems/certificateSettings' }
+  /certificate-images: { $ref: './paths/learning.yaml#/components/pathItems/certificateImages' }
   /certificates/{certificateId}/pdf: { $ref: './paths/learning.yaml#/components/pathItems/certificatePdf' }
   /certificate-verifications/{code}: { $ref: './paths/learning.yaml#/components/pathItems/certificateVerify' }
+  /certificates: { $ref: './paths/learning.yaml#/components/pathItems/certificates' }
+  /certificates/{certificateId}/revoke: { $ref: './paths/learning.yaml#/components/pathItems/certificateRevoke' }
+  /certificates/{certificateId}/renew: { $ref: './paths/learning.yaml#/components/pathItems/certificateRenew' }
   /courses/{courseId}/topics: { $ref: './paths/question-bank.yaml#/components/pathItems/courseTopics' }
   /topics/{topicId}: { $ref: './paths/question-bank.yaml#/components/pathItems/topicById' }
   /courses/{courseId}/questions: { $ref: './paths/question-bank.yaml#/components/pathItems/courseQuestions' }
@@ -113,6 +151,8 @@ paths:
   /me/exams: { $ref: './paths/exams.yaml#/components/pathItems/myExams' }
   /exams/{examId}: { $ref: './paths/exams.yaml#/components/pathItems/examById' }
   /exams/{examId}/attempts: { $ref: './paths/exams.yaml#/components/pathItems/examAttempts' }
+  /exams/{examId}/regrade-candidates: { $ref: './paths/exam-authoring.yaml#/components/pathItems/regradeCandidates' }
+  /exams/{examId}/questions/{questionId}/regrade: { $ref: './paths/exam-authoring.yaml#/components/pathItems/regradeQuestion' }
   /exam-attempts/{attemptId}: { $ref: './paths/exams.yaml#/components/pathItems/examAttemptById' }
   /exam-attempts/{attemptId}/answers/{position}: { $ref: './paths/exams.yaml#/components/pathItems/examAnswer' }
   /exam-attempts/{attemptId}/submit: { $ref: './paths/exams.yaml#/components/pathItems/examSubmit' }

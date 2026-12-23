@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { FileSpreadsheet, X } from 'lucide-react'
 
 import { Person } from '@/components/app/Person'
+import { GroupPicker } from '@/features/admin-groups/GroupPicker'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
 import { vnDay } from '@/components/app/course/format'
 import { SearchBox } from '@/components/app/course/Toolbar'
@@ -33,7 +34,7 @@ import {
 } from './api'
 import { PeopleFileError, readPeopleFile } from './read-people-file'
 
-type Tab = 'users' | 'departments' | 'file'
+type Tab = 'users' | 'departments' | 'groups' | 'file'
 type PeopleFile = { name: string; people: string[] }
 
 const PREVIEW_DELAY_MS = 300
@@ -60,6 +61,7 @@ export function AssignDialog({ courseId, onClose }: { courseId: string; onClose:
   const [users, setUsers] = useState<AssignableUser[]>([])
   const [departmentIds, setDepartmentIds] = useState<string[]>([])
   const [includeSub, setIncludeSub] = useState(true)
+  const [groupIds, setGroupIds] = useState<string[]>([])
   const [file, setFile] = useState<PeopleFile | null>(null)
   const [dueDate, setDueDate] = useState('')
   const assign = useAssignLearners(courseId)
@@ -68,13 +70,16 @@ export function AssignDialog({ courseId, onClose }: { courseId: string; onClose:
     userIds: users.map((u) => u.id),
     departmentIds,
     includeSubDepartments: includeSub,
+    groupIds,
     identifiers: file?.people ?? [],
   }
-  const chosen = users.length + departmentIds.length + (file?.people.length ?? 0) > 0
+  const chosen =
+    users.length + departmentIds.length + groupIds.length + (file?.people.length ?? 0) > 0
   const { value: asked, settled } = useSettled(people, JSON.stringify(people))
   const askedChosen =
     (asked.userIds?.length ?? 0) +
       (asked.departmentIds?.length ?? 0) +
+      (asked.groupIds?.length ?? 0) +
       (asked.identifiers?.length ?? 0) >
     0
   const preview = useQuery({
@@ -92,6 +97,7 @@ export function AssignDialog({ courseId, onClose }: { courseId: string; onClose:
   const TABS = [
     { value: 'users', label: 'Người dùng', count: users.length },
     { value: 'departments', label: 'Phòng ban', count: departmentIds.length },
+    { value: 'groups', label: 'Nhóm', count: groupIds.length },
     { value: 'file', label: 'Nhập Excel', count: file?.people.length ?? 0 },
   ] as const
 
@@ -134,6 +140,10 @@ export function AssignDialog({ courseId, onClose }: { courseId: string; onClose:
                 includeSub={includeSub}
                 onIncludeSubChange={setIncludeSub}
               />
+            ) : tab === 'groups' ? (
+              <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border p-1">
+                <GroupPicker value={groupIds} onChange={setGroupIds} />
+              </div>
             ) : (
               <FileTab file={file} onChange={setFile} unmatched={plan?.unmatched ?? []} />
             )}

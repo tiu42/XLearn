@@ -80,6 +80,7 @@ function LessonContent({
       <LessonNav
         course={course}
         lessonId={lessonId}
+        attachments={lesson.attachments}
         completed={lesson.progressStatus === 'COMPLETED'}
       />
     </div>

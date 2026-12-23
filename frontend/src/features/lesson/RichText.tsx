@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 
@@ -17,16 +17,56 @@ type RichNode = {
  * body cannot bring scripts along; a node it does not know shows its content only.
  * Each top-level block gets `data-block`, which the reading position counts.
  */
-export function RichText({ body }: { body: Record<string, unknown> }) {
+export function RichText({
+  body,
+  images = {},
+}: {
+  body: Record<string, unknown>
+  /** Signed address per image, by mediaId (`imageUrls` of the lesson). */
+  images?: Record<string, string>
+}) {
   const blocks = (body as unknown as RichNode).content ?? []
-  return blocks.map((node, i) => {
-    const id = typeof node.attrs?.id === 'string' ? node.attrs.id : undefined
-    return (
-      <div key={id ?? i} id={id} data-block className="scroll-mt-[84px]">
-        <Block node={node} />
-      </div>
-    )
-  })
+  return (
+    <Images.Provider value={images}>
+      {blocks.map((node, i) => {
+        const id = typeof node.attrs?.id === 'string' ? node.attrs.id : undefined
+        return (
+          <div key={id ?? i} id={id} data-block className="scroll-mt-[84px]">
+            <Block node={node} />
+          </div>
+        )
+      })}
+    </Images.Provider>
+  )
+}
+
+const Images = createContext<Record<string, string>>({})
+
+/** An image of the text; one whose address is missing shows its description. */
+function Picture({ node }: { node: RichNode }) {
+  const images = useContext(Images)
+  const { mediaId, alt, width, height } = node.attrs ?? {}
+  const src = typeof mediaId === 'string' ? images[mediaId] : undefined
+  const description = typeof alt === 'string' ? alt : ''
+  if (!src) {
+    return description ? (
+      <p className="rounded-xl border border-dashed px-4 py-6 text-center text-[13px] text-muted-foreground">
+        [Ảnh: {description}]
+      </p>
+    ) : null
+  }
+  return (
+    <figure className="flex justify-center">
+      <img
+        className="h-auto max-w-full rounded-xl border"
+        src={src}
+        alt={description}
+        loading="lazy"
+        width={typeof width === 'number' ? width : undefined}
+        height={typeof height === 'number' ? height : undefined}
+      />
+    </figure>
+  )
 }
 
 function Children({ of }: { of: RichNode }) {
@@ -38,6 +78,8 @@ function Block({ node }: { node: RichNode }): ReactNode {
   switch (node.type) {
     case 'text':
       return <Text node={node} />
+    case 'image':
+      return <Picture node={node} />
     case 'hardBreak':
       return <br />
     case 'paragraph':

@@ -39,7 +39,8 @@ class EnrollmentStatus(enum.StrEnum):
 
 class AssignmentTarget(enum.StrEnum):
     USER = "USER"
-    DEPARTMENT = "DEPARTMENT"  # GROUP comes with user groups (UC-22)
+    DEPARTMENT = "DEPARTMENT"
+    GROUP = "GROUP"  # a user group (UC-22)
 
 
 class ProgressStatus(enum.StrEnum):
@@ -82,6 +83,7 @@ class CourseAssignment(Base):
     )
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
     department_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.departments.id"))
+    group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.user_groups.id"))
     include_sub_departments: Mapped[bool] = mapped_column(Boolean, server_default="true")
     due_date: Mapped[date | None] = mapped_column(Date)
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
@@ -254,3 +256,27 @@ class Certificate(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None: never
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
+    revoked_reason: Mapped[str | None] = mapped_column(String(500))
+    # The company-wide layout active at issue time; None before any existed (UC-22 step 6).
+    settings_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("learning.certificate_settings.id")
+    )
+
+
+class CertificateSettings(Base):
+    """The company-wide certificate layout (UC-22 step 6); each save adds a row, one active."""
+
+    __tablename__ = "certificate_settings"
+    __table_args__ = {"schema": "learning"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    company_name: Mapped[str | None] = mapped_column(String(200))
+    signer_name: Mapped[str | None] = mapped_column(String(200))
+    signer_title: Mapped[str | None] = mapped_column(String(200))
+    logo_image_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.media_assets.id"))
+    signature_image_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("content.media_assets.id")
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("core.users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

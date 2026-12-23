@@ -1,0 +1,160 @@
+# Production-like stack (backlog section 6, design note 12): the four backend processes,
+# the web app behind NGINX (also the reverse proxy for /api/v1), and the data services.
+#   cp infra/env.prod.example .env.prod   # then edit it, and put the JWT keys in infra/secrets/
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Separate project name and volumes: the dev stack (docker-compose.yml) is left alone.
+name: xlearn-prod
+
+x-core-env: &core-env
+  XL_ENV: production
+  XL_CORE_DB_URL: postgresql+psycopg://xl_core:${XL_CORE_DB_PASSWORD:?}@postgres:5432/xlearn
+  XL_CORE_REDIS_URL: redis://redis:6379/0
+  XL_CORE_S3_ENDPOINT_URL: http://seaweedfs:8333
+  XL_CORE_S3_PUBLIC_URL: ${XL_S3_PUBLIC_URL:?}
+  XL_CORE_S3_ACCESS_KEY: ${XL_S3_ACCESS_KEY:?}
+  XL_CORE_S3_SECRET_KEY: ${XL_S3_SECRET_KEY:?}
+  XL_CORE_PUBLIC_API_URL: ${XL_PUBLIC_URL:?}/api/v1
+  XL_CORE_PUBLIC_WEB_URL: ${XL_PUBLIC_URL:?}
+  XL_CORE_JWT_PRIVATE_KEY_PATH: /run/secrets/jwt_private.pem
+  XL_CORE_JWT_PUBLIC_KEY_PATH: /run/secrets/jwt_public.pem
+
+x-ai-env: &ai-env
+  XL_ENV: production
+  XL_AI_DB_URL: postgresql+psycopg://xl_ai:${XL_AI_DB_PASSWORD:?}@postgres:5432/xlearn
+  XL_AI_REDIS_URL: redis://redis:6379/0
+  XL_AI_S3_ENDPOINT_URL: http://seaweedfs:8333
+  XL_AI_S3_ACCESS_KEY: ${XL_S3_ACCESS_KEY:?}
+  XL_AI_S3_SECRET_KEY: ${XL_S3_SECRET_KEY:?}
+
+x-core-app: &core-app
+  image: xlearn-core:latest
+  build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+  restart: unless-stopped
+  environment: *core-env
+  secrets: [jwt_private.pem, jwt_public.pem]
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+    seaweedfs: { condition: service_healthy }
+
+x-ai-app: &ai-app
+  image: xlearn-ai:latest
+  build: { context: ., dockerfile: infra/docker/ai.Dockerfile }
+  restart: unless-stopped
+  environment: *ai-env
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+    seaweedfs: { condition: service_healthy }
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: xlearn
+      POSTGRES_USER: xlearn
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      XL_CORE_DB_PASSWORD: ${XL_CORE_DB_PASSWORD:?}
+      XL_AI_DB_PASSWORD: ${XL_AI_DB_PASSWORD:?}
+      XL_REPORT_DB_PASSWORD: ${XL_REPORT_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init-roles.sh:/docker-entrypoint-initdb.d/init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U xlearn -d xlearn"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.47
+    restart: unless-stopped
+    command: server -dir=/data -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1024 -s3
+    environment:
+      AWS_ACCESS_KEY_ID: ${XL_S3_ACCESS_KEY:?}
+      AWS_SECRET_ACCESS_KEY: ${XL_S3_SECRET_KEY:?}
+    ports:
+      # Signed download/upload URLs point here (XL_S3_PUBLIC_URL).
+      - "${XL_S3_PORT:-8333}:8333"
+    volumes:
+      - s3data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # Plays the pre-upgrade migration job of 11.2: schema first, then the bucket.
+  migrate:
+    image: xlearn-core:latest
+    build: { context: ., dockerfile: infra/docker/api.Dockerfile }
+    environment:
+      <<: *core-env
+      XL_MIGRATE_DB_URL: postgresql+psycopg://xlearn:${POSTGRES_PASSWORD:?}@postgres:5432/xlearn
+    command:
+      - sh
+      - -c
+      - >-
+        alembic -c db/alembic.ini upgrade head &&
+        python -c "from xlearn_core.common import storage; storage.ensure_bucket()"
+    depends_on:
+      postgres: { condition: service_healthy }
+      seaweedfs: { condition: service_healthy }
+
+  core-api:
+    <<: *core-app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  core-worker:
+    <<: *core-app
+    command: ["python", "-m", "xlearn_core.worker"]
+
+  ai-service:
+    <<: *ai-app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  content-worker:
+    <<: *ai-app
+    command: ["python", "-m", "xlearn_ai.worker"]
+
+  # Static files and the reverse proxy: the only port browsers need besides object storage.
+  web:
+    image: xlearn-web:latest
+    build: { context: ., dockerfile: infra/docker/web.Dockerfile }
+    restart: unless-stopped
+    ports:
+      - "${XL_HTTP_PORT:-80}:80"
+    depends_on:
+      core-api: { condition: service_healthy }
+
+secrets:
+  jwt_private.pem:
+    file: ./infra/secrets/jwt_private.pem
+  jwt_public.pem:
+    file: ./infra/secrets/jwt_public.pem
+
+volumes:
+  pgdata:
+  redisdata:
+  s3data:

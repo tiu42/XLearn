@@ -1,0 +1,330 @@
+# openapi/paths/reports.yaml — Tag Reports (UC-21). Served by Core API (module reports).
+openapi: 3.1.0
+info: { title: 'Xlearn API — Reports', version: 1.0.0 }
+paths: {}
+components:
+  parameters:
+    DepartmentId: { name: departmentId, in: query, description: 'Phòng ban, gồm cả các phòng ban bên dưới', schema: { type: string, format: uuid } }
+    EnrollmentType: { name: type, in: query, schema: { type: string, enum: [SELF, ASSIGNED] } }
+    From: { name: from, in: query, description: 'Tham gia từ ngày (ngày Việt Nam, tính cả ngày này)', schema: { type: string, format: date } }
+    To: { name: to, in: query, description: 'Tham gia đến ngày (tính cả ngày này)', schema: { type: string, format: date } }
+  pathItems:
+    courseReport:
+      parameters:
+        - { $ref: '../common.yaml#/components/parameters/CourseId' }
+      get:
+        tags: [Reports]
+        operationId: getCourseReport
+        summary: 'Báo cáo khóa — Tổng quan (Figma 351:19203)'
+        description: 'Người được tính: ghi danh chưa bị gỡ, khớp bộ lọc. Điểm quiz trung bình (thang 10) trên các lượt đã nộp. Tỉ lệ đúng theo topic gộp quiz và câu hỏi giữa video, không tính câu bỏ qua. questions: tối đa 10 câu có tỉ lệ sai hoặc bỏ qua cao nhất. warnings: quiz có lượt bị rút thiếu câu (UC-21 2b). Chủ khóa, giảng viên được mời, Admin; khóa khác 404.'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-21]
+        parameters:
+          - { $ref: '#/components/parameters/DepartmentId' }
+          - { $ref: '#/components/parameters/EnrollmentType' }
+          - { $ref: '#/components/parameters/From' }
+          - { $ref: '#/components/parameters/To' }
+        responses:
+          '200':
+            description: Tổng quan
+            content: { application/json: { schema: { $ref: '#/components/schemas/CourseOverview' } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    complianceReport:
+      parameters:
+        - { $ref: '../common.yaml#/components/parameters/CourseId' }
+      get:
+        tags: [Reports]
+        operationId: getComplianceReport
+        summary: 'Báo cáo tuân thủ của người được chỉ định (UC-21 2a, Figma 351:19651)'
+        description: 'Chỉ ghi danh ASSIGNED chưa bị gỡ; bộ lọc type không áp dụng. NOT_COMPLETED gồm cả người quá hạn. Phân trang theo số trang (bảng báo cáo sắp theo hạn).'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-21]
+        parameters:
+          - { $ref: '#/components/parameters/DepartmentId' }
+          - { $ref: '#/components/parameters/From' }
+          - { $ref: '#/components/parameters/To' }
+          - { name: state, in: query, schema: { type: string, enum: [OVERDUE, NOT_COMPLETED, COMPLETED], default: OVERDUE } }
+          - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
+          - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        responses:
+          '200':
+            description: Tuân thủ
+            content: { application/json: { schema: { $ref: '#/components/schemas/ComplianceReport' } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    learnerReport:
+      parameters:
+        - { $ref: '../common.yaml#/components/parameters/CourseId' }
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      get:
+        tags: [Reports]
+        operationId: getLearnerReport
+        summary: 'Chi tiết một người học trong khóa (UC-21 bước 4, Figma 351:20106)'
+        description: 'Cả người đã bị gỡ. Điểm kỳ thi hiện cho giảng viên dù chưa công bố. Người không ghi danh khóa: 404.'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-21]
+        responses:
+          '200':
+            description: Chi tiết
+            content: { application/json: { schema: { $ref: '#/components/schemas/LearnerReport' } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    courseReportExport:
+      parameters:
+        - { $ref: '../common.yaml#/components/parameters/CourseId' }
+      get:
+        tags: [Reports]
+        operationId: exportCourseReport
+        summary: 'Xuất Excel báo cáo khóa (UC-21 bước 5)'
+        description: 'Ba sheet: Người học (mỗi người được tính một dòng), Theo bài, Theo topic. Ghi audit report.export (dữ liệu cá nhân).'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-21]
+        parameters:
+          - { $ref: '#/components/parameters/DepartmentId' }
+          - { $ref: '#/components/parameters/EnrollmentType' }
+          - { $ref: '#/components/parameters/From' }
+          - { $ref: '#/components/parameters/To' }
+        responses:
+          '200':
+            description: Tệp .xlsx
+            content: { application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+    courseLearnersExport:
+      parameters:
+        - { $ref: '../common.yaml#/components/parameters/CourseId' }
+      get:
+        tags: [Reports]
+        operationId: exportCourseLearners
+        summary: 'Xuất Excel danh sách người học của khóa (tab Người học, cùng bộ lọc)'
+        description: 'Ghi audit report.export (kind learners).'
+        x-roles: [INSTRUCTOR, ADMIN]
+        x-uc: [UC-15, UC-21]
+        parameters:
+          - { name: q, in: query, schema: { type: string, maxLength: 100 } }
+          - { name: state, in: query, schema: { type: string, enum: [ACTIVE, COMPLETED, OVERDUE, REMOVED] } }
+          - { $ref: '#/components/parameters/DepartmentId' }
+          - { $ref: '#/components/parameters/EnrollmentType' }
+        responses:
+          '200':
+            description: Tệp .xlsx
+            content: { application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+  schemas:
+    CourseOverview:
+      type: object
+      required: [stats, lessons, topics, questions, warnings, generatedAt]
+      properties:
+        stats:
+          type: object
+          required: [learners, assigned, selfEnrolled, completed, completedPct, quizAverage, quizCount, quizAttempts, examGraded, examPassedPct]
+          properties:
+            learners: { type: integer }
+            assigned: { type: integer }
+            selfEnrolled: { type: integer }
+            completed: { type: integer }
+            completedPct: { type: number }
+            quizAverage: { type: [number, 'null'], description: Thang 10 }
+            quizCount: { type: integer }
+            quizAttempts: { type: integer }
+            examGraded: { type: integer, description: Số người có lượt thi đã chấm }
+            examPassedPct: { type: [number, 'null'] }
+        lessons:
+          type: array
+          items:
+            type: object
+            required: [lessonId, title, type, completed, completedPct]
+            properties:
+              lessonId: { type: string, format: uuid }
+              title: { type: string }
+              type: { $ref: './courses.yaml#/components/schemas/LessonType' }
+              completed: { type: integer }
+              completedPct: { type: number }
+        topics:
+          type: array
+          items:
+            type: object
+            required: [topicId, name, answers, correctPct]
+            properties:
+              topicId: { type: string, format: uuid }
+              name: { type: string }
+              answers: { type: integer }
+              correctPct: { type: number }
+        questions:
+          type: array
+          items:
+            type: object
+            required: [questionId, stem, source, lessonId, lessonTitle, atMs, answers, wrongPct, skippedPct]
+            properties:
+              questionId: { type: string, format: uuid }
+              stem: { type: string }
+              source: { type: string, enum: [IN_VIDEO, QUIZ] }
+              lessonId: { type: string, format: uuid }
+              lessonTitle: { type: string }
+              atMs: { type: [integer, 'null'] }
+              answers: { type: integer }
+              wrongPct: { type: number }
+              skippedPct: { type: number }
+        warnings:
+          type: array
+          items:
+            type: object
+            required: [lessonId, title, attempts]
+            properties:
+              lessonId: { type: string, format: uuid }
+              title: { type: string }
+              attempts: { type: integer }
+        generatedAt: { type: string, format: date-time }
+    ComplianceReport:
+      type: object
+      required: [stats, departments, counts, items, totalCount, generatedAt]
+      properties:
+        stats:
+          type: object
+          required: [assigned, withDue, withoutDue, completed, onTrack, overdue, nearestDue]
+          properties:
+            assigned: { type: integer }
+            withDue: { type: integer }
+            withoutDue: { type: integer }
+            completed: { type: integer }
+            onTrack: { type: integer }
+            overdue: { type: integer }
+            nearestDue: { type: [string, 'null'], format: date }
+        departments:
+          type: array
+          items:
+            type: object
+            required: [departmentId, name, assigned, completedPct]
+            properties:
+              departmentId: { type: [string, 'null'], format: uuid }
+              name: { type: [string, 'null'] }
+              assigned: { type: integer }
+              completedPct: { type: number }
+        counts:
+          type: object
+          required: [overdue, notCompleted, completed]
+          properties:
+            overdue: { type: integer }
+            notCompleted: { type: integer }
+            completed: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            required: [enrollmentId, userId, fullName, email, departmentName, dueDate, overdueDays, progressPct, completedAt]
+            properties:
+              enrollmentId: { type: string, format: uuid }
+              userId: { type: string, format: uuid }
+              fullName: { type: string }
+              email: { type: string }
+              departmentName: { type: [string, 'null'] }
+              dueDate: { type: [string, 'null'], format: date }
+              overdueDays: { type: [integer, 'null'] }
+              progressPct: { type: number }
+              completedAt: { type: [string, 'null'], format: date-time }
+        totalCount: { type: integer }
+        generatedAt: { type: string, format: date-time }
+    LearnerReport:
+      type: object
+      required: [learner, enrollment, quizAverage, lessons, exams, certificates]
+      properties:
+        learner:
+          type: object
+          required: [userId, fullName, email, employeeCode, departmentName]
+          properties:
+            userId: { type: string, format: uuid }
+            fullName: { type: string }
+            email: { type: string }
+            employeeCode: { type: [string, 'null'] }
+            departmentName: { type: [string, 'null'] }
+        enrollment:
+          type: object
+          required: [enrollmentId, type, status, enrolledAt, dueDate, overdueDays, completedAt, progressPct, requiredDone, requiredTotal]
+          properties:
+            enrollmentId: { type: string, format: uuid }
+            type: { type: string, enum: [SELF, ASSIGNED] }
+            status: { type: string, enum: [ACTIVE, COMPLETED, REMOVED] }
+            enrolledAt: { type: string, format: date-time }
+            dueDate: { type: [string, 'null'], format: date }
+            overdueDays: { type: [integer, 'null'] }
+            completedAt: { type: [string, 'null'], format: date-time }
+            progressPct: { type: number }
+            requiredDone: { type: integer }
+            requiredTotal: { type: integer }
+        quizAverage: { type: [number, 'null'], description: 'Lượt cao nhất của mỗi quiz, thang 10, lấy trung bình' }
+        lessons:
+          type: array
+          items:
+            type: object
+            required: [lessonId, title, type, isRequired, status, completedAt, lastAt, checkpoints, quizAttempts]
+            properties:
+              lessonId: { type: string, format: uuid }
+              title: { type: string }
+              type: { $ref: './courses.yaml#/components/schemas/LessonType' }
+              isRequired: { type: boolean }
+              status: { type: string, enum: [NOT_STARTED, IN_PROGRESS, COMPLETED] }
+              completedAt: { type: [string, 'null'], format: date-time }
+              lastAt: { type: [string, 'null'], format: date-time }
+              checkpoints:
+                type: [object, 'null']
+                required: [correct, total]
+                properties:
+                  correct: { type: integer }
+                  total: { type: integer }
+              quizAttempts:
+                type: array
+                items:
+                  type: object
+                  required: [attemptNo, status, score, maxScore, passed]
+                  properties:
+                    attemptNo: { type: integer }
+                    status: { type: string, enum: [IN_PROGRESS, SUBMITTED] }
+                    score: { type: [number, 'null'] }
+                    maxScore: { type: number }
+                    passed: { type: [boolean, 'null'] }
+        exams:
+          type: array
+          items:
+            type: object
+            required: [examId, title, attempts]
+            properties:
+              examId: { type: string, format: uuid }
+              title: { type: string }
+              attempts:
+                type: array
+                items:
+                  type: object
+                  required: [attemptId, attemptNo, status, submittedAt, score, maxScore, passed]
+                  properties:
+                    attemptId: { type: string, format: uuid }
+                    attemptNo: { type: integer }
+                    status: { type: string, enum: [IN_PROGRESS, SUBMITTED, PENDING_GRADING, GRADED] }
+                    submittedAt: { type: [string, 'null'], format: date-time }
+                    score: { type: [number, 'null'] }
+                    maxScore: { type: [number, 'null'] }
+                    passed: { type: [boolean, 'null'] }
+        certificates:
+          type: array
+          description: Chứng chỉ của người học cho khóa và các kỳ thi của khóa, cả đã thu hồi
+          items:
+            type: object
+            required: [id, title, fromExam, issuedAt, expiresAt, state, revokedReason, canManage]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              fromExam: { type: boolean }
+              issuedAt: { type: string, format: date-time }
+              expiresAt: { type: [string, 'null'], format: date-time }
+              state: { type: string, enum: [ACTIVE, EXPIRING, EXPIRED, REVOKED] }
+              revokedReason: { type: [string, 'null'] }
+              canManage: { type: boolean, description: 'Người gọi thu hồi, gia hạn được' }

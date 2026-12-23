@@ -21,6 +21,11 @@ def _sessionmaker() -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(get_engine(), expire_on_commit=False)
 
 
+def session_factory() -> async_sessionmaker[AsyncSession]:
+    """For the Core Worker's jobs, which open their own sessions."""
+    return _sessionmaker()
+
+
 async def get_session() -> AsyncIterator[AsyncSession]:
     """FastAPI dependency: one session per request. Services commit explicitly."""
     async with _sessionmaker()() as session:

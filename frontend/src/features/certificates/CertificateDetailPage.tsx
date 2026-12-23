@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Check, ChevronRight, Download, Shield, ShieldCheck } from 'lucide-react'
+import { Check, ChevronRight, Download, Shield, ShieldCheck, ShieldOff } from 'lucide-react'
 
 import { BookIcon } from '@/components/app/BookIcon'
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { Pill } from '@/components/app/course/Pill'
 import { EmptyState } from '@/components/app/EmptyState'
 import { SidebarIcon } from '@/components/app/SidebarIcon'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { CertificateActions } from '@/features/certificate-admin/CertificateActions'
 import { formatPoints } from '@/features/exam/format'
 import { ApiError } from '@/lib/problem'
 import { cn } from '@/lib/utils'
@@ -76,6 +78,16 @@ export function CertificateDetailPage({ certificateId }: { certificateId: string
         </div>
         <Actions cert={cert} />
       </header>
+      {cert.revoked ? (
+        <Alert variant="warning" role="note" className="mb-6">
+          <ShieldOff />
+          <AlertDescription className="text-[13px] leading-5">
+            Chứng chỉ đã bị thu hồi ngày {formatDate(cert.revoked.at)}
+            {cert.revoked.reason ? ` · Lý do: ${cert.revoked.reason}` : ''}. Người nhận không còn
+            thấy chứng chỉ này.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section
           aria-label="Xem trước chứng chỉ"
@@ -151,6 +163,16 @@ function Actions({ cert }: { cert: CertificateDetail }) {
           {download.isPending ? 'Đang tạo PDF…' : 'Tải PDF'}
           <Download aria-hidden />
         </Button>
+        {cert.canManage && !cert.revoked ? (
+          <CertificateActions
+            certificate={{
+              id: cert.id,
+              title: cert.title,
+              holderName: cert.holderName,
+              expiresAt: cert.expiresAt,
+            }}
+          />
+        ) : null}
       </div>
       <p role="status" className="text-[13px] leading-5 text-primary-700 empty:hidden">
         {note}

@@ -121,7 +121,7 @@ export function QuizIntro({ course, lesson }: { course: CourseDetail; lesson: Le
 
       <LessonNav
         course={course}
-        lessonId={lesson.id}
+        lessonId={lesson.id} attachments={lesson.attachments}
         completed={outline?.progressStatus === 'COMPLETED' || lesson.progressStatus === 'COMPLETED'}
       />
     </div>

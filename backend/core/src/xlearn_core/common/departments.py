@@ -10,14 +10,14 @@ from sqlalchemy import Select, select
 from xlearn_core.common.db.models.core import Department, User
 
 
-def own_and_above(user_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
+def own_and_above(user_id: uuid.UUID, name: str = "own_and_above") -> Select[tuple[uuid.UUID]]:
     """Ids of the user's department and every one above it: the departments whose
-    targeting reaches the user."""
+    targeting reaches the user. ``name`` keeps two of them apart in one statement."""
     own = (
         select(Department.id, Department.parent_id)
         .join(User, User.department_id == Department.id)
         .where(User.id == user_id)
-        .cte("own_and_above", recursive=True)
+        .cte(name, recursive=True)
     )
     # UNION, not UNION ALL: a cycle in the department tree must not loop forever.
     tree = own.union(
