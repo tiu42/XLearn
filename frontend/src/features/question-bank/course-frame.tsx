@@ -2,7 +2,6 @@ import { Link } from '@tanstack/react-router'
 
 import type { AuthoringCourse } from '@/features/authoring/api'
 import { CourseHeader } from '@/features/authoring/CourseHeader'
-import { CourseTabs } from '@/features/authoring/CourseTabs'
 
 import { ListLink, type BankFrame } from './place'
 
@@ -12,12 +11,7 @@ export function courseFrame(course: AuthoringCourse): BankFrame {
   return {
     place,
     bank: { kind: 'course', id: course.id },
-    header: (actions) => (
-      <>
-        <CourseHeader course={course}>{actions}</CourseHeader>
-        <CourseTabs courseId={course.id} learnerCount={course.learnerCount} />
-      </>
-    ),
+    header: (actions) => <CourseHeader course={course}>{actions}</CourseHeader>,
     crumbs: [
       <Link to="/teach/courses">Khóa học của tôi</Link>,
       <ListLink place={place}>{course.title}</ListLink>,

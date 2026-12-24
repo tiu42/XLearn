@@ -14,11 +14,8 @@ import {
   formatInstructors,
   LEVEL_LABEL,
   vnDay,
-  type EnrollmentType,
 } from '@/components/app/course/format'
 import {
-  FilterButton,
-  FilterGroup,
   SearchBox,
   Toolbar,
   ViewSwitch,
@@ -36,11 +33,6 @@ const TABS = [
   { status: 'NOT_STARTED', label: 'Chưa bắt đầu', count: 'notStarted' },
   { status: 'COMPLETED', label: 'Hoàn thành', count: 'completed' },
 ] as const
-
-const TYPES: { value: EnrollmentType; label: string }[] = [
-  { value: 'SELF', label: 'Tự đăng ký' },
-  { value: 'ASSIGNED', label: 'Chỉ định' },
-]
 
 function toItem(row: EnrollmentRow): CourseItem {
   const completed = row.learningStatus === 'COMPLETED'
@@ -90,7 +82,6 @@ export function MyCoursesPage({ search, onSearchChange }: MyCoursesPageProps) {
     myEnrollmentsQuery({
       q: search.q,
       status: search.status,
-      type: search.type,
       limit: PAGE_SIZE,
       cursor: pager.cursor,
     }),
@@ -100,7 +91,7 @@ export function MyCoursesPage({ search, onSearchChange }: MyCoursesPageProps) {
   )
 
   // No course at all: Figma shows neither tabs nor search.
-  if (!search.q && !search.type && !query.isPlaceholderData && query.data?.counts.all === 0) {
+  if (!search.q && !query.isPlaceholderData && query.data?.counts.all === 0) {
     return (
       <>
         {header}
@@ -147,17 +138,6 @@ export function MyCoursesPage({ search, onSearchChange }: MyCoursesPageProps) {
           placeholder="Tìm trong khóa học của tôi…"
           onChange={(q) => onSearchChange({ q: q || undefined })}
         />
-        <FilterButton
-          activeCount={search.type ? 1 : 0}
-          onClear={() => onSearchChange({ type: undefined })}
-        >
-          <FilterGroup
-            label="Loại tham gia"
-            options={TYPES}
-            value={search.type}
-            onChange={(type) => onSearchChange({ type })}
-          />
-        </FilterButton>
         <ViewSwitch
           view={view}
           onChange={(v) => onSearchChange({ view: v === 'list' ? 'list' : undefined })}
@@ -173,17 +153,17 @@ export function MyCoursesPage({ search, onSearchChange }: MyCoursesPageProps) {
         empty={
           <EmptyState
             title="Không tìm thấy khóa học phù hợp"
-            description="Thử từ khóa khác hoặc bỏ bớt bộ lọc trạng thái, loại tham gia."
+            description="Thử từ khóa khác hoặc chọn trạng thái học khác."
             action={
               <Button
                 variant="outline"
                 size="m"
                 className="bg-surface"
                 onClick={() =>
-                  onSearchChange({ q: undefined, status: undefined, type: undefined })
+                  onSearchChange({ q: undefined, status: undefined })
                 }
               >
-                Xóa bộ lọc
+                Xem tất cả
               </Button>
             }
           />

@@ -3,11 +3,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { loadExam } from '@/features/exam-authoring/api'
 import { AttemptsPage } from '@/features/exam-authoring/AttemptsPage'
 import { ExamSkeleton } from '@/features/exam-authoring/ExamPage'
-import { parseCandidatesSearch } from '@/features/exam-authoring/search'
+import { parseAttemptsSearch } from '@/features/exam-authoring/search'
 
 // SCR-I12 (UC-20), tab "Bài làm & chấm".
 export const Route = createFileRoute('/teach/exams/$examId/attempts/')({
-  validateSearch: parseCandidatesSearch,
+  validateSearch: parseAttemptsSearch,
   loader: {
     staleReloadMode: 'blocking',
     handler: ({ context, params }) => loadExam(context.queryClient, params.examId),

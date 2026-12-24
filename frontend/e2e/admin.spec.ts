@@ -11,9 +11,14 @@ test('an admin lands in the admin space and lists every certificate', async ({ p
   await expect(page.getByRole('region', { name: 'Danh sách chứng chỉ' })).toBeVisible()
 })
 
-test('an instructor opens the reports of their courses', async ({ page }) => {
+test('an instructor opens the report of a course', async ({ page }) => {
   await signIn(page, 'instructor@x.internal')
   await expect(page).toHaveURL(/\/teach/)
-  await page.getByRole('link', { name: 'Báo cáo' }).first().click()
-  await expect(page).toHaveURL(/\/teach\/reports/)
+  await page.getByRole('link', { name: 'Khóa học của tôi' }).first().click()
+  await page.locator('main a[href*="/teach/courses/"]:not([href$="/new"])').first().click()
+  await page
+    .getByRole('navigation', { name: 'Các trang của khóa học' })
+    .getByRole('link', { name: 'Báo cáo' })
+    .click()
+  await expect(page).toHaveURL(/\/teach\/courses\/[0-9a-f-]+\/report/)
 })

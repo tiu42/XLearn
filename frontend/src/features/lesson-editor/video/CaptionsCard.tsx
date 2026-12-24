@@ -106,7 +106,7 @@ export function CaptionsCard({ lesson, initial }: { lesson: AuthoringLesson; ini
         }}
       />
       {problem ? (
-        <Alert variant="warning">
+        <Alert variant="warning" onDismiss={() => setProblem(null)}>
           <AlertDescription className="text-[13px] leading-5">{problem}</AlertDescription>
         </Alert>
       ) : null}

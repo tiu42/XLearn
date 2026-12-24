@@ -592,7 +592,7 @@ export interface paths {
         head?: never;
         /**
          * Sửa thông tin khóa
-         * @description Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ngay (quyết định 21/12/2026). departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN. selfEnrollEnabled, selfEnrollScope, departmentIds, issuesCertificate, certificateValidityMonths chỉ người phụ trách đổi được (22/12/2026): người dạy gửi giá trị khác hiện tại trả 403 NOT_COURSE_OWNER, gửi lại đúng giá trị cũ thì không sao.
+         * @description Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ở lần xuất bản tới (24/12/2026), trừ các trường chỉ người phụ trách đổi được thì có hiệu lực ngay. 409 PUBLISH_REQUEST_PENDING khi đang chờ duyệt. departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN. selfEnrollEnabled, selfEnrollScope, departmentIds, issuesCertificate, certificateValidityMonths chỉ người phụ trách đổi được (22/12/2026): người dạy gửi giá trị khác hiện tại trả 403 NOT_COURSE_OWNER, gửi lại đúng giá trị cũ thì không sao.
          */
         patch: operations["updateCourse"];
         trace?: never;
@@ -609,7 +609,7 @@ export interface paths {
         get?: never;
         /**
          * Đặt tài liệu của khóa (tab Tài liệu)
-         * @description Một phần thông tin khóa: người được mời cũng sửa được, tới người học ngay. Lưu riêng: không cần If-Match, không đổi ETag của khóa.
+         * @description Một phần thông tin khóa: người được mời cũng sửa được, khóa đã xuất bản thì chờ lần xuất bản tới (24/12/2026). Lưu riêng: không cần If-Match, không đổi ETag của khóa. 409 PUBLISH_REQUEST_PENDING khi đang chờ duyệt.
          */
         put: operations["setCourseAttachments"];
         post?: never;
@@ -631,7 +631,7 @@ export interface paths {
         get?: never;
         /**
          * Đặt ảnh bìa
-         * @description Thân request là chính tệp ảnh (JPEG, PNG, WebP; tối đa 5 MB; tối thiểu 1280×720). Hệ thống cắt giữa về 16:9 và lưu WebP 1280×720. Lỗi 422: COVER_UNREADABLE, COVER_TOO_SMALL.
+         * @description Thân request là chính tệp ảnh (JPEG, PNG, WebP; tối đa 5 MB; tối thiểu 1280×720). Hệ thống cắt giữa về 16:9 và lưu WebP 1280×720. Khóa đã xuất bản thì chờ lần xuất bản tới. Lỗi 422: COVER_UNREADABLE, COVER_TOO_SMALL.
          */
         put: operations["setCourseCover"];
         post?: never;
@@ -653,7 +653,7 @@ export interface paths {
         };
         /**
          * Kiểm tra trước khi xuất bản (UC-15 6a)
-         * @description Bổ sung ngoài 8.9: cùng cách kiểm tra với publishCourse, trên bản mới nhất của từng bài (bản nháp nếu có), kèm chi tiết để hiển thị. issues chặn xuất bản; skipped là lỗi của bài tùy chọn, không chặn: bài đó giữ nguyên trạng thái, bản nháp của nó chưa đến người học.
+         * @description Bổ sung ngoài 8.9: cùng cách kiểm tra với publishCourse, trên bản mới nhất của từng bài (bản nháp nếu có), kèm chi tiết để hiển thị. issues chặn xuất bản; skipped là lỗi của bài tùy chọn, không chặn: bài đó giữ nguyên trạng thái, bản nháp của nó chưa đến người học. changes: những gì người học sẽ thấy khác đi khi xuất bản lại (24/12/2026).
          */
         get: operations["checkCoursePublishing"];
         put?: never;
@@ -677,7 +677,7 @@ export interface paths {
         put?: never;
         /**
          * Xuất bản hoặc xuất bản lại khóa (UC-15 bước 6, 6a, 6b)
-         * @description Chỉ người phụ trách (403 NOT_COURSE_OWNER, 22/12/2026); người dạy gửi yêu cầu duyệt (requestCoursePublishing). Yêu cầu đang chờ được duyệt luôn. Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.
+         * @description Chỉ người phụ trách (403 NOT_COURSE_OWNER, 22/12/2026); người dạy gửi yêu cầu duyệt (requestCoursePublishing). Yêu cầu đang chờ được duyệt luôn. Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: chương và bài (thứ tự, tên, cài đặt, bài bị xóa), thông tin khóa, tài liệu, văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.
          */
         post: operations["publishCourse"];
         delete?: never;
@@ -1154,7 +1154,7 @@ export interface paths {
         head?: never;
         /**
          * Sửa cài đặt và nội dung bài
-         * @description Chỉ đổi các trường được gửi. Tên và cài đặt chung có hiệu lực ngay; body (chỉ bài TEXT), allowSeekForward và checkpoints (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này. checkpoints là cả danh sách mốc (UC-16 2b): video đã xử lý xong (409 VIDEO_NOT_READY), các mốc cách nhau ≥ 10 giây và nằm trong độ dài video (422 CHECKPOINT_TOO_CLOSE / CHECKPOINT_OUT_OF_RANGE), mỗi câu một mốc (422 QUESTION_ALREADY_USED), câu của khóa, APPROVED, không chỉ dành cho kỳ thi (422 QUESTION_NOT_ELIGIBLE).
+         * @description Chỉ đổi các trường được gửi. Khóa đã xuất bản thì mọi thay đổi chờ lần xuất bản sau, kể cả tên và cài đặt chung (24/12/2026). body (chỉ bài TEXT), allowSeekForward và checkpoints (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này. checkpoints là cả danh sách mốc (UC-16 2b): video đã xử lý xong (409 VIDEO_NOT_READY), các mốc cách nhau ≥ 10 giây và nằm trong độ dài video (422 CHECKPOINT_TOO_CLOSE / CHECKPOINT_OUT_OF_RANGE), mỗi câu một mốc (422 QUESTION_ALREADY_USED), câu của khóa, APPROVED, không chỉ dành cho kỳ thi (422 QUESTION_NOT_ELIGIBLE).
          */
         patch: operations["updateLesson"];
         trace?: never;
@@ -1238,7 +1238,7 @@ export interface paths {
         get?: never;
         /**
          * Đặt tệp đính kèm của bài (UC-16 bước 2)
-         * @description Lưu riêng, tới người học ngay (không có bản nháp). Không cần If-Match, không đổi ETag của bài. 409 PUBLISH_REQUEST_PENDING khi khóa đang chờ duyệt xuất bản.
+         * @description Lưu riêng; bài đã xuất bản thì chờ lần xuất bản tới (24/12/2026). Không cần If-Match, không đổi ETag của bài. 409 PUBLISH_REQUEST_PENDING khi khóa đang chờ duyệt xuất bản.
          */
         put: operations["setLessonAttachments"];
         post?: never;
@@ -1435,32 +1435,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Báo cáo khóa — Tổng quan (Figma 351:19203)
-         * @description Người được tính: ghi danh chưa bị gỡ, khớp bộ lọc. Điểm quiz trung bình (thang 10) trên các lượt đã nộp. Tỉ lệ đúng theo topic gộp quiz và câu hỏi giữa video, không tính câu bỏ qua. questions: tối đa 10 câu có tỉ lệ sai hoặc bỏ qua cao nhất. warnings: quiz có lượt bị rút thiếu câu (UC-21 2b). Chủ khóa, giảng viên được mời, Admin; khóa khác 404.
+         * Báo cáo khóa học
+         * @description Thay trang Tổng quan và Tuân thủ (24/12/2026). Người được tính: ghi danh chưa bị gỡ, khớp bộ lọc. states: mỗi người thuộc đúng một nhóm, như tab Người học. departments: người thuộc chính phòng ban đó, chậm nhất trước. stuckLessons: tối đa 5 bài, tính theo bài bắt buộc đầu tiên chưa xong của người đã bắt đầu mà chưa hoàn thành. questions: tối đa 5 câu có tỉ lệ sai cao nhất, từ 5 lượt trả lời trở lên, không tính bỏ qua. warnings: quiz có lượt bị rút thiếu câu (UC-21 2b). Chủ khóa, giảng viên được mời, Admin; khóa khác 404.
          */
         get: operations["getCourseReport"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/reports/courses/{courseId}/compliance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                courseId: components["parameters"]["CourseId"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Báo cáo tuân thủ của người được chỉ định (UC-21 2a, Figma 351:19651)
-         * @description Chỉ ghi danh ASSIGNED chưa bị gỡ; bộ lọc type không áp dụng. NOT_COMPLETED gồm cả người quá hạn. Phân trang theo số trang (bảng báo cáo sắp theo hạn).
-         */
-        get: operations["getComplianceReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1536,6 +1514,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trang chủ không gian Học tập (SCR-L01)
+         * @description resume: khóa học gần nhất còn dở (chưa mở khóa nào thì khóa gấp nhất) và bài học tiếp. todo: các khóa chưa hoàn thành còn lại, gấp nhất trước, tối đa 5. exams: kỳ thi còn làm được rồi kỳ thi sắp mở, tối đa 4. suggestions: khóa mới nhất tự đăng ký được mà người học chưa từng tham gia; không dùng AI.
+         */
+        get: operations["getLearnerHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teaching/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trang chủ không gian Giảng dạy (SCR-I01)
+         * @description Khóa và kỳ thi người gọi phụ trách hoặc được mời; Admin thấy tất cả. tasks: việc đang chờ người gọi, theo thứ tự của TeachingTaskKind, tối đa 20 (taskCount là tổng). courses: khóa đã xuất bản có người học, nhiều người quá hạn trước, tối đa 6. exams: đang mở rồi sắp mở, tối đa 5.
+         */
+        get: operations["getTeachingHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tổng quan không gian Quản trị (SCR-A01)
+         * @description Chỉ số liệu vận hành, không có số liệu đào tạo. logins: 14 ngày gần nhất theo ngày Việt Nam. locked: tài khoản đang bị khóa tạm vì sai mật khẩu. activity: 8 thao tác quản trị gần nhất trong ops.audit_logs.
+         */
+        get: operations["getAdminOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/notifications": {
         parameters: {
             query?: never;
@@ -1545,7 +1583,7 @@ export interface paths {
         };
         /**
          * Thông báo của tôi (Figma 318:15268), mới nhất trước
-         * @description Mọi người dùng đã đăng nhập. unread=true chỉ trả thông báo chưa đọc; unreadCount luôn đếm mọi thông báo chưa đọc. Loại: COURSE_ASSIGNED (được chỉ định khóa, UC-15 bước 7), COURSE_DUE_SOON (Core Worker nhắc 7 ngày và ngày cuối trước hạn), COURSE_MESSAGE (giảng viên "Gửi thông báo"), CERTIFICATE_ISSUED. link là đường dẫn trong web.
+         * @description Mọi người dùng đã đăng nhập. unread=true chỉ trả thông báo chưa đọc; unreadCount đếm mọi thông báo chưa đọc của space. space theo loại thông báo: TEACH = các loại cho người đào tạo, LEARN = các loại còn lại, bỏ trống = tất cả. Loại của LEARN: COURSE_ASSIGNED (được chỉ định khóa, UC-15 bước 7), COURSE_DUE_SOON (Core Worker nhắc 7 ngày và ngày cuối trước hạn), COURSE_MESSAGE (giảng viên "Gửi thông báo"), CERTIFICATE_ISSUED, CERTIFICATE_REVOKED, CERTIFICATE_RENEWED. Loại của TEACH: COURSE_INSTRUCTOR_ADDED, COURSE_OWNER_CHANGED, EXAM_INSTRUCTOR_ADDED, EXAM_OWNER_CHANGED (kỳ thi không thuộc khóa), PUBLISH_REQUESTED (gửi chủ khóa, body liệt kê những gì sẽ thay đổi), PUBLISH_WITHDRAWN, PUBLISH_APPROVED, PUBLISH_REJECTED (gửi người yêu cầu). link là đường dẫn trong web.
          */
         get: operations["listMyNotifications"];
         put?: never;
@@ -1565,7 +1603,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Đánh dấu tất cả đã đọc (không có trong 8.x; nút của Figma) */
+        /**
+         * Đánh dấu tất cả đã đọc (không có trong 8.x; nút của Figma)
+         * @description Chỉ của space khi có, bỏ trống = tất cả.
+         */
         post: operations["markAllNotificationsRead"];
         delete?: never;
         options?: never;
@@ -2293,7 +2334,7 @@ export interface paths {
         };
         /**
          * Thí sinh và lượt làm của họ (UC-20 bước 6)
-         * @description Mỗi dòng một thí sinh, kể cả người chưa làm và người đã làm nhưng không còn là thí sinh. Người chờ chấm trước, rồi người bắt đầu gần nhất, rồi người chưa làm. Lượt hết giờ được nộp trước. score theo gradingMethod.
+         * @description Mỗi dòng một thí sinh, kể cả người chưa làm và người đã làm nhưng không còn là thí sinh. Người chờ chấm trước, rồi người bắt đầu gần nhất, rồi người chưa làm. Lượt hết giờ được nộp trước. score theo gradingMethod. Với perAttempt=true, mỗi dòng một lượt làm (trường attempt; state là của lượt đó), không có người chưa làm; totalCount và counts đếm theo dòng.
          */
         get: operations["listExamAttempts"];
         put?: never;
@@ -2697,6 +2738,29 @@ export interface paths {
          */
         post: operations["unarchiveExam"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exams/{examId}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Đặt ảnh bìa kỳ thi
+         * @description Bổ sung ngoài 8.17 (24/12/2026). Thân request là chính tệp ảnh, quy tắc như ảnh bìa khóa học (JPEG, PNG, WebP; tối đa 5 MB; tối thiểu 1280×720; cắt giữa về 16:9). Chỉ quản lý đào tạo phụ trách kỳ thi (403 NOT_EXAM_OWNER). Lỗi 409: EXAM_ARCHIVED. Lỗi 422: COVER_UNREADABLE, COVER_TOO_SMALL.
+         */
+        put: operations["setExamCover"];
+        post?: never;
+        /** Bỏ ảnh bìa riêng, dùng ảnh của khóa học hoặc ảnh mặc định */
+        delete: operations["removeExamCover"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3298,7 +3362,7 @@ export interface components {
             myRole: components["schemas"]["CourseRole"];
             /** @description Yêu cầu xuất bản gần nhất, bất kể kết quả; null khi chưa từng có */
             publishRequest: components["schemas"]["PublishRequest"] | null;
-            /** @description Tài liệu của khóa; tới người học ngay khi lưu */
+            /** @description Tài liệu của khóa, bản mới nhất; tới người học khi xuất bản */
             attachments: components["schemas"]["Attachment"][];
         };
         CourseInstructorRef: {
@@ -3454,11 +3518,31 @@ export interface components {
             needed: number | null;
             available: number | null;
         };
+        PublishChange: {
+            /** @enum {string} */
+            kind: "COURSE_INFO" | "MODULE_RENAMED" | "MODULE_MOVED" | "LESSON_ADDED" | "LESSON_REMOVED" | "LESSON_RENAMED" | "LESSON_MOVED" | "LESSON_CONTENT" | "LESSON_SETTINGS";
+            /** @description Tên khóa, chương hoặc bài sau khi xuất bản */
+            title: string;
+            /** Format: uuid */
+            lessonId: string | null;
+            /** @description MODULE_RENAMED, LESSON_RENAMED */
+            previousTitle: string | null;
+            /** @description LESSON_ADDED; LESSON_MOVED sang chương khác */
+            moduleTitle: string | null;
+            /** @description LESSON_MOVED từ chương khác; null khi chỉ đổi thứ tự trong chương */
+            previousModuleTitle: string | null;
+            /** @description COURSE_INFO: title, code, shortDescription, description, categoryId, level, estimatedMinutes, completionRule, finalExamId, coverImageId, attachments. LESSON_SETTINGS: isRequired, estimatedMinutes, prerequisiteLessonId, attachments */
+            fields: string[];
+            /** @description LESSON_REMOVED: số người đã mở bài */
+            learnerCount: number | null;
+        };
         PublishCheck: {
             canPublish: boolean;
             issues: components["schemas"]["PublishIssue"][];
             /** @description Của bài tùy chọn: không chặn xuất bản */
             skipped: components["schemas"]["PublishIssue"][];
+            /** @description Rỗng với khóa chưa từng xuất bản */
+            changes: components["schemas"]["PublishChange"][];
         };
         /** @enum {string} */
         ContentStatus: "DRAFT" | "PUBLISHED" | "ARCHIVED";
@@ -3542,10 +3626,10 @@ export interface components {
             note: string;
         };
         /**
-         * @description OVERDUE cũng là ACTIVE
+         * @description ACTIVE = NOT_STARTED + IN_PROGRESS + OVERDUE (không trùng nhau)
          * @enum {string}
          */
-        LearnerState: "ACTIVE" | "COMPLETED" | "OVERDUE" | "REMOVED";
+        LearnerState: "ACTIVE" | "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "OVERDUE" | "REMOVED";
         CourseLearner: {
             enrollmentId: components["schemas"]["Uuid"];
             userId: components["schemas"]["Uuid"];
@@ -3558,6 +3642,8 @@ export interface components {
             /** Format: date */
             dueDate: string | null;
             dueState: components["schemas"]["DueState"];
+            /** @description Đang học nhưng chưa mở bài nào */
+            notStarted: boolean;
             enrolledAt: components["schemas"]["Timestamp"];
             completedAt: components["schemas"]["Timestamp"] | null;
             removedAt: components["schemas"]["Timestamp"] | null;
@@ -3569,6 +3655,10 @@ export interface components {
             active: number;
             /** @description Người đang học thuộc loại ASSIGNED */
             activeAssigned: number;
+            /** @description Chưa mở bài nào và chưa quá hạn */
+            notStarted: number;
+            /** @description Đã bắt đầu và chưa quá hạn */
+            inProgress: number;
             completed: number;
             overdue: number;
             removed: number;
@@ -4070,35 +4160,32 @@ export interface components {
             inProgress: number;
             completed: number;
         };
-        CourseOverview: {
-            stats: {
+        /** @description Mỗi người thuộc đúng một nhóm */
+        LearnerStates: {
+            completed: number;
+            inProgress: number;
+            /** @description Chưa mở bài nào và chưa quá hạn */
+            notStarted: number;
+            overdue: number;
+        };
+        CourseReport: {
+            learners: number;
+            states: components["schemas"]["LearnerStates"];
+            departments: {
+                /** Format: uuid */
+                departmentId: string | null;
+                name: string | null;
                 learners: number;
-                assigned: number;
-                selfEnrolled: number;
                 completed: number;
                 completedPct: number;
-                /** @description Thang 10 */
-                quizAverage: number | null;
-                quizCount: number;
-                quizAttempts: number;
-                /** @description Số người có lượt thi đã chấm */
-                examGraded: number;
-                examPassedPct: number | null;
-            };
-            lessons: {
+                overdue: number;
+            }[];
+            stuckLessons: {
                 /** Format: uuid */
                 lessonId: string;
                 title: string;
                 type: components["schemas"]["LessonType"];
-                completed: number;
-                completedPct: number;
-            }[];
-            topics: {
-                /** Format: uuid */
-                topicId: string;
-                name: string;
-                answers: number;
-                correctPct: number;
+                learners: number;
             }[];
             questions: {
                 /** Format: uuid */
@@ -4112,7 +4199,6 @@ export interface components {
                 atMs: number | null;
                 answers: number;
                 wrongPct: number;
-                skippedPct: number;
             }[];
             warnings: {
                 /** Format: uuid */
@@ -4120,48 +4206,6 @@ export interface components {
                 title: string;
                 attempts: number;
             }[];
-            /** Format: date-time */
-            generatedAt: string;
-        };
-        ComplianceReport: {
-            stats: {
-                assigned: number;
-                withDue: number;
-                withoutDue: number;
-                completed: number;
-                onTrack: number;
-                overdue: number;
-                /** Format: date */
-                nearestDue: string | null;
-            };
-            departments: {
-                /** Format: uuid */
-                departmentId: string | null;
-                name: string | null;
-                assigned: number;
-                completedPct: number;
-            }[];
-            counts: {
-                overdue: number;
-                notCompleted: number;
-                completed: number;
-            };
-            items: {
-                /** Format: uuid */
-                enrollmentId: string;
-                /** Format: uuid */
-                userId: string;
-                fullName: string;
-                email: string;
-                departmentName: string | null;
-                /** Format: date */
-                dueDate: string | null;
-                overdueDays: number | null;
-                progressPct: number;
-                /** Format: date-time */
-                completedAt: string | null;
-            }[];
-            totalCount: number;
             /** Format: date-time */
             generatedAt: string;
         };
@@ -4253,28 +4297,44 @@ export interface components {
                 canManage: boolean;
             }[];
         };
-        Notification: {
+        HomeLesson: {
             /** Format: uuid */
             id: string;
-            /** @description COURSE_ASSIGNED, COURSE_DUE_SOON, COURSE_MESSAGE, CERTIFICATE_ISSUED (có thể thêm loại mới) */
-            type: string;
             title: string;
-            body: string | null;
-            /** @description Đường dẫn trong web */
-            link: string | null;
-            /** Format: date-time */
-            readAt: string | null;
-            /** Format: date-time */
-            createdAt: string;
+            /** @enum {string} */
+            type: "VIDEO" | "TEXT" | "SLIDES" | "QUIZ";
+            estimatedMinutes: number | null;
         };
-        CourseMessageInput: {
+        HomeResume: {
+            enrollment: components["schemas"]["EnrollmentRow"];
+            lesson: components["schemas"]["HomeLesson"] | null;
+        };
+        /**
+         * @description Sắp diễn ra / Đang diễn ra / Đã diễn ra, theo openAt và closeAt
+         * @enum {string}
+         */
+        ExamState: "UPCOMING" | "ONGOING" | "ENDED";
+        MyExamRow: {
+            id: components["schemas"]["Uuid"];
             title: string;
-            body?: string | null;
-            /**
-             * @default ALL
-             * @enum {string}
-             */
-            audience: "ALL" | "NOT_COMPLETED" | "OVERDUE";
+            /** @description Mã khóa học; null khi kỳ thi độc lập */
+            courseCode: string | null;
+            state: components["schemas"]["ExamState"];
+            /** @description null: chưa có lịch, Instructor mở tay */
+            openAt: components["schemas"]["Timestamp"] | null;
+            /** @description null: mở tới khi Instructor đóng tay */
+            closeAt: components["schemas"]["Timestamp"] | null;
+            /** @description Đã cộng số phút gia hạn riêng cho người gọi */
+            durationMinutes: number;
+            /** @description Số câu cố định cộng số câu rút ngẫu nhiên */
+            questionCount: number;
+            /** @description Đã cộng số lượt cấp thêm riêng cho người gọi */
+            maxAttempts: number;
+            attemptsUsed: number;
+        };
+        HomeExam: components["schemas"]["MyExamRow"] & {
+            /** @description Đang có lượt làm dở */
+            taking: boolean;
         };
         /**
          * @description Theo expiresAt lúc gọi: EXPIRED khi đã qua, EXPIRING khi hết hạn trong ≤ 30 ngày, còn lại ACTIVE (kể cả vô thời hạn)
@@ -4296,6 +4356,149 @@ export interface components {
             /** @description null: vô thời hạn */
             expiresAt: components["schemas"]["Timestamp"] | null;
             state: components["schemas"]["CertificateState"];
+        };
+        LearnerHome: {
+            resume: components["schemas"]["HomeResume"] | null;
+            todo: components["schemas"]["EnrollmentRow"][];
+            /** @description Không tính khóa ở resume */
+            todoCount: number;
+            /** @description Tính cả khóa ở resume */
+            overdue: number;
+            /** @description Còn tối đa 7 ngày, tính cả khóa ở resume */
+            dueSoon: number;
+            exams: components["schemas"]["HomeExam"][];
+            certificates: components["schemas"]["MyCertificateRow"][];
+            certificateCount: number;
+            expiringCertificates: number;
+            suggestions: components["schemas"]["CourseCard"][];
+        };
+        /**
+         * @description APPROVE_COURSE: yêu cầu xuất bản chờ chủ khóa duyệt. GRADE_EXAM: bài chờ chấm tay. REQUEST_REJECTED: yêu cầu của chính người gọi bị từ chối, chưa gửi lại. PUBLISH_RESULTS: kỳ thi đã đóng, đã chấm xong, chưa công bố điểm (chủ kỳ thi). PUBLISH_CHANGES: khóa đã xuất bản có thay đổi người học chưa thấy.
+         * @enum {string}
+         */
+        TeachingTaskKind: "APPROVE_COURSE" | "GRADE_EXAM" | "REQUEST_REJECTED" | "PUBLISH_RESULTS" | "PUBLISH_CHANGES";
+        TeachingTask: {
+            kind: components["schemas"]["TeachingTaskKind"];
+            /**
+             * Format: uuid
+             * @description Khóa học hoặc kỳ thi
+             */
+            id: string;
+            title: string;
+            /** @description Số bài làm (kỳ thi) */
+            count: number | null;
+            /** @description Người gửi yêu cầu hoặc người từ chối */
+            person: string | null;
+            /** Format: date-time */
+            at: string | null;
+            isOwner: boolean;
+        };
+        TeachingCourse: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            code: string;
+            learners: number;
+            states: components["schemas"]["LearnerStates"];
+        };
+        /** @enum {string} */
+        AuthoringExamState: "DRAFT" | "UPCOMING" | "ONGOING" | "ENDED" | "ARCHIVED";
+        TeachingExam: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            courseCode: string | null;
+            state: components["schemas"]["AuthoringExamState"];
+            /** Format: date-time */
+            openAt: string | null;
+            /** Format: date-time */
+            closeAt: string | null;
+            candidates: number;
+            /** @description Số thí sinh đã nộp ít nhất một lượt */
+            submitted: number;
+        };
+        TeachingHome: {
+            published: number;
+            drafts: number;
+            tasks: components["schemas"]["TeachingTask"][];
+            taskCount: number;
+            courses: components["schemas"]["TeachingCourse"][];
+            exams: components["schemas"]["TeachingExam"][];
+        };
+        /** @description Trừ disabled, mọi số chỉ đếm tài khoản đang hoạt động. Một người có thể giữ nhiều vai trò. */
+        AccountFigures: {
+            active: number;
+            disabled: number;
+            learnersOnly: number;
+            instructors: number;
+            trainingManagers: number;
+            admins: number;
+            noDepartment: number;
+            neverSignedIn: number;
+        };
+        LoginDay: {
+            /** Format: date */
+            day: string;
+            /** @description Số người khác nhau đã đăng nhập */
+            users: number;
+            /** @description Số lần đăng nhập bị từ chối */
+            failed: number;
+        };
+        LockedAccount: {
+            /** Format: uuid */
+            userId: string;
+            fullName: string;
+            secondsLeft: number;
+        };
+        AdminActivity: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            actorName: string | null;
+            action: string;
+            entityType: string;
+            /** Format: uuid */
+            entityId: string | null;
+            /** @description Tên đối tượng bị thay đổi hoặc tên tệp nhập */
+            subject: string | null;
+        };
+        AdminOverview: {
+            accounts: components["schemas"]["AccountFigures"];
+            logins: components["schemas"]["LoginDay"][];
+            locked: components["schemas"]["LockedAccount"][];
+            certificateLayoutSet: boolean;
+            activity: components["schemas"]["AdminActivity"][];
+            /** Format: date-time */
+            generatedAt: string;
+        };
+        Notification: {
+            /** Format: uuid */
+            id: string;
+            /** @description Xem listMyNotifications (có thể thêm loại mới) */
+            type: string;
+            title: string;
+            body: string | null;
+            /** @description Đường dẫn trong web */
+            link: string | null;
+            /** Format: date-time */
+            readAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CourseMessageInput: {
+            title: string;
+            body?: string | null;
+            /**
+             * @default ALL
+             * @enum {string}
+             */
+            audience: "ALL" | "NOT_COMPLETED" | "OVERDUE";
+            /**
+             * Format: uuid
+             * @description Chỉ gửi cho người thuộc chính phòng ban này, không gồm phòng ban con
+             */
+            departmentId?: string | null;
         };
         /** @description Số chứng chỉ theo trạng thái, tính theo q, không tính state */
         CertificateStateCounts: {
@@ -4434,6 +4637,8 @@ export interface components {
         QuestionSource: "MANUAL" | "AI" | "IMPORT";
         /** @enum {string} */
         QuestionUsage: "PRACTICE" | "EXAM" | "BOTH";
+        /** @enum {string} */
+        QuestionPlace: "QUIZ" | "VIDEO" | "EXAM";
         TopicRef: {
             id: components["schemas"]["Uuid"];
             name: string;
@@ -4705,29 +4910,6 @@ export interface components {
             skipped: boolean;
             responseTimeMs?: number | null;
         };
-        /**
-         * @description Sắp diễn ra / Đang diễn ra / Đã diễn ra, theo openAt và closeAt
-         * @enum {string}
-         */
-        ExamState: "UPCOMING" | "ONGOING" | "ENDED";
-        MyExamRow: {
-            id: components["schemas"]["Uuid"];
-            title: string;
-            /** @description Mã khóa học; null khi kỳ thi độc lập */
-            courseCode: string | null;
-            state: components["schemas"]["ExamState"];
-            /** @description null: chưa có lịch, Instructor mở tay */
-            openAt: components["schemas"]["Timestamp"] | null;
-            /** @description null: mở tới khi Instructor đóng tay */
-            closeAt: components["schemas"]["Timestamp"] | null;
-            /** @description Đã cộng số phút gia hạn riêng cho người gọi */
-            durationMinutes: number;
-            /** @description Số câu cố định cộng số câu rút ngẫu nhiên */
-            questionCount: number;
-            /** @description Đã cộng số lượt cấp thêm riêng cho người gọi */
-            maxAttempts: number;
-            attemptsUsed: number;
-        };
         /** @description Số kỳ thi theo trạng thái, tính theo q, không tính state */
         ExamStateCounts: {
             all: number;
@@ -4821,8 +5003,6 @@ export interface components {
             code: string;
         };
         /** @enum {string} */
-        AuthoringExamState: "DRAFT" | "UPCOMING" | "ONGOING" | "ENDED" | "ARCHIVED";
-        /** @enum {string} */
         SebConfigSource: "GENERATED" | "UPLOADED";
         SebConfigInfo: {
             source: components["schemas"]["SebConfigSource"];
@@ -4885,6 +5065,10 @@ export interface components {
             id: components["schemas"]["Uuid"];
             title: string;
             description: string | null;
+            /** @description Ảnh bìa riêng, đường dẫn đã ký */
+            coverUrl: string | null;
+            /** @description Ảnh bìa của khóa học, dùng khi kỳ thi chưa có ảnh riêng */
+            courseCoverUrl: string | null;
             course: components["schemas"]["ExamCourseRef"] | null;
             state: components["schemas"]["AuthoringExamState"];
             openAt: components["schemas"]["Timestamp"] | null;
@@ -4948,6 +5132,8 @@ export interface components {
             maxScore: number | null;
             passed: boolean | null;
             attempts: components["schemas"]["ExamAttemptSummary"][];
+            /** @description Lượt của dòng này khi liệt kê theo lượt (perAttempt); ngược lại null. */
+            attempt: components["schemas"]["ExamAttemptSummary"] | null;
         };
         CandidateCounts: {
             all: number;
@@ -5089,6 +5275,8 @@ export interface components {
         AuthoringExamRow: {
             id: components["schemas"]["Uuid"];
             title: string;
+            /** @description Ảnh bìa của kỳ thi, không có thì của khóa học */
+            coverUrl: string | null;
             course: components["schemas"]["ExamCourseRef"] | null;
             state: components["schemas"]["AuthoringExamState"];
             openAt: components["schemas"]["Timestamp"] | null;
@@ -5318,6 +5506,8 @@ export interface components {
         From: string;
         /** @description Tham gia đến ngày (tính cả ngày này) */
         To: string;
+        /** @description Không gian đang xem */
+        NotificationSpace: "LEARN" | "TEACH";
         CertificateId: components["schemas"]["Uuid"];
         TopicId: components["schemas"]["Uuid"];
         QuestionId: components["schemas"]["Uuid"];
@@ -5733,6 +5923,8 @@ export interface operations {
                 jobTitleId?: components["schemas"]["Uuid"];
                 role?: components["schemas"]["Role"];
                 status?: components["schemas"]["UserStatus"];
+                /** @description DEPARTMENT: chưa có phòng ban; LOGIN: chưa từng đăng nhập */
+                missing?: "DEPARTMENT" | "LOGIN";
             };
             header?: never;
             path?: never;
@@ -7847,49 +8039,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Tổng quan */
+            /** @description Báo cáo */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CourseOverview"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    getComplianceReport: {
-        parameters: {
-            query?: {
-                /** @description Phòng ban, gồm cả các phòng ban bên dưới */
-                departmentId?: components["parameters"]["DepartmentId"];
-                /** @description Tham gia từ ngày (ngày Việt Nam, tính cả ngày này) */
-                from?: components["parameters"]["From"];
-                /** @description Tham gia đến ngày (tính cả ngày này) */
-                to?: components["parameters"]["To"];
-                state?: "OVERDUE" | "NOT_COMPLETED" | "COMPLETED";
-                page?: number;
-                pageSize?: number;
-            };
-            header?: never;
-            path: {
-                courseId: components["parameters"]["CourseId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Tuân thủ */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ComplianceReport"];
+                    "application/json": components["schemas"]["CourseReport"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -7962,7 +8118,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
-                state?: "ACTIVE" | "COMPLETED" | "OVERDUE" | "REMOVED";
+                state?: "ACTIVE" | "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "OVERDUE" | "REMOVED";
                 /** @description Phòng ban, gồm cả các phòng ban bên dưới */
                 departmentId?: components["parameters"]["DepartmentId"];
                 type?: components["parameters"]["EnrollmentType"];
@@ -7989,6 +8145,71 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getLearnerHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trang chủ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerHome"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getTeachingHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trang chủ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachingHome"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tổng quan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     listMyNotifications: {
         parameters: {
             query?: {
@@ -7996,6 +8217,8 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: number;
                 unread?: boolean;
+                /** @description Không gian đang xem */
+                space?: components["parameters"]["NotificationSpace"];
             };
             header?: never;
             path?: never;
@@ -8022,7 +8245,10 @@ export interface operations {
     };
     markAllNotificationsRead: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Không gian đang xem */
+                space?: components["parameters"]["NotificationSpace"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8512,6 +8738,10 @@ export interface operations {
                 status?: components["schemas"]["QuestionStatus"];
                 source?: components["schemas"]["QuestionSource"];
                 usage?: components["schemas"]["QuestionUsage"];
+                /** @description Chỉ câu có loại và phạm vi dùng được ở đó */
+                usableIn?: components["schemas"]["QuestionPlace"];
+                /** @description Bỏ các câu này, ví dụ câu đã có trong quiz */
+                exclude?: components["schemas"]["Uuid"][];
             };
             header?: never;
             path: {
@@ -8697,6 +8927,10 @@ export interface operations {
                 status?: components["schemas"]["QuestionStatus"];
                 source?: components["schemas"]["QuestionSource"];
                 usage?: components["schemas"]["QuestionUsage"];
+                /** @description Chỉ câu có loại và phạm vi dùng được ở đó */
+                usableIn?: components["schemas"]["QuestionPlace"];
+                /** @description Bỏ các câu này, ví dụ câu đã có trong quiz */
+                exclude?: components["schemas"]["Uuid"][];
             };
             header?: never;
             path: {
@@ -9321,6 +9555,7 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 q?: string;
                 state?: components["schemas"]["CandidateState"];
+                perAttempt?: boolean;
             };
             header?: never;
             path: {
@@ -9947,6 +10182,94 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    setExamCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description Đã đặt */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Kỳ thi đã lưu trữ (EXAM_ARCHIVED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Ảnh quá 5 MB (COVER_TOO_LARGE) */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    removeExamCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                examId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đã bỏ */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthoringExam"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Kỳ thi đã lưu trữ (EXAM_ARCHIVED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     downloadSebConfig: {

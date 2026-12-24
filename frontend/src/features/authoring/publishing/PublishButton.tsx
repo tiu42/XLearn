@@ -7,6 +7,7 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter } from '@/
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/problem'
+import { cn } from '@/lib/utils'
 
 import type { AuthoringCourse } from '../api'
 import {
@@ -19,6 +20,7 @@ import {
   type PublishCheck,
   type PublishIssue,
 } from './api'
+import { changeText, type PublishChange } from './changes'
 import { issueTarget, issueText } from './issues'
 
 type Mode = 'publish' | 'request' | 'approve'
@@ -45,6 +47,7 @@ const LABELS: Record<Mode, { button: string; again?: string; busy: string; done:
 /**
  * Publishing by role (22/12/2026): the owner publishes, or approves or rejects what an instructor
  * asked for; an invited instructor asks the owner, or withdraws the request to go on editing.
+ * On both tabs that make drafts, Thông tin (inside its form) and Nội dung.
  */
 export function PublishButton({
   course,
@@ -135,6 +138,7 @@ function CheckedButton({
   return (
     <>
       <Button
+        type="button"
         size="m"
         disabled={hasUnsavedChanges || upToDate || check.isPending || sending}
         title={
@@ -165,17 +169,22 @@ function CheckedButton({
               <DialogBody>
                 <p className="text-sm leading-[21px] text-muted-foreground">
                   {mode === 'request'
-                    ? 'Quản lý đào tạo phụ trách khóa sẽ xem và xuất bản. Trong lúc chờ, chương và bài không sửa được; bạn có thể rút yêu cầu để sửa tiếp.'
+                    ? 'Quản lý đào tạo phụ trách khóa sẽ xem và xuất bản. Trong lúc chờ, nội dung và thông tin khóa không sửa được; bạn có thể rút yêu cầu để sửa tiếp.'
                     : again
-                      ? 'Mọi thay đổi trong bản nháp sẽ đến người học ngay. Tiến độ và các bài đã hoàn thành được giữ nguyên; bài video hoặc slide vừa thay tệp sẽ học lại từ đầu với người chưa học xong.'
+                      ? 'Các thay đổi dưới đây sẽ đến người học ngay. Tiến độ và các bài đã hoàn thành được giữ nguyên; bài video hoặc slide vừa thay tệp sẽ học lại từ đầu với người chưa học xong.'
                       : 'Người học sẽ thấy khóa học và vào học được ngay theo thiết lập ghi danh của khóa.'}
                 </p>
+                <ChangeList changes={found.changes} />
                 {found.skipped.length ? (
                   <>
                     <p className="text-sm leading-[21px]">
                       Các bài tùy chọn sau chưa xong nên chưa được đưa đến người học lần này:
                     </p>
-                    <IssueList issues={found.skipped} courseId={course.id} />
+                    <IssueList
+                      issues={found.skipped}
+                      courseId={course.id}
+                      onFollow={() => setFound(null)}
+                    />
                   </>
                 ) : null}
                 {mode === 'publish' ? null : (
@@ -219,7 +228,11 @@ function CheckedButton({
                 <p className="text-[13px] leading-5 text-muted-foreground">
                   Sửa các lỗi dưới đây rồi thử lại. Bài tùy chọn chưa xong không chặn xuất bản.
                 </p>
-                <IssueList issues={found.issues} courseId={course.id} />
+                <IssueList
+                  issues={found.issues}
+                  courseId={course.id}
+                  onFollow={() => setFound(null)}
+                />
                 <Passed issues={found.issues} />
               </DialogBody>
               <DialogFooter>
@@ -237,10 +250,36 @@ function CheckedButton({
   )
 }
 
+/** What learners will see differently; nothing for a first publishing (24/12/2026). */
+function ChangeList({ changes }: { changes: PublishChange[] }) {
+  if (!changes.length) return null
+  return (
+    <section aria-label="Những gì sẽ thay đổi" className="rounded-xl border px-4 py-3">
+      <h3 className="text-sm leading-[21px] font-semibold">
+        Những gì sẽ thay đổi ({changes.length})
+      </h3>
+      <ul className="mt-1.5 flex list-disc flex-col gap-1 pl-5 text-sm leading-[21px]">
+        {changes.map((change, i) => (
+          <li
+            key={i} // the list never changes while it is shown
+            className={cn(
+              'break-words',
+              change.kind === 'LESSON_REMOVED' && 'font-semibold text-destructive',
+            )}
+          >
+            {changeText(change)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function WithdrawButton({ course, onDone, onError, requestId }: Props & { requestId: string }) {
   const withdraw = useWithdrawRequest(course.id, requestId)
   return (
     <Button
+      type="button"
       size="m"
       variant="outline"
       className="border-input bg-surface"
@@ -265,6 +304,7 @@ function RejectButton({ course, onDone, onError, requestId }: Props & { requestI
   return (
     <>
       <Button
+        type="button"
         size="m"
         variant="outline"
         className="border-input bg-surface"
@@ -329,7 +369,16 @@ function RejectButton({ course, onDone, onError, requestId }: Props & { requestI
   )
 }
 
-function IssueList({ issues, courseId }: { issues: PublishIssue[]; courseId: string }) {
+function IssueList({
+  issues,
+  courseId,
+  onFollow,
+}: {
+  issues: PublishIssue[]
+  courseId: string
+  /** The link may lead to the page already open. */
+  onFollow: () => void
+}) {
   return (
     <ul className="flex flex-col gap-3">
       {issues.map((issue, i) => {
@@ -348,7 +397,7 @@ function IssueList({ issues, courseId }: { issues: PublishIssue[]; courseId: str
               </p>
               <p className="text-[13px] leading-5 break-words text-muted-foreground">{hint}</p>
             </div>
-            <IssueLink issue={issue} courseId={courseId} />
+            <IssueLink issue={issue} courseId={courseId} onFollow={onFollow} />
           </li>
         )
       })}
@@ -356,17 +405,25 @@ function IssueList({ issues, courseId }: { issues: PublishIssue[]; courseId: str
   )
 }
 
-function IssueLink({ issue, courseId }: { issue: PublishIssue; courseId: string }) {
+function IssueLink({
+  issue,
+  courseId,
+  onFollow,
+}: {
+  issue: PublishIssue
+  courseId: string
+  onFollow: () => void
+}) {
   const target = issueTarget(issue)
   if (target === 'none') return null
   return (
     <Button asChild variant="outline" size="m" className="shrink-0 border-input bg-surface">
       {target === 'bank' ? (
-        <Link to="/teach/courses/$courseId/questions" params={{ courseId }}>
+        <Link to="/teach/courses/$courseId/questions" params={{ courseId }} onClick={onFollow}>
           Mở ngân hàng
         </Link>
       ) : target === 'info' ? (
-        <Link to="/teach/courses/$courseId/edit" params={{ courseId }}>
+        <Link to="/teach/courses/$courseId/edit" params={{ courseId }} onClick={onFollow}>
           Mở thông tin
         </Link>
       ) : (

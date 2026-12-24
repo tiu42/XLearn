@@ -1,6 +1,15 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Archive, ArchiveRestore, Ellipsis, Trash2 } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  Ellipsis,
+  Lock,
+  Play,
+  RotateCcw,
+  Send,
+  Trash2,
+} from 'lucide-react'
 
 import {
   AlertDialog,
@@ -105,8 +114,8 @@ function textOf(action: ExamAction, exam: AuthoringExam): Text {
 
 const ITEM = 'gap-2.5 px-2.5 py-2'
 
-/** Publishing, opening, closing and publishing scores as buttons, the rest under "⋯". */
-export function ExamActions({
+/** Everything done to the exam as a whole, under "⋯" beside its title. */
+export function ExamMenu({
   exam,
   hasUnsavedChanges,
   onDone,
@@ -118,159 +127,192 @@ export function ExamActions({
   onDone: (notice: string) => void
   onDeleted: () => void
 }) {
-  const mutation = useExamAction(exam.id)
   const [action, setAction] = useState<ExamAction | null>(null)
   const [showingIssues, setShowingIssues] = useState(false)
-  const text = action ? textOf(action, exam) : null
   const { state } = exam
-  const hasScores = state !== 'DRAFT' && state !== 'ARCHIVED' && exam.attemptCount > 0
-  const title = hasUnsavedChanges ? 'Lưu thay đổi trước' : undefined
 
-  function ask(next: ExamAction) {
+  /** Waits until what is typed on the page is saved. */
+  const item = (icon: ReactNode, label: string, onSelect: () => void) => (
+    <DropdownMenuItem className={ITEM} disabled={hasUnsavedChanges} onSelect={onSelect}>
+      {icon}
+      {hasUnsavedChanges ? `${label} (lưu thay đổi trước)` : label}
+    </DropdownMenuItem>
+  )
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-lg"
+            aria-label={`Thao tác với kỳ thi ${exam.title}`}
+          >
+            <Ellipsis className="size-5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-72">
+          {state === 'DRAFT'
+            ? item(<Send />, 'Xuất bản', () =>
+                exam.issues.length ? setShowingIssues(true) : setAction('publish'),
+              )
+            : null}
+          {state === 'UPCOMING' ? item(<Play />, 'Mở ngay', () => setAction('open')) : null}
+          {state === 'ENDED' ? item(<RotateCcw />, 'Mở lại', () => setAction('open')) : null}
+          {state === 'ONGOING' ? item(<Lock />, 'Đóng ngay', () => setAction('close')) : null}
+          {state === 'DRAFT' ? (
+            <DropdownMenuItem
+              variant="destructive"
+              className={ITEM}
+              disabled={!exam.canDelete}
+              onSelect={() => setAction('delete')}
+            >
+              <Trash2 />
+              {exam.canDelete ? 'Xóa' : 'Xóa (khóa học đang dùng)'}
+            </DropdownMenuItem>
+          ) : null}
+          {state === 'ARCHIVED' ? (
+            <DropdownMenuItem className={ITEM} onSelect={() => setAction('unarchive')}>
+              <ArchiveRestore />
+              Khôi phục
+            </DropdownMenuItem>
+          ) : null}
+          {state === 'UPCOMING' || state === 'ENDED' ? (
+            <DropdownMenuItem
+              className={ITEM}
+              disabled={exam.isFinalExam || hasUnsavedChanges}
+              onSelect={() => setAction('archive')}
+            >
+              <Archive />
+              {exam.isFinalExam ? 'Lưu trữ (đang là kỳ thi cuối khóa)' : 'Lưu trữ'}
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {showingIssues ? <IssuesDialog exam={exam} onClose={() => setShowingIssues(false)} /> : null}
+      <ActionDialog
+        exam={exam}
+        action={action}
+        onClose={() => setAction(null)}
+        onDone={onDone}
+        onDeleted={onDeleted}
+      />
+    </>
+  )
+}
+
+/** Beside the tabs, once there are attempts whose scores are not published. */
+export function PublishResultsButton({
+  exam,
+  hasUnsavedChanges,
+  onDone,
+}: {
+  exam: AuthoringExam
+  hasUnsavedChanges: boolean
+  onDone: (notice: string) => void
+}) {
+  const [asking, setAsking] = useState(false)
+  const hasScores = exam.state !== 'DRAFT' && exam.state !== 'ARCHIVED' && exam.attemptCount > 0
+  if (!hasScores || exam.resultsPublishedAt) return null
+  return (
+    <>
+      <Button
+        type="button"
+        size="m"
+        disabled={hasUnsavedChanges || exam.pendingGradingCount > 0}
+        title={
+          hasUnsavedChanges
+            ? 'Lưu thay đổi trước'
+            : exam.pendingGradingCount > 0
+              ? `Còn ${exam.pendingGradingCount} bài chờ chấm`
+              : undefined
+        }
+        onClick={() => setAsking(true)}
+      >
+        Công bố điểm
+      </Button>
+      <ActionDialog
+        exam={exam}
+        action={asking ? 'publishResults' : null}
+        onClose={() => setAsking(false)}
+        onDone={onDone}
+      />
+    </>
+  )
+}
+
+/** Asks before `action` is done. */
+function ActionDialog({
+  exam,
+  action,
+  onClose,
+  onDone,
+  onDeleted,
+}: {
+  exam: AuthoringExam
+  action: ExamAction | null
+  onClose: () => void
+  onDone: (notice: string) => void
+  onDeleted?: () => void
+}) {
+  const mutation = useExamAction(exam.id)
+  const text = action ? textOf(action, exam) : null
+
+  function close() {
     mutation.reset()
-    setAction(next)
+    onClose()
   }
 
   async function confirm() {
     if (!action || !text) return
     try {
       const next = await mutation.mutateAsync(action)
-      setAction(null)
+      onClose()
       if (next) onDone(text.done)
-      else onDeleted()
+      else onDeleted?.()
     } catch {
       // Shown in the dialog.
     }
   }
 
-  const button = (next: ExamAction, label: string, primary = false) => (
-    <Button
-      type="button"
-      size="m"
-      variant={primary ? 'default' : 'outline'}
-      className={primary ? undefined : 'border-input bg-surface'}
-      disabled={hasUnsavedChanges}
-      title={title}
-      onClick={() => ask(next)}
-    >
-      {label}
-    </Button>
-  )
-
   return (
-    <>
-      {state === 'DRAFT' ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="m"
-          className="border-input bg-surface"
-          disabled={hasUnsavedChanges}
-          title={title}
-          onClick={() => (exam.issues.length ? setShowingIssues(true) : ask('publish'))}
-        >
-          Xuất bản
-        </Button>
-      ) : null}
-      {state === 'UPCOMING' ? button('open', 'Mở ngay') : null}
-      {state === 'ENDED' ? button('open', 'Mở lại') : null}
-      {state === 'ONGOING' ? button('close', 'Đóng ngay') : null}
-      {hasScores && !exam.resultsPublishedAt ? (
-        <Button
-          type="button"
-          size="m"
-          disabled={hasUnsavedChanges || exam.pendingGradingCount > 0}
-          title={
-            title ??
-            (exam.pendingGradingCount > 0
-              ? `Còn ${exam.pendingGradingCount} bài chờ chấm`
-              : undefined)
-          }
-          onClick={() => ask('publishResults')}
-        >
-          Công bố điểm
-        </Button>
-      ) : null}
-      {state === 'ONGOING' ? null : (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-lg"
-              aria-label={`Thao tác với kỳ thi ${exam.title}`}
-            >
-              <Ellipsis className="size-5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            {state === 'DRAFT' ? (
-              <DropdownMenuItem
-                variant="destructive"
-                className={ITEM}
-                disabled={!exam.canDelete}
-                onSelect={() => ask('delete')}
+    <AlertDialog
+      open={text !== null}
+      onOpenChange={(open) => !open && !mutation.isPending && close()}
+    >
+      {text ? (
+        <AlertDialogContent>
+          <AlertDialogTitle>{text.title}</AlertDialogTitle>
+          <AlertDialogDescription>
+            <span className="mb-1 block font-semibold break-words text-foreground">
+              {exam.title}
+            </span>
+            {text.description}
+          </AlertDialogDescription>
+          {mutation.isError ? (
+            <p role="alert" className="text-[13px] leading-5 text-primary-700">
+              {examError(mutation.error)}
+            </p>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel asChild>
+              <Button
+                variant="outline"
+                size="m"
+                className="border-input bg-surface"
+                disabled={mutation.isPending}
               >
-                <Trash2 />
-                {exam.canDelete ? 'Xóa' : 'Xóa (khóa học đang dùng)'}
-              </DropdownMenuItem>
-            ) : state === 'ARCHIVED' ? (
-              <DropdownMenuItem className={ITEM} onSelect={() => ask('unarchive')}>
-                <ArchiveRestore />
-                Khôi phục
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem
-                className={ITEM}
-                disabled={exam.isFinalExam || hasUnsavedChanges}
-                onSelect={() => ask('archive')}
-              >
-                <Archive />
-                {exam.isFinalExam ? 'Lưu trữ (đang là kỳ thi cuối khóa)' : 'Lưu trữ'}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-
-      {showingIssues ? <IssuesDialog exam={exam} onClose={() => setShowingIssues(false)} /> : null}
-      <AlertDialog
-        open={text !== null}
-        onOpenChange={(open) => !open && !mutation.isPending && setAction(null)}
-      >
-        {text ? (
-          <AlertDialogContent>
-            <AlertDialogTitle>{text.title}</AlertDialogTitle>
-            <AlertDialogDescription>
-              <span className="mb-1 block font-semibold break-words text-foreground">
-                {exam.title}
-              </span>
-              {text.description}
-            </AlertDialogDescription>
-            {mutation.isError ? (
-              <p role="alert" className="text-[13px] leading-5 text-primary-700">
-                {examError(mutation.error)}
-              </p>
-            ) : null}
-            <AlertDialogFooter>
-              <AlertDialogCancel asChild>
-                <Button
-                  variant="outline"
-                  size="m"
-                  className="border-input bg-surface"
-                  disabled={mutation.isPending}
-                >
-                  Hủy
-                </Button>
-              </AlertDialogCancel>
-              <Button size="m" disabled={mutation.isPending} onClick={() => void confirm()}>
-                {mutation.isPending ? text.busy : text.confirm}
+                Hủy
               </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        ) : null}
-      </AlertDialog>
-    </>
+            </AlertDialogCancel>
+            <Button size="m" disabled={mutation.isPending} onClick={() => void confirm()}>
+              {mutation.isPending ? text.busy : text.confirm}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      ) : null}
+    </AlertDialog>
   )
 }
 

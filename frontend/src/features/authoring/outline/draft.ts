@@ -117,13 +117,17 @@ export function removalEffects(base: Outline, outline: Outline): string[] {
   const modules = base.modules.filter((m) => !kept.has(m.id)).length
   const lessons = lessonsOf(base).filter((l) => !kept.has(l.id))
   const removed = new Set(lessons.map((l) => l.id))
-  const archived = lessons.filter((l) => l.hasLearners).length
-  const deleted = lessons.length - archived
+  // What learners have stays until the next publishing (24/12/2026).
+  const waiting = lessons.filter((l) => l.status === 'PUBLISHED').length
+  const archived = lessons.filter((l) => l.status !== 'PUBLISHED' && l.hasLearners).length
+  const deleted = lessons.length - waiting - archived
   const freed = lessonsOf(base).filter(
     (l) => kept.has(l.id) && l.prerequisiteLessonId && removed.has(l.prerequisiteLessonId),
   )
   return [
     modules > 0 && `Xóa ${modules} chương.`,
+    waiting > 0 &&
+      `Bỏ ${waiting} bài người học đang thấy: có hiệu lực khi khóa được xuất bản lại, trước đó khôi phục được ở cuối trang.`,
     deleted > 0 && `Xóa ${deleted} bài, không khôi phục được.`,
     archived > 0 && `Lưu trữ ${archived} bài đã có người học, khôi phục được ở cuối trang.`,
     freed.length > 0 &&

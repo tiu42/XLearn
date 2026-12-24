@@ -35,7 +35,7 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
     <article
       id={`cau-${item.position}`}
       aria-labelledby={stemId}
-      className="flex scroll-mt-[84px] flex-col gap-[18px] rounded-2xl border bg-surface p-5 sm:p-6"
+      className="flex scroll-mt-6 flex-col gap-[18px] rounded-2xl border bg-surface p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm leading-[21px]">

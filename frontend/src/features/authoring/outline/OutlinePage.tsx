@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArchiveRestore, CircleAlert, CircleCheck, Eye } from 'lucide-react'
+import { ArchiveRestore, CircleAlert, Eye } from 'lucide-react'
 
 import { EmptyState } from '@/components/app/EmptyState'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -12,7 +12,6 @@ import { ApiError, errorMessage } from '@/lib/problem'
 import type { AuthoringCourse } from '../api'
 import { CourseHeader } from '../CourseHeader'
 import { SavedCoursePreview } from '../CoursePreview'
-import { CourseTabs } from '../CourseTabs'
 import { PREVIEW_NOTICE } from '../format'
 import { LeaveGuard } from '../LeaveGuard'
 import { PublishButton } from '../publishing/PublishButton'
@@ -205,15 +204,7 @@ function Content({
     <>
       <SaveFailedToast failure={failure} title={failedAt} onClose={clear} />
       <LeaveGuard isDirty={() => isDirty && !leaving.current} of="nội dung khóa học" />
-      <CourseHeader course={course}>
-        <p role="status" className="flex items-center gap-1.5 text-[13px] text-success">
-          {notice && !isDirty ? (
-            <>
-              <CircleCheck aria-hidden className="size-4" />
-              {notice}
-            </>
-          ) : null}
-        </p>
+      <CourseHeader course={course} notice={isDirty ? null : notice}>
         <Button
           id={preview.buttonId}
           variant="outline"
@@ -259,10 +250,9 @@ function Content({
           }}
         />
       </CourseHeader>
-      <CourseTabs courseId={course.id} learnerCount={course.learnerCount} />
 
       {conflict ? (
-        <Alert variant="warning" className="mb-5">
+        <Alert variant="warning" className="mb-5" dismissible>
           <CircleAlert />
           <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5">
             {errorMessage(save.error)}
@@ -311,14 +301,22 @@ function Content({
           )}
           {course.status === 'PUBLISHED' ? (
             <p className="mt-4 text-[13px] leading-5 text-muted-foreground">
-              Khóa đã xuất bản: tên, thứ tự và việc xóa có hiệu lực với người học ngay khi lưu. Bài
-              mới và nội dung vừa sửa chỉ đến người học khi bạn xuất bản lại.
+              Khóa đã xuất bản: mọi thay đổi, kể cả tên, thứ tự và việc xóa bài, chỉ đến người học
+              khi khóa được xuất bản lại.
             </p>
           ) : null}
         </section>
 
-        <Archived
-          lessons={outline.archivedLessons}
+        <LeftOut
+          title="Bài sẽ bỏ khi xuất bản lại"
+          hint="Người học vẫn thấy các bài này đến khi khóa được xuất bản lại."
+          lessons={outline.archivedLessons.filter((l) => l.status === 'PUBLISHED')}
+          onRestore={(id) => change(draft.restoreLesson(outline, id))}
+        />
+        <LeftOut
+          title="Bài đã lưu trữ"
+          hint="Người học không thấy các bài này; lịch sử học được giữ nguyên."
+          lessons={outline.archivedLessons.filter((l) => l.status !== 'PUBLISHED')}
           onRestore={(id) => change(draft.restoreLesson(outline, id))}
         />
       </div>
@@ -396,21 +394,26 @@ function Content({
   )
 }
 
-function Archived({
+function LeftOut({
+  title,
+  hint,
   lessons,
   onRestore,
 }: {
+  title: string
+  hint: string
   lessons: ArchivedLesson[]
   onRestore: (lessonId: string) => void
 }) {
+  const id = useId()
   if (lessons.length === 0) return null
   return (
-    <section aria-labelledby="archived-lessons" className="mt-5 rounded-2xl border bg-card p-5">
-      <h2 id="archived-lessons" className="text-base leading-6 font-semibold">
-        Bài đã lưu trữ
+    <section aria-labelledby={id} className="mt-5 rounded-2xl border bg-card p-5">
+      <h2 id={id} className="text-base leading-6 font-semibold">
+        {title}
       </h2>
       <p className="mb-3 text-[13px] leading-5 text-muted-foreground">
-        Người học không thấy các bài này; lịch sử học được giữ nguyên.
+        {hint}
       </p>
       <ul className="overflow-hidden rounded-xl border">
         {lessons.map((lesson) => {

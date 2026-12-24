@@ -3,6 +3,8 @@ import { cn } from "cn"
 import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
+import { ScrollArea } from "@/components/app/ScrollArea"
+
 const Dialog = DialogPrimitive.Root
 
 /** A form over the page (Figma "Hộp thoại", 339:16339): title, scrolling body, buttons. */
@@ -41,14 +43,15 @@ function DialogContent({
   )
 }
 
-/** Scrolls when the dialog is taller than the screen. */
-function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+/** Scrolls when the dialog is taller than the screen, with the thumb of the pages. */
+function DialogBody({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <div
-      data-slot="dialog-body"
-      className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-7 pt-1 pb-1", className)}
-      {...props}
-    />
+    <ScrollArea
+      className="min-h-0 flex-1"
+      contentClassName={cn("flex min-h-full flex-col gap-4 px-7 pt-1 pb-1", className)}
+    >
+      {children}
+    </ScrollArea>
   )
 }
 

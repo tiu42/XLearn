@@ -31,7 +31,7 @@ export function RichText({
       {blocks.map((node, i) => {
         const id = typeof node.attrs?.id === 'string' ? node.attrs.id : undefined
         return (
-          <div key={id ?? i} id={id} data-block className="scroll-mt-[84px]">
+          <div key={id ?? i} id={id} data-block className="scroll-mt-[15px]">
             <Block node={node} />
           </div>
         )

@@ -1,17 +1,20 @@
 import { useId, useRef, useState } from 'react'
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert, Plus } from 'lucide-react'
 
 import { Pill } from '@/components/app/course/Pill'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { CheckpointTrack } from '@/features/checkpoints/CheckpointTrack'
 import { formatTime } from '@/features/player/spans'
 import { VideoPlayer, type PlayerHandle } from '@/features/player/VideoPlayer'
+import { AddChoice } from '@/features/question-bank/AddChoice'
 import { cn } from '@/lib/utils'
 
 import type { AuthoringLesson } from '../api'
 import { useMedia, type MediaAsset } from '../video/api'
+import { PickCheckpointDialog, WriteCheckpointDialog } from './CheckpointDialogs'
 import {
   inOrder,
   MAX_CHECKPOINTS,
@@ -24,10 +27,8 @@ import {
   type TimeProblem,
 } from './draft'
 
-/** The question panel: at which checkpoint, or where a new one goes. */
-export type Asking = { checkpoint: Checkpoint | null; atMs: number }
-
-export const ADD_BUTTON_ID = 'add-checkpoint'
+/** The dialog open: for which checkpoint, or where a new one goes. */
+type Asking = { from: 'write' | 'bank'; checkpoint: Checkpoint | null; atMs: number }
 
 function problemText(atMs: number, problem: TimeProblem): string {
   return problem.kind === 'outside'
@@ -40,15 +41,10 @@ export function CheckpointEditor({
   lesson,
   items,
   onChange,
-  asking,
-  onAsk,
 }: {
   lesson: AuthoringLesson
   items: Checkpoint[]
   onChange: (items: Checkpoint[]) => void
-  /** While a question is being chosen, the list stays as it is. */
-  asking: Asking | null
-  onAsk: (asking: Asking) => void
 }) {
   const uid = useId()
   const player = useRef<PlayerHandle>(null)
@@ -58,22 +54,71 @@ export function CheckpointEditor({
   const [error, setError] = useState<string | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
   const [removed, setRemoved] = useState<Checkpoint | null>(null)
-  const busy = asking !== null
+  const [asking, setAsking] = useState<Asking | null>(null)
+  /** The menu open, of which button, and where its question goes. */
+  const [adding, setAdding] = useState<{ at: 'played' | 'typed'; atMs: number } | null>(null)
   const full = items.length >= MAX_CHECKPOINTS
   const playedMs = () => Math.floor((player.current?.position() ?? 0) / 1000) * 1000
 
-  function add(atMs: number | null) {
+  /** Opens the menu of ways to add a question, unless none can be there. */
+  function add(at: 'played' | 'typed') {
+    const atMs = at === 'played' ? playedMs() : parseTime(typed)
     if (atMs === null) return setError('Nhập mốc dạng phút:giây, ví dụ 05:46.')
     const problem = timeProblem(atMs, items, durationMs)
     if (problem) return setError(problemText(atMs, problem))
     player.current?.pause()
     player.current?.seek(atMs)
     setError(null)
-    setTyped('')
     setMoving(null)
     setRemoved(null)
-    onAsk({ checkpoint: null, atMs })
+    setAdding({ at, atMs })
   }
+
+  function change(item: Checkpoint, from: Asking['from']) {
+    setMoving(null)
+    setRemoved(null)
+    setError(null)
+    player.current?.pause()
+    player.current?.seek(item.atMs)
+    setAsking({ from, checkpoint: item, atMs: item.atMs })
+  }
+
+  const dialog = asking && {
+    checkpoint: asking.checkpoint,
+    atMs: asking.atMs,
+    onAttach: (attached: Checkpoint) => {
+      onChange(inOrder([...items.filter((item) => item.id !== attached.id), attached]))
+      if (!asking.checkpoint) setTyped('')
+      setAsking(null)
+    },
+    onClose: () => setAsking(null),
+  }
+
+  const addMenu = (at: 'played' | 'typed', trigger: React.ReactElement) => (
+    <DropdownMenu
+      open={adding?.at === at}
+      onOpenChange={(open) => (open ? add(at) : setAdding(null))}
+    >
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        {(
+          [
+            ['write', 'Câu mới', 'Soạn câu cho mốc này'],
+            ['bank', 'Từ ngân hàng', 'Chọn câu Đã duyệt của khóa'],
+          ] as const
+        ).map(([from, title, description]) => (
+          <AddChoice
+            key={from}
+            title={title}
+            description={description}
+            onSelect={() =>
+              adding && setAsking({ from, checkpoint: null, atMs: adding.atMs })
+            }
+          />
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 
   return (
     <div className="flex flex-col gap-4">
@@ -85,9 +130,15 @@ export function CheckpointEditor({
             asset={lesson.video}
             durationMs={durationMs}
             items={items}
-            activeId={asking?.checkpoint?.id}
           />
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            {addMenu(
+              'played',
+              <Button type="button" size="s" disabled={full}>
+                <Plus aria-hidden />
+                Thêm câu hỏi tại đây
+              </Button>,
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor={`${uid}-at`} className="text-[13px] text-muted-foreground">
                 Hoặc nhập mốc
@@ -97,7 +148,7 @@ export function CheckpointEditor({
                 className="h-10 w-24"
                 placeholder="mm:ss"
                 value={typed}
-                disabled={busy || full}
+                disabled={full}
                 aria-invalid={error !== null}
                 aria-describedby={error ? `${uid}-error` : undefined}
                 onChange={(event) => {
@@ -107,29 +158,22 @@ export function CheckpointEditor({
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter') return
                   event.preventDefault() // the page is a form
-                  add(parseTime(typed))
+                  add('typed')
                 }}
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="s"
-                className="border-input bg-surface"
-                disabled={busy || full}
-                onClick={() => add(parseTime(typed))}
-              >
-                Thêm tại mốc
-              </Button>
+              {addMenu(
+                'typed',
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="s"
+                  className="border-input bg-surface"
+                  disabled={full}
+                >
+                  Thêm tại mốc
+                </Button>,
+              )}
             </div>
-            <Button
-              id={ADD_BUTTON_ID}
-              type="button"
-              size="s"
-              disabled={busy || full}
-              onClick={() => add(playedMs())}
-            >
-              Thêm câu hỏi tại đây
-            </Button>
           </div>
           {error ? (
             <p
@@ -147,7 +191,7 @@ export function CheckpointEditor({
           ) : null}
         </>
       ) : (
-        <Alert variant="warning">
+        <Alert variant="warning" dismissible>
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">
             {lesson.video?.status === 'PROCESSING'
@@ -164,8 +208,7 @@ export function CheckpointEditor({
               Đã xóa mốc {formatTime(removed.atMs)}.{' '}
               <button
                 type="button"
-                className="rounded font-medium text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-                disabled={busy}
+                className="rounded font-medium text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
                 onClick={() => {
                   onChange(inOrder([...items, removed]))
                   setRemoved(null)
@@ -187,19 +230,11 @@ export function CheckpointEditor({
               <Row
                 key={item.id}
                 item={item}
-                active={asking?.checkpoint?.id === item.id}
-                disabled={busy}
                 problem={problems.get(item.id)}
                 moving={moving === item.id}
                 onSeek={() => player.current?.seek(item.atMs)}
-                onEdit={() => {
-                  setMoving(null)
-                  setRemoved(null)
-                  setError(null)
-                  player.current?.pause()
-                  player.current?.seek(item.atMs)
-                  onAsk({ checkpoint: item, atMs: item.atMs })
-                }}
+                onEdit={() => change(item, 'write')}
+                onSwap={() => change(item, 'bank')}
                 onMoving={(open) => setMoving(open ? item.id : null)}
                 onMove={(atMs) => {
                   const others = items.filter((other) => other.id !== item.id)
@@ -220,6 +255,18 @@ export function CheckpointEditor({
           </ul>
         )}
       </div>
+      {dialog && asking.from === 'write' ? (
+        <WriteCheckpointDialog {...dialog} />
+      ) : dialog ? (
+        <PickCheckpointDialog
+          {...dialog}
+          courseId={lesson.courseId}
+          takenIds={items
+            // Its own question can be chosen again only to drop what was changed in it here.
+            .filter((item) => item.id !== asking.checkpoint?.id || !item.isEdited)
+            .flatMap((item) => item.questionId ?? [])}
+        />
+      ) : null}
     </div>
   )
 }
@@ -229,13 +276,11 @@ function Player({
   asset: initial,
   durationMs,
   items,
-  activeId,
 }: {
   ref: React.Ref<PlayerHandle>
   asset: MediaAsset
   durationMs: number
   items: Checkpoint[]
-  activeId: string | undefined
 }) {
   const { data: asset, refetch } = useMedia(initial)
   return (
@@ -258,7 +303,6 @@ function Player({
             state: 'PENDING',
           }))}
           durationMs={durationMs}
-          activeId={activeId}
         />
       }
     />
@@ -270,24 +314,23 @@ const ACTION =
 
 function Row({
   item,
-  active,
-  disabled,
   problem,
   moving,
   onSeek,
   onEdit,
+  onSwap,
   onMoving,
   onMove,
   playedMs,
   onRemove,
 }: {
   item: Checkpoint
-  active: boolean
-  disabled: boolean
   problem: TimeProblem | undefined
   moving: boolean
   onSeek: () => void
   onEdit: () => void
+  /** Another question of the bank in its place. */
+  onSwap: () => void
   onMoving: (open: boolean) => void
   /** Why it cannot go there, or null once moved. */
   onMove: (atMs: number) => string | null
@@ -298,10 +341,8 @@ function Row({
   const time = formatTime(item.atMs)
   return (
     <li
-      aria-current={active || undefined}
       className={cn(
         'flex flex-col gap-2 rounded-xl border px-3.5 py-3',
-        active && 'border-primary bg-primary/5',
         problem && 'border-warning',
       )}
     >
@@ -322,7 +363,6 @@ function Row({
             type="button"
             className={ACTION}
             aria-label={`Sửa mốc ${time}`}
-            disabled={disabled}
             onClick={onEdit}
           >
             Sửa
@@ -330,9 +370,16 @@ function Row({
           <button
             type="button"
             className={ACTION}
+            aria-label={`Đổi câu ở mốc ${time}`}
+            onClick={onSwap}
+          >
+            Đổi câu
+          </button>
+          <button
+            type="button"
+            className={ACTION}
             aria-label={`Dời mốc ${time}`}
             aria-expanded={moving}
-            disabled={disabled}
             onClick={() => onMoving(!moving)}
           >
             Dời
@@ -341,7 +388,6 @@ function Row({
             type="button"
             className={ACTION}
             aria-label={`Xóa mốc ${time}`}
-            disabled={disabled}
             onClick={onRemove}
           >
             Xóa
@@ -353,13 +399,13 @@ function Row({
       </p>
       {item.isUsable ? null : (
         <p className="text-[13px] leading-5 text-warning">
-          Người học không gặp mốc này vì câu hỏi đã ngưng dùng. Bấm Sửa để chọn câu khác.
+          Người học không gặp mốc này vì câu hỏi đã ngưng dùng. Bấm Đổi câu để chọn câu khác.
         </p>
       )}
       {problem ? (
         <p className="text-[13px] leading-5 text-warning">{problemText(item.atMs, problem)}</p>
       ) : null}
-      {moving && !disabled ? (
+      {moving ? (
         <Move from={item.atMs} playedMs={playedMs} onMove={onMove} onClose={() => onMoving(false)} />
       ) : null}
     </li>

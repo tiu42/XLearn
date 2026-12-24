@@ -7,7 +7,7 @@ import { StatCards } from '@/components/app/StatCards'
 import { formatDay, vnDay } from '@/components/app/course/format'
 import { Pill } from '@/components/app/course/Pill'
 import { Button } from '@/components/ui/button'
-import { CourseTabs } from '@/features/authoring/CourseTabs'
+import { CourseTabs } from '@/features/authoring/CourseHeader'
 import { CertificateActions } from '@/features/certificate-admin/CertificateActions'
 import { CertificateStatePill } from '@/features/certificate-admin/CertificateStatePill'
 import { ApiError } from '@/lib/problem'
@@ -58,9 +58,9 @@ function Detail({
   const query = useQuery(learnerReportQuery(courseId, userId))
   const back = (
     <Button asChild variant="ghost" size="s" className="mb-3 -ml-2">
-      <Link to="/teach/courses/$courseId/report" params={{ courseId }} search={{ tab: 'compliance' }}>
+      <Link to="/teach/courses/$courseId/learners" params={{ courseId }}>
         <ArrowLeft aria-hidden />
-        Báo cáo
+        Người học
       </Link>
     </Button>
   )
@@ -72,7 +72,7 @@ function Detail({
         <EmptyState
           title={missing ? 'Người này không học khóa này' : 'Không tải được báo cáo'}
           description={
-            missing ? 'Chọn một người học khác trong báo cáo.' : 'Kiểm tra kết nối mạng rồi thử lại.'
+            missing ? 'Chọn một người khác trong tab Người học.' : 'Kiểm tra kết nối mạng rồi thử lại.'
           }
         />
       </>

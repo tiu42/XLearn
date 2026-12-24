@@ -2,11 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 
 import { EmptyState } from '@/components/app/EmptyState'
+import { FramePage, ListFrame, STICKY_HEAD } from '@/components/app/FramePage'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Pagination } from '@/components/app/Pagination'
 import { Person } from '@/components/app/Person'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
-import { StatCards } from '@/components/app/StatCards'
+import { TableSkeleton } from '@/components/app/TableSkeleton'
 import { SearchBox } from '@/components/app/course/Toolbar'
 import { Button } from '@/components/ui/button'
 import { formatDate, groupCode } from '@/features/certificates/format'
@@ -55,9 +56,10 @@ export function AdminCertificatesPage({ search, onSearchChange }: Props) {
   const counts = query.data?.counts
 
   let results
+  let footer
   if (query.isError && !items) {
     results = (
-      <div className="border-t p-5">
+      <div className="p-5">
         <EmptyState
           title="Không tải được danh sách chứng chỉ"
           description="Kiểm tra kết nối mạng rồi thử lại."
@@ -70,10 +72,10 @@ export function AdminCertificatesPage({ search, onSearchChange }: Props) {
       </div>
     )
   } else if (!items) {
-    results = <p className="border-t px-5 py-10 text-center text-sm text-muted-foreground">Đang tải…</p>
+    results = <TableSkeleton label="Đang tải danh sách chứng chỉ" />
   } else if (items.length === 0 && pager.page === 1) {
     results = (
-      <div className="border-t p-5">
+      <div className="p-5">
         <EmptyState
           title={search.q || search.state ? 'Không có chứng chỉ phù hợp' : 'Chưa có chứng chỉ'}
           description={
@@ -81,106 +83,112 @@ export function AdminCertificatesPage({ search, onSearchChange }: Props) {
               ? 'Thử từ khóa khác hoặc chọn trạng thái khác.'
               : 'Chứng chỉ được cấp tự động khi người học hoàn thành khóa hoặc đạt kỳ thi.'
           }
+          action={
+            search.q || search.state ? (
+              <Button
+                variant="outline"
+                size="m"
+                className="bg-surface"
+                onClick={() => onSearchChange({ q: undefined, state: undefined })}
+              >
+                Xóa bộ lọc
+              </Button>
+            ) : undefined
+          }
         />
       </div>
     )
   } else {
     const nextCursor = query.data?.page.nextCursor
     results = (
-      <>
-        <div className="overflow-x-auto">
-          <table
-            aria-busy={query.isPlaceholderData}
-            className={cn('w-full min-w-[960px]', query.isPlaceholderData && 'opacity-60')}
-          >
-            <thead className="bg-subtle">
-              <tr>
-                <th className={HEAD}>Người nhận</th>
-                <th className={HEAD}>Chứng chỉ</th>
-                <th className={cn(HEAD, 'w-[120px]')}>Ngày cấp</th>
-                <th className={cn(HEAD, 'w-[120px]')}>Hết hạn</th>
-                <th className={cn(HEAD, 'w-[140px]')}>Trạng thái</th>
-                <th className={cn(HEAD, 'w-[64px]')}>
-                  <span className="sr-only">Thao tác</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((row) => (
-                <Row key={row.id} row={row} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="border-t px-5 pb-4 [&>nav]:mt-0 [&>nav]:border-t-0">
-          <Pagination
-            page={pager.page}
-            pageSize={ADMIN_CERTIFICATES_PAGE_SIZE}
-            shown={items.length}
-            totalCount={query.data?.totalCount ?? 0}
-            unit="chứng chỉ"
-            busy={query.isPlaceholderData}
-            onPrevious={pager.page > 1 ? pager.previous : undefined}
-            onNext={nextCursor ? () => pager.next(nextCursor) : undefined}
-          />
-        </div>
-      </>
+      <table
+        aria-busy={query.isPlaceholderData}
+        className={cn(
+          'w-full min-w-[960px]',
+          query.isPlaceholderData && 'opacity-60 transition-opacity',
+        )}
+      >
+        <thead className={STICKY_HEAD}>
+          <tr>
+            <th className={HEAD}>Người nhận</th>
+            <th className={HEAD}>Chứng chỉ</th>
+            <th className={cn(HEAD, 'w-[120px]')}>Ngày cấp</th>
+            <th className={cn(HEAD, 'w-[130px]')}>Hết hạn</th>
+            <th className={cn(HEAD, 'w-[140px]')}>Trạng thái</th>
+            <th className={cn(HEAD, 'w-[68px]')}>
+              <span className="sr-only">Thao tác</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((row) => (
+            <Row key={row.id} row={row} />
+          ))}
+        </tbody>
+      </table>
+    )
+    footer = (
+      <Pagination
+        page={pager.page}
+        pageSize={ADMIN_CERTIFICATES_PAGE_SIZE}
+        shown={items.length}
+        totalCount={query.data?.totalCount ?? 0}
+        unit="chứng chỉ"
+        busy={query.isPlaceholderData}
+        onPrevious={pager.page > 1 ? pager.previous : undefined}
+        onNext={nextCursor ? () => pager.next(nextCursor) : undefined}
+      />
     )
   }
 
   return (
-    <>
+    <FramePage className="min-h-[520px]">
       <PageHeader
         title="Chứng chỉ"
         description="Mọi chứng chỉ đã cấp, kể cả đã thu hồi. Gia hạn hoặc thu hồi khi cần."
       />
-      <StatCards
-        cards={[
-          { label: 'Đã cấp', value: counts?.all, caption: 'Khớp từ khóa tìm' },
-          { label: 'Còn hiệu lực', value: counts?.active, caption: 'Hơn 30 ngày nữa mới hết hạn' },
-          { label: 'Sắp hết hạn', value: counts?.expiring, caption: 'Trong 30 ngày tới' },
-          { label: 'Đã thu hồi', value: counts?.revoked, caption: 'Không còn giá trị' },
-        ]}
-      />
-      <section aria-label="Danh sách chứng chỉ" className="overflow-hidden rounded-2xl border bg-card">
-        <div className="flex flex-wrap items-center gap-3 px-5 py-4">
-          <SearchBox
-            value={search.q ?? ''}
-            placeholder="Tìm người nhận, email, tên hoặc mã chứng chỉ…"
-            className="sm:w-[340px]"
-            onChange={(q) => onSearchChange({ q: q || undefined })}
-          />
-          <SegmentedControl
-            label="Trạng thái chứng chỉ"
-            options={TABS.map((tab) => ({
-              value: tab.state ?? 'ALL',
-              label: tab.label,
-              content: (
-                <>
-                  {tab.label}
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {counts?.[tab.count]}
-                  </span>
-                </>
-              ),
-            }))}
-            value={search.state ?? 'ALL'}
-            onChange={(value) =>
-              onSearchChange({
-                state: value === 'ALL' ? undefined : (value as AdminCertificateState),
-              })
-            }
-          />
-        </div>
+      <ListFrame
+        label="Danh sách chứng chỉ"
+        scrollKey={`${pager.page}:${JSON.stringify(search)}`}
+        footer={footer}
+        toolbar={
+          <>
+            <SearchBox
+              value={search.q ?? ''}
+              placeholder="Tìm người nhận, email, tên hoặc mã…"
+              className="sm:w-[340px]"
+              onChange={(q) => onSearchChange({ q: q || undefined })}
+            />
+            <SegmentedControl
+              label="Trạng thái chứng chỉ"
+              options={TABS.map((tab) => ({
+                value: tab.state,
+                label: tab.label,
+                content: (
+                  <>
+                    {tab.label}
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {counts?.[tab.count]}
+                    </span>
+                  </>
+                ),
+              }))}
+              value={search.state}
+              onChange={(state) => onSearchChange({ state })}
+              itemClassName="gap-2 px-3 text-sm font-medium aria-pressed:font-semibold"
+            />
+          </>
+        }
+      >
         {results}
-      </section>
-    </>
+      </ListFrame>
+    </FramePage>
   )
 }
 
 function Row({ row }: { row: AdminCertificateRow }) {
   return (
-    <tr className="border-t hover:bg-subtle/60">
+    <tr className="border-t transition-colors hover:bg-muted/50">
       <td className={cn(CELL, 'max-w-0')}>
         <Person name={row.holderName}>{row.email}</Person>
       </td>
@@ -188,7 +196,7 @@ function Row({ row }: { row: AdminCertificateRow }) {
         <Link
           to="/certificates/$certificateId"
           params={{ certificateId: row.id }}
-          className="block truncate font-medium hover:underline"
+          className="block scroll-mt-14 truncate rounded-sm font-semibold outline-none hover:text-primary-700 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           {row.title}
         </Link>

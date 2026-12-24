@@ -1,23 +1,27 @@
 import { useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Check, Copy } from 'lucide-react'
-import { useNavigate, useRouteContext } from '@tanstack/react-router'
+import { Check, CircleAlert, Copy } from 'lucide-react'
+import { useLocation, useNavigate, useRouteContext } from '@tanstack/react-router'
 import { useForm } from 'react-hook-form'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { CoverField } from '@/features/authoring/CoverField'
 import { FormCard } from '@/features/authoring/CourseForm'
 import { InstructorsDialog } from '@/features/authoring/InstructorsDialog'
 import { LeaveGuard } from '@/features/authoring/LeaveGuard'
 import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
+import { useCoverDraft } from '@/features/authoring/use-cover-draft'
 import { useSaveFailure } from '@/features/authoring/use-save-failure'
 import { formatPoints, formatTimeDay } from '@/features/exam/format'
 
 import {
   downloadSebConfig,
-  useSaveExam,
+  useSaveSettings,
   useSetExamInstructors,
   useSetSebConfig,
   type AuthoringExam,
+  type LoadedExam,
 } from './api'
 import { examError, isConflict, isLocked } from './errors'
 import { ExamForm } from './ExamForm'
@@ -29,6 +33,7 @@ import {
   OwnerOnlyNotice,
   type ExamPageProps,
 } from './ExamPage'
+import './history'
 import { examSchema, showServerErrors, toPatch, toValues, type ExamValues } from './form'
 
 /** SCR-I11, tab "Cấu hình" (UC-20 steps 1, 2 and 6). Figma 349:19166. */
@@ -38,13 +43,18 @@ export function SettingsPage({ examId }: { examId: string }) {
   )
 }
 
-function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
-  const save = useSaveExam(exam.id)
+function Editor({ reload, notice, setNotice, ...initial }: ExamPageProps) {
+  // Ahead of the page only when the settings were saved but not the cover.
+  const [ahead, setAhead] = useState<LoadedExam | null>(null)
+  const { exam, etag } = ahead ?? initial
+  const save = useSaveSettings(exam.id)
+  const cover = useCoverDraft(exam.coverUrl)
+  const coverFailed = useLocation({ select: (l) => l.state.examCoverFailed })
   const form = useForm<ExamValues>({
     resolver: zodResolver(examSchema),
     defaultValues: toValues(exam),
   })
-  const { isDirty } = form.formState
+  const isDirty = form.formState.isDirty || cover.isDirty
   const { failure, clear, showInvalid, showError } = useSaveFailure()
   /** Settings are the owner's; an invited instructor only reads them (22/12/2026). */
   const owner = exam.myRole === 'OWNER'
@@ -57,13 +67,19 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
     setNotice(null)
     clear()
     const settings = toPatch(exam, values)
-    if (Object.keys(settings).length === 0) {
+    if (Object.keys(settings).length === 0 && !cover.isDirty) {
       form.reset(toValues(exam)) // only spaces, say
       return
     }
     try {
       // The saved exam is a new version, which starts this page again.
-      await save.mutateAsync({ settings, etag })
+      const next = await save.mutateAsync({ settings, cover: cover.change, etag })
+      if (next.coverError) {
+        setAhead(next)
+        form.reset(toValues(next.exam))
+        showError(next.coverError, `Chưa lưu được ảnh bìa: ${examError(next.coverError)}`)
+        return
+      }
       setNotice('Đã lưu thay đổi.')
     } catch (error) {
       if (isConflict(error)) return window.scrollTo({ top: 0 })
@@ -97,7 +113,7 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
           </Button>
         ) : null}
       </ExamHeader>
-      {owner ? null : <OwnerOnlyNotice what="Thiết lập kỳ thi" />}
+      {owner ? null : <OwnerOnlyNotice exam={exam} what="Thiết lập kỳ thi" />}
       {changingInstructors ? (
         <InstructorsDialog
           instructors={exam.instructors}
@@ -122,12 +138,29 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
       ) : null}
       <ConflictNotice error={save.error} reload={reload} />
       <LockedNotice exam={exam} />
+      {coverFailed && !exam.coverUrl && !cover.isDirty ? (
+        <Alert variant="warning" className="mb-5" dismissible>
+          <CircleAlert />
+          <AlertDescription className="text-[13px] leading-5">
+            Đã tạo kỳ thi nhưng chưa lưu được ảnh bìa. Hãy chọn lại ảnh.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <ExamForm
         form={form}
         locked={exam.attemptCount > 0}
         archived={exam.state === 'ARCHIVED'}
         readOnly={!owner}
         courseLabel={exam.course ? `${exam.course.code} · ${exam.course.title}` : 'Kỳ thi độc lập'}
+        cover={
+          <CoverField
+            url={cover.url}
+            fallbackUrl={exam.courseCoverUrl}
+            busy={save.isPending || !owner || exam.state === 'ARCHIVED'}
+            onPick={cover.pick}
+            onRemove={cover.remove}
+          />
+        }
         sebConfig={
           <SebConfig exam={exam} owner={owner} hasUnsavedChanges={isDirty} onDone={setNotice} />
         }

@@ -28,19 +28,24 @@ export function RegradeNotice({ examId }: { examId: string }) {
   return (
     <>
       {done ? (
-        <Alert variant="success" role="status" className="mb-5">
+        <Alert
+          variant="success"
+          role="status"
+          className="mb-5"
+          onDismiss={() => setDone(null)}
+        >
           <AlertDescription className="text-[13px] leading-5">{done}</AlertDescription>
         </Alert>
       ) : null}
       {data?.length ? (
-        <Alert variant="warning" role="note" className="mb-5">
+        <Alert variant="warning" role="note" className="mb-5" dismissible>
           <RefreshCw />
           <AlertDescription className="text-[13px] leading-5">
             <p className="mb-2">
               {data.length} câu hỏi đã được sửa sau khi thí sinh nộp bài. Bài làm vẫn được chấm theo
               đáp án cũ cho đến khi bạn chấm lại.
             </p>
-            <ul className="flex flex-col gap-2">
+            <ul className="flex max-h-28 flex-col gap-2 overflow-y-auto">
               {data.map((q) => (
                 <li key={q.questionId} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="min-w-0 flex-1 break-words text-foreground">

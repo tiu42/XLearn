@@ -103,7 +103,7 @@ export function AssignDialog({ courseId, onClose }: { courseId: string; onClose:
 
   return (
     <Dialog open onOpenChange={(open) => !open && !assign.isPending && onClose()}>
-      <DialogContent title="Chỉ định người học" className="h-[720px] w-[640px]">
+      <DialogContent title="Thêm người học" className="h-[720px] w-[640px]">
         <DialogBody>
           <p className="text-[13px] leading-5 text-muted-foreground">
             Người được chỉ định thấy khóa trong “Khóa học của tôi” ngay. Không cần duyệt.

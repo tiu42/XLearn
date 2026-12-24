@@ -39,6 +39,8 @@ const SEEK_TOLERANCE_MS = 1_000
 /** Between two time updates of continuous play, at 1x; a longer gap is a jump. */
 const MAX_TICK_MS = 1_500
 const BLOCKED_NOTE_MS = 4_000
+/** In full screen the controls go away after this long without moving the pointer or a key. */
+const IDLE_MS = 3_000
 
 /** What the page may do to the player: an in-video question pauses it and moves it. */
 export type PlayerHandle = {
@@ -138,6 +140,9 @@ export function VideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null)
   const fullscreen = useFullscreen(playerRef)
   const [playing, setPlaying] = useState(false)
+  const [idle, setIdle] = useState(false)
+  const [rateOpen, setRateOpen] = useState(false)
+  const idleTimer = useRef<number>(undefined)
   const [waiting, setWaiting] = useState(false)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -160,6 +165,23 @@ export function VideoPlayer({
     const timer = window.setTimeout(() => setBlockedAt(null), BLOCKED_NOTE_MS)
     return () => window.clearTimeout(timer)
   }, [blockedAt])
+
+  const wake = () => {
+    if (!fullscreen.active) return
+    setIdle(false)
+    window.clearTimeout(idleTimer.current)
+    idleTimer.current = window.setTimeout(() => setIdle(true), IDLE_MS)
+  }
+  useEffect(() => {
+    if (!fullscreen.active) return
+    idleTimer.current = window.setTimeout(() => setIdle(true), IDLE_MS)
+    return () => {
+      window.clearTimeout(idleTimer.current)
+      setIdle(false)
+    }
+  }, [fullscreen.active])
+  // The pointer never leaves a player in full screen, so hovering cannot tell there.
+  const controlsHidden = fullscreen.active && playing && idle && !rateOpen
 
   const now = () => (videoRef.current?.currentTime ?? 0) * 1000
 
@@ -243,6 +265,7 @@ export function VideoPlayer({
   }
 
   const onKeyDown = (event: React.KeyboardEvent) => {
+    wake()
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
     if (locked && event.key !== 'f' && event.key !== 'm') return
     const onControl =
@@ -267,12 +290,15 @@ export function VideoPlayer({
       aria-label="Trình phát video"
       tabIndex={0}
       onKeyDown={onKeyDown}
+      onPointerDown={wake}
+      onPointerMove={wake}
       data-playing={playing || undefined}
       className={cn(
         // isolate: what is drawn over the video stays under the page header when scrolled.
         // Not below 768 px, where an in-video question is a sheet over the whole page.
         'group/player relative overflow-hidden bg-foreground text-white md:isolate outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
         fullscreen.active ? 'flex h-full items-center' : 'aspect-video rounded-[10px]',
+        controlsHidden && 'cursor-none',
       )}
     >
       <video
@@ -372,11 +398,16 @@ export function VideoPlayer({
       {overlay?.(fullscreen.active)}
 
       {/* Out of sight while playing until the pointer or Tab gets there. Touch screens cannot
-          hover, so there the controls stay. */}
+          hover, so there the controls stay. In full screen, on any device: after a while. */}
       <div
         // A clicked button would keep the focus, and Space would press it again.
         onMouseDown={(event) => event.preventDefault()}
-        className="absolute inset-x-0 bottom-0 flex items-center gap-3.5 bg-linear-to-t from-black/60 to-transparent px-5 pt-8 pb-4 motion-safe:transition-opacity [@media(hover:hover)]:group-data-playing/player:not-group-hover/player:not-has-focus-visible:opacity-0"
+        className={cn(
+          'absolute inset-x-0 bottom-0 flex items-center gap-3.5 bg-linear-to-t from-black/60 to-transparent px-5 pt-8 pb-4 motion-safe:transition-opacity',
+          fullscreen.active
+            ? controlsHidden && 'pointer-events-none opacity-0'
+            : '[@media(hover:hover)]:group-data-playing/player:not-group-hover/player:not-has-focus-visible:opacity-0',
+        )}
       >
         <ControlButton
           label={playing ? 'Tạm dừng' : 'Phát'}
@@ -408,7 +439,7 @@ export function VideoPlayer({
             CC
           </ControlButton>
         ) : null}
-        <DropdownMenu>
+        <DropdownMenu open={rateOpen} onOpenChange={setRateOpen}>
           <DropdownMenuTrigger asChild>
             <ControlButton label={`Tốc độ phát ${rate}x`}>{rate}x</ControlButton>
           </DropdownMenuTrigger>

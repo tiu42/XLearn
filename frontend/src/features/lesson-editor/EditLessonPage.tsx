@@ -6,7 +6,6 @@ import { useEditor, type JSONContent } from '@tiptap/react'
 import { CircleAlert, CircleCheck, Eye } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
-import { AttachmentsEditor } from '@/features/attachments/AttachmentsEditor'
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
@@ -28,19 +27,16 @@ import { useSaveFailure } from '@/features/authoring/use-save-failure'
 import { courseSummaryQuery } from '@/features/learners/api'
 import { ContentSkeleton, LoadFailed } from '@/features/lesson/LessonStates'
 import { ApiError } from '@/lib/problem'
-import { cn } from '@/lib/utils'
 
 import { authoringLessonQuery, useSaveLesson, type LessonPatch, type LoadedLesson } from './api'
-import { ADD_BUTTON_ID, CheckpointEditor, type Asking } from './checkpoints/CheckpointEditor'
+import { CheckpointEditor } from './checkpoints/CheckpointEditor'
 import {
-  inOrder,
   isSameList,
   timeProblems,
   toInput,
   videoLength,
   type Checkpoint,
 } from './checkpoints/draft'
-import { QuestionPanel } from './checkpoints/QuestionPanel'
 import { bodyOf, extensions, fingerprint, toEditorContent } from './extensions'
 import { lessonSchema, toPatch, toValues, type LessonValues } from './form'
 import { LessonSettings } from './LessonSettings'
@@ -146,9 +142,6 @@ function Editor({
   // The in-video questions, saved with the lesson.
   const [tab, setTab] = useState<'video' | 'questions'>('video')
   const [checkpoints, setCheckpoints] = useState(lesson.checkpoints)
-  const [asking, setAsking] = useState<Asking | null>(null)
-  const [panelDirty, setPanelDirty] = useState(false)
-  const [unfinished, setUnfinished] = useState(false)
   const checkpointsChanged = !isSameList(checkpoints, lesson.checkpoints)
   const problems = timeProblems(checkpoints, videoLength(lesson)).size
   // The settings and questions of a quiz, saved with the lesson too.
@@ -157,14 +150,7 @@ function Editor({
   const [quiz, setQuiz] = useState(savedQuiz)
   const [quizErrors, setQuizErrors] = useState<QuizErrors>({})
   const quizChanged = quiz !== null && savedQuiz !== null && !isSameQuiz(quiz, savedQuiz)
-  function closePanel() {
-    setAsking(null)
-    setPanelDirty(false)
-    setUnfinished(false)
-    setTimeout(() => document.getElementById(ADD_BUTTON_ID)?.focus({ preventScroll: true }))
-  }
-  const isDirty =
-    form.formState.isDirty || textChanged || checkpointsChanged || panelDirty || quizChanged
+  const isDirty = form.formState.isDirty || textChanged || checkpointsChanged || quizChanged
   /** The video is saved by itself; what is typed in the form stays, and so does its ETag. */
   function showVideo({ video, publishedVideo }: Pick<LoadedLesson['lesson'], VideoField>) {
     setLoaded((now) => ({ ...now, lesson: { ...now.lesson, video, publishedVideo } }))
@@ -180,11 +166,6 @@ function Editor({
     if (save.isPending) return
     setNotice(null)
     clear()
-    if (panelDirty) {
-      setTab('questions')
-      setUnfinished(true)
-      return
-    }
     if (checkpointsChanged && problems > 0) {
       setTab('questions')
       return showInvalid({
@@ -207,7 +188,6 @@ function Editor({
         )
       }
     }
-    if (asking) closePanel()
     const body = textChanged ? bodyOf(editor) : undefined
     const sent = form.getValues()
     const patch: LessonPatch = {
@@ -278,6 +258,8 @@ function Editor({
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
       event.preventDefault()
+      // What is in an open dialog is not part of the lesson yet.
+      if (document.querySelector('[data-slot="dialog-content"]')) return
       if (latest.current.isDirty) void latest.current.submit()
     }
     window.addEventListener('keydown', onKeyDown)
@@ -366,7 +348,12 @@ function Editor({
         </div>
       </div>
       {locked ? (
-        <Alert role="note" variant="warning" className="mb-5">
+        <Alert
+          role="note"
+          variant="warning"
+          className="mb-5"
+          dismissKey={`course-locked:${lesson.courseId}`}
+        >
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">
             <strong className="block font-semibold">Khóa học đang chờ duyệt xuất bản</strong>
@@ -376,7 +363,7 @@ function Editor({
         </Alert>
       ) : null}
       {isConflict(save.error) ? (
-        <Alert variant="warning" className="mb-5">
+        <Alert variant="warning" className="mb-5" dismissible>
           <CircleAlert />
           <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5">
             Bài học vừa được sửa ở nơi khác nên chưa lưu được. Tải bản mới nhất sẽ bỏ những gì bạn
@@ -394,14 +381,7 @@ function Editor({
           </AlertDescription>
         </Alert>
       ) : null}
-      <div
-        className={cn(
-          'grid items-start gap-5',
-          asking && tab === 'questions'
-            ? 'lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[230px_minmax(0,1fr)_360px]'
-            : 'lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[250px_minmax(0,1fr)_290px]',
-        )}
-      >
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[250px_minmax(0,1fr)_290px]">
         <LessonTree outline={outline} />
         <section
           aria-label="Nội dung"
@@ -445,7 +425,7 @@ function Editor({
               {tab === 'video' ? (
                 <>
                   {problems > 0 ? (
-                    <Alert variant="warning">
+                    <Alert variant="warning" dismissible>
                       <CircleAlert />
                       <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5">
                         Có {problems} mốc câu hỏi không hợp với video này.
@@ -478,13 +458,12 @@ function Editor({
                   lesson={lesson}
                   items={checkpoints}
                   onChange={setCheckpoints}
-                  asking={asking}
-                  onAsk={setAsking}
                 />
               )}
             </>
           ) : lesson.quiz && quiz ? (
             <QuizEditor
+              lessonId={lesson.id}
               courseId={lesson.courseId}
               saved={lesson.quiz}
               quiz={quiz}
@@ -499,39 +478,8 @@ function Editor({
           ) : (
             <SlidesPanel lesson={lesson} upload={slideUpload} />
           )}
-          <div className="border-t pt-5">
-            <AttachmentsEditor
-              key={lesson.id}
-              owner={{ lessonId: lesson.id }}
-              initial={lesson.attachments}
-              description="Người học tải về dưới nội dung bài; lưu ngay, không chờ xuất bản."
-            />
-          </div>
         </section>
-        <LessonSettings
-          form={form}
-          lesson={lesson}
-          outline={outline}
-          hidden={asking !== null && tab === 'questions'}
-        />
-        {asking ? (
-          <QuestionPanel
-            key={asking.checkpoint?.id ?? asking.atMs}
-            courseId={lesson.courseId}
-            asking={asking}
-            items={checkpoints}
-            unfinished={unfinished}
-            hidden={tab !== 'questions'}
-            onDirty={setPanelDirty}
-            onCancel={closePanel}
-            onAttach={(attached) => {
-              setCheckpoints((now) =>
-                inOrder([...now.filter((c) => c.id !== attached.id), attached]),
-              )
-              closePanel()
-            }}
-          />
-        ) : null}
+        <LessonSettings form={form} lesson={lesson} outline={outline} />
       </div>
     </form>
   )

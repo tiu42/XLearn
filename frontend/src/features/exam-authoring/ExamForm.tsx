@@ -60,6 +60,7 @@ export function ExamForm({
   locked = false,
   archived = false,
   readOnly = false,
+  cover,
   sebConfig,
   aside,
 }: {
@@ -71,6 +72,8 @@ export function ExamForm({
   archived?: boolean
   /** An invited instructor: the settings are the owner's (22/12/2026). */
   readOnly?: boolean
+  /** The cover, above the SEB card. */
+  cover: ReactNode
   /** The .seb file, once the exam exists. */
   sebConfig?: ReactNode
   /** Under the SEB card. */
@@ -294,6 +297,9 @@ export function ExamForm({
       </div>
 
       <div className="flex flex-col gap-5">
+        <FormCard title="Ảnh bìa" hint="Chưa có ảnh riêng thì dùng ảnh của khóa học.">
+          {cover}
+        </FormCard>
         <FormCard
           title="Safe Exam Browser"
           hint={

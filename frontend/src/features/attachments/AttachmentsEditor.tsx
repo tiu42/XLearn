@@ -9,31 +9,40 @@ import { useUpload } from '@/features/lesson-editor/upload/useUpload'
 import { errorMessage } from '@/lib/problem'
 
 import type { Attachment } from './AttachmentList'
-import { useSaveAttachments, type AttachmentItem, type AttachmentOwner } from './api'
+import {
+  useSaveAttachments,
+  type AttachmentItem,
+  type AttachmentOwner,
+  type SavedAttachments,
+} from './api'
 import { ATTACHMENT_EXTENSIONS, MAX_ATTACHMENTS, attachmentProblem, fileSize } from './format'
 
 const items = (list: Attachment[]): AttachmentItem[] =>
   list.map((a) => ({ mediaId: a.mediaId, title: a.title }))
 
 /**
- * The files of a course or a lesson (UC-16 step 2). Every change is saved by itself and reaches
- * learners at once, so it never mixes with the form around it.
+ * The files of a course or a lesson (UC-16 step 2). Every change is saved by itself, so it
+ * never mixes with the form around it.
  */
 export function AttachmentsEditor({
   owner,
   initial,
   description,
+  onSaved,
 }: {
   owner: AttachmentOwner
   initial: Attachment[]
   description: string
+  onSaved?: (saved: SavedAttachments) => void
 }) {
   const [list, setList] = useState(initial)
   const save = useSaveAttachments(owner)
   const input = useRef<HTMLInputElement>(null)
 
   async function store(next: AttachmentItem[]) {
-    setList(await save.mutateAsync(next))
+    const saved = await save.mutateAsync(next)
+    setList(saved.attachments)
+    onSaved?.(saved)
   }
 
   const upload = useUpload({
@@ -91,7 +100,13 @@ export function AttachmentsEditor({
         />
       </div>
       {problem ? (
-        <Alert variant="destructive">
+        <Alert
+          variant="destructive"
+          onDismiss={() => {
+            upload.clearProblem()
+            save.reset()
+          }}
+        >
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       ) : null}

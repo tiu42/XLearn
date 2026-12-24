@@ -54,6 +54,7 @@ export function useUpload({
   return {
     running,
     problem,
+    clearProblem: () => setProblem(null),
     start: (file: File) => void start(file),
     cancel: () => controller.current?.abort(),
   }

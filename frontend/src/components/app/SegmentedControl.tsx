@@ -7,6 +7,8 @@ type SegmentedControlProps<T> = {
   options: { value: T; label: string; content: ReactNode; iconOnly?: boolean }[]
   value: T
   onChange: (value: T) => void
+  /** As wide as its buttons unless told otherwise. */
+  className?: string
   /** Size and font of one button. */
   itemClassName?: string
 }
@@ -30,6 +32,7 @@ export function SegmentedControl<T>({
   options,
   value,
   onChange,
+  className,
   itemClassName,
 }: SegmentedControlProps<T>) {
   const groupRef = useRef<HTMLDivElement>(null)
@@ -55,7 +58,7 @@ export function SegmentedControl<T>({
       ref={groupRef}
       role="group"
       aria-label={label}
-      className="relative flex flex-wrap gap-1 rounded-xl bg-subtle p-1"
+      className={cn('relative flex w-fit max-w-full flex-wrap gap-1 rounded-xl bg-subtle p-1', className)}
     >
       <span
         ref={thumbRef}

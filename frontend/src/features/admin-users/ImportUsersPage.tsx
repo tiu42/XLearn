@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CircleCheck, Download, FileSpreadsheet } from 'lucide-react'
+import { CircleAlert, CircleCheck, Download, FileSpreadsheet } from 'lucide-react'
 
 import { Breadcrumb } from '@/components/app/Breadcrumb'
+import { EmptyState } from '@/components/app/EmptyState'
+import { FramePage, ListFrame, STICKY_HEAD } from '@/components/app/FramePage'
 import { PageHeader } from '@/components/app/PageHeader'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
-import { StatCards } from '@/components/app/StatCards'
 import { Pill } from '@/components/app/course/Pill'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
+import { useSaveFailure } from '@/features/authoring/use-save-failure'
 import { errorMessage } from '@/lib/problem'
 import { cn } from '@/lib/utils'
 
@@ -54,12 +57,14 @@ export function ImportUsersPage() {
   const [fileError, setFileError] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [tab, setTab] = useState<ImportAction | undefined>(undefined)
+  const { failure, clear, showError } = useSaveFailure()
   const [done, setDone] = useState<ImportCounts | null>(null)
 
   const choose = async (file: File | undefined) => {
     if (!file) return
     setFileError(null)
     setDone(null)
+    clear()
     apply.reset()
     setReading(true)
     try {
@@ -115,107 +120,79 @@ export function ImportUsersPage() {
     </>
   )
 
-  return (
-    <>
-      <Breadcrumb parent={<Link to="/admin/users">Người dùng</Link>} current="Nhập từ Excel" />
-      <div className="flex flex-wrap items-start justify-between gap-4">
+  const problem = fileError ? (
+    <Alert variant="warning" className="mb-5" onDismiss={() => setFileError(null)}>
+      <CircleAlert />
+      <AlertDescription className="text-[13px] leading-5">{fileError}</AlertDescription>
+    </Alert>
+  ) : null
+  const breadcrumb = (
+    <Breadcrumb parent={<Link to="/admin/users">Người dùng</Link>} current="Nhập từ Excel" />
+  )
+
+  if (loaded && !done) {
+    return (
+      <FramePage className="min-h-[640px]">
+        <SaveFailedToast failure={failure} title="Chưa áp dụng được" onClose={clear} />
+        {breadcrumb}
         <PageHeader
-          title={loaded && !done ? 'Xem trước khi nhập' : 'Nhập người dùng từ Excel'}
-          description={
-            loaded
-              ? `${loaded.fileName} · ${loaded.rows.length} dòng`
-              : 'Tạo mới, cập nhật hoặc vô hiệu hóa nhiều tài khoản một lần'
-          }
+          title="Xem trước khi nhập"
+          description={`${loaded.fileName} · ${loaded.rows.length} dòng`}
         />
-        {loaded && !done ? (
-          <div className="flex flex-wrap gap-3">
-            {errors.length ? (
+        <UserTabs
+          actions={
+            <>
+              {errors.length ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="m"
+                  className="border-input bg-surface"
+                  onClick={download}
+                >
+                  <Download aria-hidden />
+                  Tải dòng lỗi
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant="outline"
                 size="m"
                 className="border-input bg-surface"
-                onClick={download}
+                onClick={() => setLoaded(null)}
               >
-                Tải dòng lỗi
-                <Download aria-hidden />
+                Hủy
               </Button>
-            ) : null}
-            <Button type="button" variant="ghost" size="m" onClick={() => setLoaded(null)}>
-              Hủy
-            </Button>
-            <Button
-              type="button"
-              size="m"
-              disabled={toApply === 0 || apply.isPending}
-              onClick={() =>
-                apply.mutate(
-                  { fileName: loaded.fileName, rows: loaded.rows },
-                  { onSuccess: setDone },
-                )
-              }
-            >
-              {apply.isPending ? 'Đang áp dụng…' : `Xác nhận áp dụng ${toApply} dòng`}
-            </Button>
-          </div>
-        ) : null}
-      </div>
-      <UserTabs />
-      {fileError || apply.error ? (
-        <p role="alert" className="mb-4 text-sm text-primary-700">
-          {fileError ?? errorMessage(apply.error)}
-        </p>
-      ) : null}
-      {done ? (
-        <Alert variant="success" className="mb-5">
-          <CircleCheck />
-          <AlertDescription className="text-[13px] leading-5">
-            Đã áp dụng: {done.create} tạo mới, {done.update} cập nhật, {done.disable} vô hiệu hóa
-            {done.error ? `; ${done.error} dòng lỗi được bỏ qua` : ''}.{' '}
-            <Link to="/admin/users" className="font-semibold underline">
-              Về danh sách người dùng
-            </Link>
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      {!loaded || done ? (
-        <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-          <Card title="Chọn tệp">
-            <p className="mb-4 text-[13px] leading-5 text-muted-foreground">
-              Tệp .xlsx theo mẫu, tối đa 5000 dòng. Email đã có tài khoản thì cập nhật tài khoản đó;
-              Trạng thái “Nghỉ việc” thì vô hiệu hóa. Ô Vai trò để trống thì giữ nguyên vai trò;
-              vai trò Admin chỉ gán trên trang người dùng. Hệ thống kiểm tra từng dòng và cho xem
-              trước, chưa ghi gì cho tới khi bạn xác nhận.
+              <Button
+                type="button"
+                size="m"
+                disabled={toApply === 0 || apply.isPending}
+                onClick={() => {
+                  clear()
+                  apply.mutate(
+                    { fileName: loaded.fileName, rows: loaded.rows },
+                    { onSuccess: setDone, onError: (error) => showError(error) },
+                  )
+                }}
+              >
+                {apply.isPending ? 'Đang áp dụng…' : `Xác nhận áp dụng ${toApply} dòng`}
+              </Button>
+            </>
+          }
+        />
+        {problem}
+        <ListFrame
+          label="Các dòng của tệp"
+          scrollKey={`${loaded.fileName}:${tab ?? ''}`}
+          footer={
+            <p className="pt-4 text-[13px] leading-5 text-muted-foreground">
+              {counts?.unchanged ? `${counts.unchanged} dòng không có gì thay đổi được ẩn. ` : ''}
+              Người bị vô hiệu hóa bị thu hồi mọi phiên đăng nhập. Lịch sử học và chứng chỉ được
+              giữ lại.
             </p>
-            {picker}
-          </Card>
-          <Card title="Tệp mẫu">
-            <p className="mb-3 text-[13px] leading-5 text-muted-foreground">
-              Cột: Họ và tên, Email, Mã nhân viên, Mã phòng ban, Mã chức danh, Vai trò (Instructor,
-              Quản lý đào tạo), Trạng thái (Hoạt động / Nghỉ việc), Mật khẩu ban đầu (bắt buộc với
-              tài khoản mới).
-            </p>
-            <Button asChild variant="ghost" size="s">
-              <a href={TEMPLATE_URL} download>
-                Tải tệp mẫu
-                <Download aria-hidden />
-              </a>
-            </Button>
-          </Card>
-        </div>
-      ) : (
-        <>
-          <StatCards
-            cards={[
-              { label: 'Tạo mới', value: counts?.create, caption: 'Mật khẩu ban đầu theo cột trong tệp' },
-              { label: 'Cập nhật', value: counts?.update, caption: 'Đổi thông tin, phòng ban, vai trò' },
-              { label: 'Vô hiệu hóa', value: counts?.disable, caption: 'Trạng thái “Nghỉ việc” trong tệp' },
-              { label: 'Lỗi', value: counts?.error, caption: 'Không được áp dụng' },
-            ]}
-          />
-          <section aria-label="Các dòng của tệp" className="overflow-hidden rounded-2xl border bg-card">
-            <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+          }
+          toolbar={
+            <>
               <SegmentedControl
                 label="Lọc theo thao tác"
                 options={TABS.map((t) => ({
@@ -240,56 +217,106 @@ export function ImportUsersPage() {
                 itemClassName="gap-2 px-3 text-sm font-medium aria-pressed:font-semibold"
               />
               <div className="ml-auto">{picker}</div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px]">
-                <thead className="bg-subtle">
-                  <tr>
-                    <th className={cn(HEAD, 'w-[72px]')}>Dòng</th>
-                    <th className={cn(HEAD, 'w-[280px]')}>Người dùng</th>
-                    <th className={cn(HEAD, 'w-[130px]')}>Thao tác</th>
-                    <th className={HEAD}>Thay đổi / lỗi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown?.map((row) => (
-                    <tr
-                      key={row.rowNo}
-                      className={cn('border-t', row.action === 'ERROR' && 'bg-brand-subtle')}
+            </>
+          }
+        >
+          {shown?.length ? (
+            <table className="w-full min-w-[760px]">
+              <thead className={STICKY_HEAD}>
+                <tr>
+                  <th className={cn(HEAD, 'w-[72px]')}>Dòng</th>
+                  <th className={cn(HEAD, 'w-[280px]')}>Người dùng</th>
+                  <th className={cn(HEAD, 'w-[130px]')}>Thao tác</th>
+                  <th className={HEAD}>Thay đổi / lỗi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown?.map((row) => (
+                  <tr
+                    key={row.rowNo}
+                    className={cn('border-t', row.action === 'ERROR' && 'bg-brand-subtle')}
+                  >
+                    <td className={CELL}>{row.rowNo}</td>
+                    <td className={cn(CELL, 'max-w-0')}>
+                      <span className="block truncate font-semibold">{row.fullName || '—'}</span>
+                      <span className="block truncate text-[13px] text-muted-foreground">
+                        {row.email || '—'}
+                      </span>
+                    </td>
+                    <td className={CELL}>
+                      <Pill tone={ACTIONS[row.action].tone}>{ACTIONS[row.action].label}</Pill>
+                    </td>
+                    <td
+                      className={cn(CELL, row.action === 'ERROR' && 'text-primary-700')}
                     >
-                      <td className={CELL}>{row.rowNo}</td>
-                      <td className={cn(CELL, 'max-w-0')}>
-                        <span className="block truncate font-semibold">{row.fullName || '—'}</span>
-                        <span className="block truncate text-[13px] text-muted-foreground">
-                          {row.email || '—'}
-                        </span>
-                      </td>
-                      <td className={CELL}>
-                        <Pill tone={ACTIONS[row.action].tone}>{ACTIONS[row.action].label}</Pill>
-                      </td>
-                      <td
-                        className={cn(CELL, row.action === 'ERROR' && 'text-primary-700')}
-                      >
-                        {row.error ?? row.changes.join(' · ')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {shown?.length === 0 ? (
-                <p className="border-t px-5 py-8 text-center text-sm text-muted-foreground">
-                  Không có dòng nào.
-                </p>
-              ) : null}
+                      {row.error ?? row.changes.join(' · ')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="p-5">
+              <EmptyState
+                title="Không có dòng nào"
+                description="Tệp không có dòng thuộc nhóm này."
+              />
             </div>
-            <p className="border-t px-5 py-3 text-[13px] text-muted-foreground">
-              {counts?.unchanged ? `${counts.unchanged} dòng không có gì thay đổi được ẩn. ` : ''}
-              Người bị vô hiệu hóa bị thu hồi mọi phiên đăng nhập. Lịch sử học và chứng chỉ được
-              giữ lại.
-            </p>
-          </section>
-        </>
-      )}
+          )}
+        </ListFrame>
+      </FramePage>
+    )
+  }
+
+  return (
+    <>
+      {breadcrumb}
+      <PageHeader
+        title="Nhập người dùng từ Excel"
+        description={
+          loaded
+            ? `${loaded.fileName} · ${loaded.rows.length} dòng`
+            : 'Tạo mới, cập nhật hoặc vô hiệu hóa nhiều tài khoản một lần'
+        }
+      />
+      <UserTabs />
+      {problem}
+      {done ? (
+        <Alert variant="success" className="mb-5" dismissible>
+          <CircleCheck />
+          <AlertDescription className="text-[13px] leading-5">
+            Đã áp dụng: {done.create} tạo mới, {done.update} cập nhật, {done.disable} vô hiệu hóa
+            {done.error ? `; ${done.error} dòng lỗi được bỏ qua` : ''}.{' '}
+            <Link to="/admin/users" className="font-semibold underline">
+              Về danh sách người dùng
+            </Link>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
+        <Card title="Chọn tệp">
+          <p className="mb-4 text-[13px] leading-5 text-muted-foreground">
+            Tệp .xlsx theo mẫu, tối đa 5000 dòng. Email đã có tài khoản thì cập nhật tài khoản đó;
+            Trạng thái “Nghỉ việc” thì vô hiệu hóa. Ô Vai trò để trống thì giữ nguyên vai trò;
+            vai trò Admin chỉ gán trên trang người dùng. Hệ thống kiểm tra từng dòng và cho xem
+            trước, chưa ghi gì cho tới khi bạn xác nhận.
+          </p>
+          {picker}
+        </Card>
+        <Card title="Tệp mẫu">
+          <p className="mb-3 text-[13px] leading-5 text-muted-foreground">
+            Cột: Họ và tên, Email, Mã nhân viên, Mã phòng ban, Mã chức danh, Vai trò (Instructor,
+            Quản lý đào tạo), Trạng thái (Hoạt động / Nghỉ việc), Mật khẩu ban đầu (bắt buộc với
+            tài khoản mới).
+          </p>
+          <Button asChild variant="outline" size="s" className="border-input bg-surface">
+            <a href={TEMPLATE_URL} download>
+              <Download aria-hidden />
+              Tải tệp mẫu
+            </a>
+          </Button>
+        </Card>
+      </div>
     </>
   )
 }

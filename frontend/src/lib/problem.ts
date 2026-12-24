@@ -93,7 +93,7 @@ const MESSAGES: Record<string, string> = {
   CHECKPOINT_OUT_OF_RANGE: 'Có mốc câu hỏi nằm ngoài độ dài video. Dời hoặc xóa mốc đó.',
   QUESTION_ALREADY_USED: 'Một câu hỏi chỉ gắn được vào một mốc của video.',
   QUESTION_NOT_ELIGIBLE: 'Có câu hỏi vừa ngưng dùng. Chọn câu khác cho mốc đó.',
-  TOPIC_NAME_TAKEN: 'Khóa đã có topic tên này.',
+  TOPIC_NAME_TAKEN: 'Ngân hàng đã có topic tên này.',
   TOPIC_IN_USE: 'Topic đang được câu hỏi, quiz hoặc kỳ thi dùng nên chưa xóa được.',
   QUESTION_INCOMPLETE: 'Câu hỏi còn thiếu đáp án nên chưa duyệt được. Sửa nội dung trước.',
   QUIZ_HAS_ATTEMPTS: 'Quiz vừa có người làm nên không đổi câu hỏi được nữa. Tải lại trang rồi sửa thiết lập.',

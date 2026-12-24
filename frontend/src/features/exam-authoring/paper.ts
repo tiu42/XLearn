@@ -21,8 +21,8 @@ export type RuleDraft = {
 }
 export type Paper = { fixed: FixedDraft[]; rules: RuleDraft[] }
 
-const MAX_QUESTIONS = 200
-const MAX_RULES = 50
+export const MAX_QUESTIONS = 200
+export const MAX_RULES = 50
 
 let lastKey = 0
 const newKey = () => `rule-${(lastKey += 1)}`

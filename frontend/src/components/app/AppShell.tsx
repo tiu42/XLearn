@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import type { LinkProps } from '@tanstack/react-router'
 
@@ -7,7 +7,9 @@ import { UserMenu } from '@/features/auth/UserMenu'
 import type { Me } from '@/features/auth/api'
 import { cn } from '@/lib/utils'
 
+import { ScrollArea } from './ScrollArea'
 import { SidebarIcon, type SidebarIconName } from './SidebarIcon'
+import { rememberSpace } from './space-memory'
 import { SPACES, type Space } from './spaces'
 import { useSidebarCollapsed } from './use-sidebar-collapsed'
 
@@ -100,6 +102,7 @@ function NavEntry({
  */
 export function AppShell({ space, nav, activeTo, me, children }: AppShellProps) {
   const [collapsed, setCollapsed] = useSidebarCollapsed(me.id)
+  useEffect(() => rememberSpace(space), [space])
 
   return (
     <div className="flex min-h-svh">
@@ -153,11 +156,13 @@ export function AppShell({ space, nav, activeTo, me, children }: AppShellProps) 
         )}
         <nav
           aria-label="Điều hướng chính"
-          className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-hidden overflow-y-auto"
+          className="flex min-h-0 flex-1 flex-col"
         >
-          {nav.map((item) => (
-            <NavEntry key={item.label} item={item} activeTo={activeTo} collapsed={collapsed} />
-          ))}
+          <ScrollArea className="min-h-0 flex-1" contentClassName="flex flex-col gap-0.5">
+            {nav.map((item) => (
+              <NavEntry key={item.label} item={item} activeTo={activeTo} collapsed={collapsed} />
+            ))}
+          </ScrollArea>
         </nav>
         <UserMenu me={me} space={space} collapsed={collapsed} />
       </aside>

@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router'
 
 import { AppShell, type NavItem } from '@/components/app/AppShell'
+import { PageScrollbar } from '@/components/app/ScrollArea'
 import { requireRole } from '@/features/auth/guards'
 
 const NAV: NavItem[] = [
@@ -29,6 +30,7 @@ function AdminLayout() {
   return (
     <AppShell space="admin" nav={NAV} me={me}>
       <Outlet />
+      <PageScrollbar />
     </AppShell>
   )
 }

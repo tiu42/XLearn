@@ -29,17 +29,23 @@ export function NotifyDialog({
   onClose,
   audience: initial = 'ALL',
   title: titleText = 'Gửi thông báo',
+  department,
+  draft,
 }: {
   courseId: string
   onClose: () => void
-  /** Who is chosen first: "Gửi nhắc nhở" of the compliance report starts with the overdue. */
+  /** Who is chosen first: a reminder of the report starts with the overdue. */
   audience?: Audience
   title?: string
+  /** Only the people of this very department, not of those below it. */
+  department?: { id: string; name: string }
+  /** What is written already, to be changed or sent as it is. */
+  draft?: { title: string; body: string }
 }) {
   const uid = useId()
   const send = useSendCourseNotification(courseId)
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
+  const [title, setTitle] = useState(draft?.title ?? '')
+  const [body, setBody] = useState(draft?.body ?? '')
   const [audience, setAudience] = useState<Audience>(initial)
 
   if (send.data) {
@@ -81,6 +87,7 @@ export function NotifyDialog({
               itemClassName="px-3 text-sm font-medium aria-pressed:font-semibold"
             />
             <p className="text-[13px] leading-5 text-muted-foreground">
+              {department ? `Chỉ người thuộc ${department.name}. ` : null}
               Người đã bị gỡ khỏi khóa không nhận được.
             </p>
           </div>
@@ -122,7 +129,14 @@ export function NotifyDialog({
           <Button
             size="m"
             disabled={blank || send.isPending}
-            onClick={() => send.mutate({ title: title.trim(), body: body.trim() || null, audience })}
+            onClick={() => 
+              send.mutate({
+                title: title.trim(),
+                body: body.trim() || null,
+                audience,
+                departmentId: department?.id ?? null,
+              })
+            }
           >
             {send.isPending ? 'Đang gửi…' : 'Gửi thông báo'}
           </Button>

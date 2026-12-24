@@ -1,13 +1,16 @@
 import { useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ImageUp } from 'lucide-react'
+import { CircleCheck, ImageUp } from 'lucide-react'
 
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
+import { SavedNotice } from '@/components/app/PageTabs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/features/auth/FormField'
 import { LeaveGuard } from '@/features/authoring/LeaveGuard'
+import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
+import { useSaveFailure } from '@/features/authoring/use-save-failure'
 import { CertificatePaper, type PaperData } from '@/features/certificates/CertificatePaper'
 import { errorMessage } from '@/lib/problem'
 
@@ -65,12 +68,14 @@ function Editor({ saved }: { saved: CertificateSettings }) {
   const [form, setForm] = useState(() => toForm(saved))
   const [notice, setNotice] = useState<string | null>(null)
   const save = useSaveCertificateSettings()
+  const { failure, clear, showError } = useSaveFailure()
   const isDirty = JSON.stringify(form) !== JSON.stringify(toForm(saved))
   const change = (patch: Partial<Form>) => {
     setNotice(null)
     setForm((now) => ({ ...now, ...patch }))
   }
-  const submit = () =>
+  const submit = () => {
+    clear()
     save.mutate(
       {
         companyName: form.companyName.trim() || null,
@@ -79,8 +84,12 @@ function Editor({ saved }: { saved: CertificateSettings }) {
         logoImageId: form.logo?.id ?? null,
         signatureImageId: form.signature?.id ?? null,
       },
-      { onSuccess: () => setNotice('Đã lưu mẫu. Chứng chỉ cấp từ bây giờ dùng mẫu này.') },
+      {
+        onSuccess: () => setNotice('Đã lưu mẫu.'),
+        onError: (error) => showError(error),
+      },
     )
+  }
 
   const sample: PaperData = {
     holderName: 'Nguyễn Minh Anh',
@@ -102,36 +111,32 @@ function Editor({ saved }: { saved: CertificateSettings }) {
 
   return (
     <>
+      <SaveFailedToast failure={failure} title="Chưa lưu được mẫu" onClose={clear} />
       <LeaveGuard isDirty={() => isDirty} of="mẫu chứng chỉ" />
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-4">
         <PageHeader
           title="Mẫu chứng chỉ"
           description="Một mẫu chung cho mọi khóa học và kỳ thi có cấp chứng chỉ · thời hạn do người đào tạo đặt ở từng khóa"
         />
-        <div className="flex gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="m"
-            onClick={() => change(EMPTY)}
-            disabled={JSON.stringify(form) === JSON.stringify(EMPTY)}
-          >
-            Khôi phục mặc định
-          </Button>
-          <Button type="button" size="m" disabled={!isDirty || save.isPending} onClick={submit}>
-            {save.isPending ? 'Đang lưu…' : 'Lưu mẫu'}
-          </Button>
+        <div className="flex flex-wrap items-start justify-end gap-x-4">
+          <SavedNotice icon={<CircleCheck aria-hidden className="size-4" />}>{notice}</SavedNotice>
+          <div className="mb-6 flex gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="m"
+              className="border-input bg-surface"
+              onClick={() => change(EMPTY)}
+              disabled={JSON.stringify(form) === JSON.stringify(EMPTY)}
+            >
+              Khôi phục mặc định
+            </Button>
+            <Button type="button" size="m" disabled={!isDirty || save.isPending} onClick={submit}>
+              {save.isPending ? 'Đang lưu…' : 'Lưu mẫu'}
+            </Button>
+          </div>
         </div>
       </div>
-      {save.error ? (
-        <p role="alert" className="mb-4 text-sm text-primary-700">
-          {errorMessage(save.error)}
-        </p>
-      ) : notice ? (
-        <p role="status" className="mb-4 text-sm text-success">
-          {notice}
-        </p>
-      ) : null}
       <div className="grid items-start gap-5 lg:grid-cols-[360px_1fr]">
         <section className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
           <h2 className="text-base font-semibold">Thông tin trên chứng chỉ</h2>
@@ -177,7 +182,7 @@ function Editor({ saved }: { saved: CertificateSettings }) {
             cấp sau khi lưu.
           </p>
         </section>
-        <section className="flex flex-col gap-4 rounded-2xl bg-muted p-5">
+        <section className="flex flex-col gap-4 rounded-2xl border bg-card p-5">
           <h2 className="text-base font-semibold">Xem trước</h2>
           <CertificatePaper cert={sample} />
         </section>
@@ -222,7 +227,7 @@ function ImageField({
         ) : (
           <ImageUp aria-hidden className="size-5 text-muted-foreground" />
         )}
-        <span className="min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground">{hint}</span>
+        <span className="flex-1" />
         <input
           ref={input}
           type="file"
@@ -237,15 +242,16 @@ function ImageField({
         />
         <Button
           type="button"
-          variant="ghost"
-          size="xs"
+          variant="outline"
+          size="s"
+          className="border-input bg-surface"
           disabled={busy}
           onClick={() => input.current?.click()}
         >
           {busy ? 'Đang tải…' : value ? 'Thay ảnh' : 'Chọn ảnh'}
         </Button>
         {value ? (
-          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(null)}>
+          <Button type="button" variant="ghost" size="s" onClick={() => onChange(null)}>
             Bỏ
           </Button>
         ) : null}
@@ -254,7 +260,9 @@ function ImageField({
         <p role="alert" className="text-[13px] text-destructive">
           {problem}
         </p>
-      ) : null}
+      ) : (
+        <p className="text-[13px] leading-5 text-muted-foreground">{hint}</p>
+      )}
     </div>
   )
 }

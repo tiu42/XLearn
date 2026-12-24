@@ -2,12 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 
+import { STICKY_HEAD } from '@/components/app/FramePage'
+import { ScrollArea } from '@/components/app/ScrollArea'
 import { Pill } from '@/components/app/course/Pill'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -17,10 +18,11 @@ import { LeaveGuard } from '@/features/authoring/LeaveGuard'
 import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
 import { useSaveFailure } from '@/features/authoring/use-save-failure'
 import { formatPoints } from '@/features/exam/format'
-import type { QuestionRow } from '@/features/question-bank/api'
+import { AddChoice } from '@/features/question-bank/AddChoice'
 import { DIFFICULTY_LABEL, TYPE_LABEL } from '@/features/question-bank/format'
 import { NewQuestionDialog } from '@/features/question-bank/NewQuestionDialog'
 import { PickQuestionsDialog } from '@/features/question-bank/PickQuestionsDialog'
+import { cn } from '@/lib/utils'
 
 import { examBank, questionSourcesQuery, useSaveExam } from './api'
 import { examError, isConflict, isLocked } from './errors'
@@ -29,7 +31,7 @@ import {
   availableFor,
   checkPaper,
   isSamePaper,
-  newRule,
+  MAX_RULES,
   toPaper,
   toQuestionsInput,
   totalsOf,
@@ -37,6 +39,7 @@ import {
   type Paper,
   type RuleDraft,
 } from './paper'
+import { RuleDialog } from './RuleDialog'
 
 /** SCR-I11, tab "Câu hỏi" (UC-20 step 3). Figma 349:19562, without the sample paper. */
 export function QuestionsPage({ examId }: { examId: string }) {
@@ -45,9 +48,7 @@ export function QuestionsPage({ examId }: { examId: string }) {
   )
 }
 
-const whyNot = ({ usage }: QuestionRow) => (usage === 'PRACTICE' ? 'Chỉ dùng cho luyện tập' : null)
-
-type Adding = 'bank' | 'new'
+type Adding = 'bank' | 'new' | 'rule'
 
 function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
   const save = useSaveExam(exam.id)
@@ -187,6 +188,8 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
 
         <FormCard
           title="Câu ngẫu nhiên"
+          // As high as the window almost: the rules scroll inside, below their heads.
+          className={paper.rules.length ? 'h-[95svh] min-h-[420px]' : undefined}
           hint="Mỗi lượt làm, hệ thống bốc số câu dưới đây theo topic và độ khó. Chỉ bốc câu Đã duyệt, dùng được cho kỳ thi và chưa có ở phần cố định."
           action={
             locked ? null : (
@@ -195,8 +198,8 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
                 variant="outline"
                 size="s"
                 className="border-input bg-surface"
-                disabled={!usable}
-                onClick={() => setRules([...paper.rules, newRule()])}
+                disabled={!usable || paper.rules.length >= MAX_RULES}
+                onClick={() => setAdding('rule')}
               >
                 <Plus aria-hidden />
                 Thêm quy tắc
@@ -223,9 +226,9 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
                 : 'Chưa có quy tắc bốc câu.'}
             </Nothing>
           ) : (
-            <div className="overflow-x-auto rounded-xl border">
+            <ScrollArea className="min-h-0 flex-1 overflow-hidden rounded-xl border">
               <table className="w-full min-w-[820px] text-sm">
-                <thead className="bg-subtle text-left text-xs text-muted-foreground">
+                <thead className={cn(STICKY_HEAD, 'text-left text-xs text-muted-foreground')}>
                   <tr>
                     {['Topic', 'Độ khó', 'Số câu', 'Sẵn có', 'Điểm/câu', 'Kiểm tra'].map((head) => (
                       <th key={head} className="px-3 py-2.5 font-medium">
@@ -257,7 +260,7 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollArea>
           )}
         </FormCard>
       </div>
@@ -265,8 +268,8 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
       {adding === 'bank' ? (
         <PickQuestionsDialog
           bank={bank}
-          takenIds={new Set(paper.fixed.map((row) => row.questionId))}
-          whyNot={whyNot}
+          place="EXAM"
+          takenIds={paper.fixed.map((row) => row.questionId)}
           onPick={(rows) =>
             add(
               rows.map((row) => ({
@@ -280,7 +283,17 @@ function Editor({ exam, etag, reload, notice, setNotice }: ExamPageProps) {
           }
           onClose={() => setAdding(null)}
         />
-      ) : adding ? (
+      ) : adding === 'rule' ? (
+        <RuleDialog
+          sources={sources.data ?? []}
+          rules={paper.rules}
+          onAdd={(rule) => {
+            setRules([...paper.rules, rule])
+            setAdding(null)
+          }}
+          onClose={() => setAdding(null)}
+        />
+      ) : adding === 'new' ? (
         <NewQuestionDialog
           bank={bank}
           types={['SINGLE', 'MULTI', 'TRUE_FALSE', 'FILL', 'SHORT_TEXT']}
@@ -327,14 +340,12 @@ function AddQuestions({ onChoose }: { onChoose: (adding: Adding) => void }) {
             ['new', 'Câu mới', 'Soạn câu và lưu vào ngân hàng của kỳ thi'],
           ] as const
         ).map(([how, title, description]) => (
-          <DropdownMenuItem
+          <AddChoice
             key={how}
-            className="flex-col items-start gap-0 px-3 py-2"
+            title={title}
+            description={description}
             onSelect={() => onChoose(how)}
-          >
-            <span className="text-sm font-semibold">{title}</span>
-            <span className="text-[13px] text-muted-foreground">{description}</span>
-          </DropdownMenuItem>
+          />
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

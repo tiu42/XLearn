@@ -3,17 +3,20 @@ import { z } from 'zod'
 import type { EnrollmentType } from '@/components/app/course/format'
 import { optionalParam, textParam } from '@/lib/search-params'
 
-import type { LearnerState } from './api'
+/** The tabs: everyone not removed is in exactly one, as in the course's report. */
+export type LearnerTab = 'NOT_STARTED' | 'IN_PROGRESS' | 'OVERDUE' | 'COMPLETED' | 'REMOVED'
 
 /** /teach/courses/{id}/learners?state=&department=&type=&q= */
 export type LearnersSearch = {
-  state?: LearnerState
+  state?: LearnerTab
   department?: string
   type?: EnrollmentType
   q?: string
 }
 
-const state = optionalParam(z.enum(['ACTIVE', 'COMPLETED', 'OVERDUE', 'REMOVED']))
+const state = optionalParam(
+  z.enum(['NOT_STARTED', 'IN_PROGRESS', 'OVERDUE', 'COMPLETED', 'REMOVED']),
+)
 const department = optionalParam(z.uuid())
 const type = optionalParam(z.enum(['ASSIGNED', 'SELF']))
 

@@ -1,8 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { PageHeader } from '@/components/app/PageHeader'
+import { AdminHomePage } from '@/features/home/AdminHomePage'
+import { adminOverviewQuery } from '@/features/home/api'
 
-// SCR-A01 Tổng quan hệ thống — placeholder.
+// SCR-A01 Tổng quan hệ thống.
 export const Route = createFileRoute('/admin/')({
-  component: () => <PageHeader title="Tổng quan" description="Không gian Quản trị." />,
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(adminOverviewQuery)
+  },
+  component: AdminHomePage,
 })

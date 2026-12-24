@@ -30,12 +30,12 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { FormField } from '@/features/auth/FormField'
+import { AddChoice } from '@/features/question-bank/AddChoice'
 import { topicsQuery, type QuestionRow } from '@/features/question-bank/api'
 import { TYPE_LABEL } from '@/features/question-bank/format'
 import { NewQuestionDialog } from '@/features/question-bank/NewQuestionDialog'
@@ -55,10 +55,6 @@ const MAX_SLOTS = 200
 
 type Adding = 'new' | 'bank' | 'random'
 
-/** Why a quiz cannot ask it, or null. */
-const whyNot = ({ type, usage }: QuestionRow) =>
-  type === 'SHORT_TEXT' ? 'Tự luận chỉ dùng cho kỳ thi' : usage === 'EXAM' ? 'Chỉ dùng cho kỳ thi' : null
-
 const fixedSlot = (id: string, type: QuestionRow['type'], stem: string): Slot => ({
   key: newKey(),
   questionId: id,
@@ -71,12 +67,14 @@ const fixedSlot = (id: string, type: QuestionRow['type'], stem: string): Slot =>
 
 /** Tab "Câu hỏi" (Figma 337:15514, locked 337:15865). */
 export function QuizQuestions({
+  lessonId,
   courseId,
   saved,
   slots,
   error,
   onChange,
 }: {
+  lessonId: string
   courseId: string
   /** As last saved: the attempts, and the topics short of questions. */
   saved: AuthoringQuiz
@@ -103,7 +101,7 @@ export function QuizQuestions({
   return (
     <div className="flex flex-col gap-4">
       {locked ? (
-        <Alert variant="warning" role="note">
+        <Alert variant="warning" role="note" dismissKey={`quiz-locked:${lessonId}`}>
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">
             Quiz đã có {saved.attemptCount} lượt làm của {saved.attemptUserCount} người: không thêm,
@@ -131,14 +129,12 @@ export function QuizQuestions({
                   ['random', 'Câu ngẫu nhiên', 'Bốc N câu từ một topic mỗi lượt'],
                 ] as const
               ).map(([value, title, description]) => (
-                <DropdownMenuItem
+                <AddChoice
                   key={value}
-                  className="flex-col items-start gap-0 px-3 py-2"
+                  title={title}
+                  description={description}
                   onSelect={() => setAdding(value)}
-                >
-                  <span className="text-sm font-semibold">{title}</span>
-                  <span className="text-[13px] text-muted-foreground">{description}</span>
-                </DropdownMenuItem>
+                />
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -180,7 +176,12 @@ export function QuizQuestions({
         </DndContext>
       )}
       {saved.shortTopics.map((topic) => (
-        <Alert key={topic.topicId} variant="warning" role="note">
+        <Alert
+          key={topic.topicId}
+          variant="warning"
+          role="note"
+          dismissKey={`quiz-short:${lessonId}:${topic.topicId}:${topic.available}:${topic.needed}`}
+        >
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">
             Topic “{topic.topicName}” chỉ còn {topic.available} câu Đã duyệt để bốc, bản đã lưu cần{' '}
@@ -191,8 +192,8 @@ export function QuizQuestions({
       {adding === 'bank' ? (
         <PickQuestionsDialog
           bank={{ kind: 'course', id: courseId }}
-          takenIds={new Set(slots.flatMap((s) => s.questionId ?? []))}
-          whyNot={whyNot}
+          place="QUIZ"
+          takenIds={slots.flatMap((s) => s.questionId ?? [])}
           onPick={(rows) => add(rows.map((row) => fixedSlot(row.id, row.type, row.stem)))}
           onClose={close}
         />

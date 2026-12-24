@@ -145,3 +145,26 @@
     @apply font-sans;
     }
 }
+
+/* PageScrollbar draws its own thumb over the page. */
+html.overlay-scrollbar {
+  scrollbar-width: none;
+}
+html.overlay-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* MarqueeText: rests at each end, then runs back. */
+.marquee {
+  animation: marquee linear infinite alternate;
+}
+@keyframes marquee {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+  85%,
+  100% {
+    transform: translateX(var(--marquee-shift));
+  }
+}

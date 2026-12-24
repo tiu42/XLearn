@@ -18,13 +18,10 @@ export function LessonSettings({
   form,
   lesson,
   outline,
-  hidden,
 }: {
   form: UseFormReturn<LessonValues>
   lesson: AuthoringLesson
   outline: Outline
-  /** A question is being written in its place. */
-  hidden: boolean
 }) {
   const uid = useId()
   const { errors } = form.formState
@@ -42,8 +39,7 @@ export function LessonSettings({
   return (
     <aside
       aria-label="Cài đặt bài học"
-      hidden={hidden}
-      className="[&[hidden]]:hidden flex flex-col gap-4 rounded-2xl border bg-card p-5"
+      className="flex flex-col gap-4 rounded-2xl border bg-card p-5"
     >
       <h2 className="text-base leading-6 font-semibold">Cài đặt bài học</h2>
       <FormField
@@ -219,14 +215,7 @@ function Version({
       ) : null}
       {live ? (
         <p className={isText ? 'mt-1.5 text-muted-foreground' : 'text-muted-foreground'}>
-          Tên và cài đặt có hiệu lực với người học ngay khi lưu
-          {isText
-            ? '; nội dung chờ lần xuất bản tới.'
-            : lesson.type === 'VIDEO'
-              ? '; video, câu hỏi giữa video và “Cho phép tua tới” chờ lần xuất bản tới.'
-              : lesson.type === 'QUIZ'
-                ? '; thiết lập và câu hỏi của quiz chờ lần xuất bản tới.'
-                : '; bộ slide chờ lần xuất bản tới.'}
+          Mọi thay đổi của bài chỉ đến người học khi khóa được xuất bản lại.
         </p>
       ) : null}
     </div>

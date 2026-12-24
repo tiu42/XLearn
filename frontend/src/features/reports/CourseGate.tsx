@@ -26,7 +26,7 @@ export function CourseGate({
       description="Khóa học không tồn tại, đã bị xóa hoặc bạn không phụ trách khóa này."
       action={
         <Button asChild size="m">
-          <Link to="/teach/reports">Báo cáo</Link>
+          <Link to="/teach/courses">Khóa học của tôi</Link>
         </Button>
       }
     />

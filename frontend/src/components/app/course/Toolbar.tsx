@@ -11,7 +11,7 @@ import type { CourseView } from './view'
 
 const DEBOUNCE_MS = 300
 
-/** Search, filter button and grid/list switch on the right; tabs or chips on the left. */
+/** Filter button and grid/list switch on the right; tabs or the search on the left. */
 export function Toolbar({ left, children }: { left: ReactNode; children: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -98,7 +98,7 @@ export function FilterButton({
           ) : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 gap-4 rounded-xl p-4">
+      <PopoverContent align="end" className="max-h-(--radix-popover-content-available-height) w-[540px] max-w-[calc(100vw-2rem)] gap-4 overflow-y-auto rounded-xl p-4">
         {children}
         <Button
           variant="outline"
@@ -148,7 +148,7 @@ export function FilterGroup<T extends string | number>({
 }
 
 /** Figma 318:15974. */
-export function Chip({
+function Chip({
   active,
   onClick,
   children,

@@ -13,6 +13,8 @@ const router = createRouter({
   context: { queryClient },
   defaultPreload: 'intent',
   scrollRestoration: true,
+  // The lesson pages scroll inside their frame: a new lesson starts at its top like a new page.
+  scrollToTopSelectors: ['[data-scroll-restoration-id="lesson-content"]'],
 })
 
 declare module '@tanstack/react-router' {

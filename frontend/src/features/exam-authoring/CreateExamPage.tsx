@@ -6,12 +6,15 @@ import { useForm } from 'react-hook-form'
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Button } from '@/components/ui/button'
+import { CoverField } from '@/features/authoring/CoverField'
 import { LeaveGuard } from '@/features/authoring/LeaveGuard'
 import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
+import { useCoverDraft } from '@/features/authoring/use-cover-draft'
 import { useSaveFailure } from '@/features/authoring/use-save-failure'
 
 import { useCreateExam } from './api'
 import { ExamForm } from './ExamForm'
+import './history'
 import { EMPTY_EXAM, examSchema, showServerErrors, toSettings, type ExamValues } from './form'
 
 /** UC-20 steps 1 and 2; the questions and the candidates come after, on their own pages. */
@@ -22,20 +25,34 @@ export function CreateExamPage() {
     resolver: zodResolver(examSchema),
     defaultValues: EMPTY_EXAM,
   })
-  const { isDirty } = form.formState
+  const cover = useCoverDraft(null)
+  const isDirty = form.formState.isDirty || cover.isDirty
   const { failure, clear, showInvalid, showError } = useSaveFailure()
   const created = useRef(false)
 
   function send(values: ExamValues) {
     clear()
     create.mutate(
-      { ...toSettings(values), courseId: values.courseId || null },
       {
-        onSuccess: ({ exam }) => {
+        input: { ...toSettings(values), courseId: values.courseId || null },
+        cover: cover.change ?? null,
+      },
+      {
+        onSuccess: ({ exam, coverFailed }) => {
           created.current = true
+          const params = { examId: exam.id }
+          if (coverFailed) {
+            void navigate({
+              to: '/teach/exams/$examId',
+              params,
+              state: { examCoverFailed: true },
+              replace: true,
+            })
+            return
+          }
           void navigate({
             to: '/teach/exams/$examId/questions',
-            params: { examId: exam.id },
+            params,
             replace: true,
           })
         },
@@ -66,7 +83,17 @@ export function CreateExamPage() {
           </Button>
         </div>
       </div>
-      <ExamForm form={form} />
+      <ExamForm
+        form={form}
+        cover={
+          <CoverField
+            url={cover.url}
+            busy={create.isPending}
+            onPick={cover.pick}
+            onRemove={cover.remove}
+          />
+        }
+      />
     </form>
   )
 }

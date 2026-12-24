@@ -5,6 +5,7 @@ import { Eye } from 'lucide-react'
 import { Dialog } from 'radix-ui'
 
 import { EmptyState } from '@/components/app/EmptyState'
+import { ScrollArea } from '@/components/app/ScrollArea'
 import { Button } from '@/components/ui/button'
 import type { CourseDetail } from '@/features/catalog/api'
 import {
@@ -56,13 +57,10 @@ export function CoursePreview({
 export function SavedCoursePreview({
   course,
   notice = PREVIEW_NOTICE[course.status],
-  editable = true,
   onBack,
 }: {
   course: { id: string; status: CourseStatus }
   notice?: string
-  /** False for a course the user does not teach: it can only be looked at. */
-  editable?: boolean
   onBack: () => void
 }) {
   return (
@@ -71,13 +69,11 @@ export function SavedCoursePreview({
       backLabel="Đóng"
       onBack={onBack}
       action={
-        editable ? (
-          <Button asChild size="s">
-            <Link to="/teach/courses/$courseId/edit" params={{ courseId: course.id }}>
-              Chỉnh sửa
-            </Link>
-          </Button>
-        ) : undefined
+        <Button asChild size="s">
+          <Link to="/teach/courses/$courseId/edit" params={{ courseId: course.id }}>
+            Chỉnh sửa
+          </Link>
+        </Button>
       }
     >
       <Loaded courseId={course.id} />
@@ -212,9 +208,12 @@ export function PreviewOverlay({
               {action}
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto">
-            <div className="mx-auto max-w-[1192px] px-4 py-6 sm:px-10">{children}</div>
-          </div>
+          <ScrollArea
+            className="min-h-0 flex-1"
+            contentClassName="mx-auto max-w-[1192px] px-4 py-6 sm:px-10"
+          >
+            {children}
+          </ScrollArea>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

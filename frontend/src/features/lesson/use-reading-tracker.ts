@@ -6,7 +6,7 @@ import type { Lesson } from './api'
 import { SEND_EVERY_MS, syncProgress } from './progress-sync'
 import { afterReading } from './reading-time'
 
-/** Just below the sticky header: the first block still visible here is being read. */
+/** Just below the page header (69 px, plus the scroll margin of RichText's blocks): the first block still visible here is being read. */
 const READING_LINE_PX = 85
 
 const blocksOf = (article: HTMLElement) =>
@@ -103,7 +103,8 @@ export function useReadingTracker({
       if (scrollTimer !== undefined) savePosition()
       void syncProgress(userId)
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
+    // The lesson scrolls in a frame of the page, and scroll events do not bubble.
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true })
     document.addEventListener('visibilitychange', onHide)
 
     return () => {
@@ -112,7 +113,7 @@ export function useReadingTracker({
       window.clearInterval(sender)
       // Not savePosition(): the article may already be off the page.
       window.clearTimeout(scrollTimer)
-      window.removeEventListener('scroll', onScroll)
+      document.removeEventListener('scroll', onScroll, { capture: true })
       document.removeEventListener('visibilitychange', onHide)
       void syncProgress(userId)
     }

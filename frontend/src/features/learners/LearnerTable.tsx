@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 
+import { STICKY_HEAD } from '@/components/app/FramePage'
 import { Person } from '@/components/app/Person'
 import { formatDay, vnDay } from '@/components/app/course/format'
 import { Pill } from '@/components/app/course/Pill'
@@ -61,11 +63,11 @@ function Status({ learner }: { learner: CourseLearner }) {
   return learner.dueState === 'OVERDUE' ? (
     <Pill tone="warning">Quá hạn</Pill>
   ) : (
-    <Pill>Đang học</Pill>
+    <Pill>{learner.notStarted ? 'Chưa bắt đầu' : 'Đang học'}</Pill>
   )
 }
 
-/** Figma 339:15859, without its row checkboxes. Scrolls sideways when the page is narrower. */
+/** Figma 339:15859, without its row checkboxes; the frame around it scrolls both ways. */
 export function LearnerTable({
   courseId,
   learners,
@@ -79,68 +81,72 @@ export function LearnerTable({
   stale?: boolean
 }) {
   return (
-    <div className="overflow-x-auto">
-      <table
-        aria-busy={stale}
-        className={cn('w-full min-w-[980px]', stale && 'opacity-60 transition-opacity')}
-      >
-        <thead className="bg-subtle">
-          <tr>
-            <th className={HEAD}>Người học</th>
-            <th className={cn(HEAD, 'w-[190px]')}>Phòng ban</th>
-            <th className={cn(HEAD, 'w-[116px]')}>Loại tham gia</th>
-            <th className={cn(HEAD, 'w-[160px]')}>Tiến độ</th>
-            <th className={cn(HEAD, 'w-[130px]')}>Hạn hoàn thành</th>
-            <th className={cn(HEAD, 'w-[150px]')}>Trạng thái</th>
-            <th className={cn(HEAD, 'w-[64px]')}>
-              <span className="sr-only">Thao tác</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {learners.map((learner) => (
-            <tr
-              key={learner.enrollmentId}
-              className={cn('border-t', learner.dueState === 'OVERDUE' && 'bg-brand-subtle')}
-            >
-              <td className={cn(CELL, 'max-w-0')}>
+    <table
+      aria-busy={stale}
+      className={cn('w-full min-w-[980px]', stale && 'opacity-60 transition-opacity')}
+    >
+      <thead className={STICKY_HEAD}>
+        <tr>
+          <th className={HEAD}>Người học</th>
+          <th className={cn(HEAD, 'w-[190px]')}>Phòng ban</th>
+          <th className={cn(HEAD, 'w-[116px]')}>Loại tham gia</th>
+          <th className={cn(HEAD, 'w-[160px]')}>Tiến độ</th>
+          <th className={cn(HEAD, 'w-[130px]')}>Hạn hoàn thành</th>
+          <th className={cn(HEAD, 'w-[150px]')}>Trạng thái</th>
+          <th className={cn(HEAD, 'w-[64px]')}>
+            <span className="sr-only">Thao tác</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {learners.map((learner) => (
+          <tr
+            key={learner.enrollmentId}
+            className={cn('border-t', learner.dueState === 'OVERDUE' && 'bg-brand-subtle')}
+          >
+            <td className={cn(CELL, 'max-w-0')}>
+              <Link
+                to="/teach/courses/$courseId/learners/$userId"
+                params={{ courseId, userId: learner.userId }}
+                className="block scroll-mt-14 rounded-lg outline-none hover:text-primary-700 focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
                 <Person name={learner.fullName}>{learner.email}</Person>
-              </td>
-              <td className={CELL}>{learner.departmentName ?? '—'}</td>
-              <td className={CELL}>
-                <Pill tone={learner.type === 'ASSIGNED' ? 'brand' : 'neutral'}>
-                  {learner.type === 'ASSIGNED' ? 'Chỉ định' : 'Tự đăng ký'}
-                </Pill>
-              </td>
-              <td className={CELL}>
-                <ProgressBar
-                  label={`Tiến độ của ${learner.fullName}`}
-                  pct={learner.progressPct}
-                  tone={
-                    learner.status === 'COMPLETED'
-                      ? 'success'
-                      : learner.dueState === 'OVERDUE'
-                        ? 'warning'
-                        : 'brand'
-                  }
-                />
-              </td>
-              <td className={CELL}>
-                <Due learner={learner} />
-              </td>
-              <td className={CELL}>
-                <Status learner={learner} />
-              </td>
-              <td className={cn(CELL, 'text-right')}>
-                {learner.status === 'REMOVED' || !editable ? null : (
-                  <LearnerActions courseId={courseId} learner={learner} />
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+              </Link>
+            </td>
+            <td className={CELL}>{learner.departmentName ?? '—'}</td>
+            <td className={CELL}>
+              <Pill tone={learner.type === 'ASSIGNED' ? 'brand' : 'neutral'}>
+                {learner.type === 'ASSIGNED' ? 'Chỉ định' : 'Tự đăng ký'}
+              </Pill>
+            </td>
+            <td className={CELL}>
+              <ProgressBar
+                label={`Tiến độ của ${learner.fullName}`}
+                pct={learner.progressPct}
+                tone={
+                  learner.status === 'COMPLETED'
+                    ? 'success'
+                    : learner.dueState === 'OVERDUE'
+                      ? 'warning'
+                      : 'brand'
+                }
+              />
+            </td>
+            <td className={CELL}>
+              <Due learner={learner} />
+            </td>
+            <td className={CELL}>
+              <Status learner={learner} />
+            </td>
+            <td className={cn(CELL, 'text-right')}>
+              {learner.status === 'REMOVED' || !editable ? null : (
+                <LearnerActions courseId={courseId} learner={learner} />
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
@@ -150,7 +156,7 @@ export function LearnerTableSkeleton() {
     <div
       role="status"
       aria-label="Đang tải người học"
-      className="flex animate-in flex-col gap-3 border-t p-5 delay-300 fill-mode-both fade-in-0"
+      className="flex animate-in flex-col gap-3 p-5 delay-300 fill-mode-both fade-in-0"
     >
       {Array.from({ length: 5 }, (_, i) => (
         <div key={i} className="h-12 animate-pulse rounded-lg bg-subtle" />

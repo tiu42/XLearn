@@ -10,7 +10,6 @@ import flag from '@/assets/sidebar/flag.svg'
 import home from '@/assets/sidebar/home.svg'
 import library from '@/assets/sidebar/library.svg'
 import myCourses from '@/assets/sidebar/my-courses.svg'
-import report from '@/assets/sidebar/report.svg'
 import settings from '@/assets/sidebar/settings.svg'
 import sparkle from '@/assets/sidebar/sparkle.svg'
 import user from '@/assets/sidebar/user.svg'
@@ -31,7 +30,6 @@ const ICONS = {
   home: { src: home },
   library: { src: library },
   myCourses: { src: myCourses },
-  report: { src: report },
   settings: { src: settings },
   sparkle: { src: sparkle },
   user: { src: user },

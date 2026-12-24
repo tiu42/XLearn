@@ -15,7 +15,7 @@ export function TextEditor({ editor, lessonId }: { editor: Editor; lessonId: str
     <div>
       <EditorToolbar editor={editor} lessonId={lessonId} onProblem={setProblem} />
       {problem ? (
-        <Alert variant="destructive" className="mt-2">
+        <Alert variant="destructive" className="mt-2" onDismiss={() => setProblem(null)}>
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       ) : null}

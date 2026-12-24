@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { Check, ChevronDown, ChevronRight, Lock, Play } from 'lucide-react'
 
 import { formatDuration } from '@/components/app/course/format'
+import { MarqueeText } from '@/components/app/MarqueeText'
 import { Pill } from '@/components/app/course/Pill'
 import { cn } from '@/lib/utils'
 
@@ -15,7 +16,8 @@ type OutlineListProps = {
   currentId: string | null
   /** Its module starts open; the first module when null. */
   initiallyOpenId?: string | null
-  /** The side panel of the lesson page (Figma 318:18455): no borders, one line per title. */
+  /** The side panel of the lesson page (Figma 318:18455): no borders, one line per title,
+   *  which runs under the pointer when it is cut. */
   compact?: boolean
   onNavigate?: () => void
   /** Opens any lesson through this instead of a link (preview of the course). */
@@ -130,11 +132,8 @@ function ModuleSection({
             <span className="text-xs leading-4 font-medium text-muted-foreground uppercase">
               Chương {number}
             </span>
-            <span
-              title={compact ? module.title : undefined}
-              className={cn('text-base leading-6 font-semibold', compact && 'truncate')}
-            >
-              {module.title}
+            <span className="text-base leading-6 font-semibold">
+              {compact ? <MarqueeText text={module.title} /> : module.title}
             </span>
           </span>
           <span className="shrink-0 text-[13px] leading-5 text-muted-foreground">
@@ -236,6 +235,7 @@ function LessonRow({
     state === 'current' && 'bg-brand-subtle',
     state === 'locked' && 'text-muted-foreground',
   )
+  const title = `${label} · ${lesson.title}`
   const meta =
     lessonMeta(lesson) +
     (state === 'locked' && prerequisite ? ` · Cần học trước: ${prerequisite}` : '')
@@ -247,11 +247,8 @@ function LessonRow({
         <Icon aria-hidden className="size-[13px]" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span
-          title={compact ? lesson.title : undefined}
-          className={cn('text-sm leading-[21px] font-semibold', compact && 'truncate')}
-        >
-          {label} · {lesson.title}
+        <span className="text-sm leading-[21px] font-semibold">
+          {compact ? <MarqueeText text={title} /> : title}
         </span>
         <span
           title={compact ? meta : undefined}

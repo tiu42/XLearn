@@ -1,8 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { PageHeader } from '@/components/app/PageHeader'
+import { teachingHomeQuery } from '@/features/home/api'
+import { TeachingHomePage } from '@/features/home/TeachingHomePage'
 
-// SCR-I01 — placeholder.
+// SCR-I01 Trang chủ giảng dạy.
 export const Route = createFileRoute('/teach/')({
-  component: () => <PageHeader title="Trang chủ" description="Không gian Giảng dạy." />,
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(teachingHomeQuery)
+  },
+  component: TeachingHomeRoute,
 })
+
+function TeachingHomeRoute() {
+  return <TeachingHomePage me={Route.useRouteContext().me} />
+}

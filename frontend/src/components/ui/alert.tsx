@@ -1,6 +1,7 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { XIcon } from "lucide-react"
 
 const alertVariants = cva(
   "group/alert relative grid w-full gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
@@ -23,18 +24,54 @@ const alertVariants = cva(
   }
 )
 
+/** The notices closed since the page was loaded, by dismissKey. */
+const dismissed = new Set<string>()
+
+type AlertProps = React.ComponentProps<"div"> &
+  VariantProps<typeof alertVariants> & {
+    /** Shows a close button; closed until the notice is drawn anew. */
+    dismissible?: boolean
+    /** Closable too, and stays closed on the other pages until the browser reloads. */
+    dismissKey?: string
+    /** Closable too, for the one who holds the message to drop it. */
+    onDismiss?: () => void
+  }
+
 function Alert({
   className,
   variant,
+  dismissible = false,
+  dismissKey,
+  onDismiss,
+  children,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
+}: AlertProps) {
+  const [closed, setClosed] = React.useState(false)
+  const closable = dismissible || dismissKey !== undefined || onDismiss !== undefined
+  if (dismissKey === undefined ? closed : dismissed.has(dismissKey)) return null
   return (
     <div
       data-slot="alert"
       role="alert"
-      className={cn(alertVariants({ variant }), className)}
+      className={cn(alertVariants({ variant }), closable && "pr-12", className)}
       {...props}
-    />
+    >
+      {children}
+      {closable ? (
+        <button
+          type="button"
+          aria-label="Đóng thông báo"
+          className="absolute top-1.5 right-1.5 flex size-8 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          onClick={() => {
+            if (onDismiss) return onDismiss()
+            if (dismissKey !== undefined) dismissed.add(dismissKey)
+            setClosed(true)
+          }}
+        >
+          <XIcon aria-hidden className="size-4" />
+        </button>
+      ) : null}
+    </div>
   )
 }
 

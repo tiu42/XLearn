@@ -37,6 +37,7 @@ export const usersParams = (search: UsersSearch, cursor?: string): UsersParams =
   jobTitleId: search.jobTitle,
   role: search.role,
   status: search.status,
+  missing: search.missing,
   limit: USERS_PAGE_SIZE,
   cursor,
 })

@@ -34,6 +34,8 @@ export type QuestionType = components['schemas']['QuestionType']
 export type QuestionStatus = components['schemas']['QuestionStatus']
 export type Difficulty = components['schemas']['QuestionDifficulty']
 export type Usage = components['schemas']['QuestionUsage']
+/** Where questions are being chosen for. */
+export type QuestionPlace = components['schemas']['QuestionPlace']
 export type Source = components['schemas']['QuestionSource']
 export type ImportRow = components['schemas']['QuestionImportRow']
 export type ImportResult = components['schemas']['QuestionImportResult']
@@ -156,26 +158,17 @@ function useRefresh(bank: Bank) {
   const queryClient = useQueryClient()
   return () => {
     void queryClient.invalidateQueries({ queryKey: bankKey(bank) })
-    if (bank.kind === 'course') {
-      void queryClient.invalidateQueries({
-        queryKey: ['authoring', 'checkpoint-questions', bank.id],
-      })
-    }
     // What exams can draw, and whether their questions are still usable.
     void queryClient.invalidateQueries({ queryKey: ['authoring', 'exam-sources'] })
     void queryClient.invalidateQueries({ queryKey: ['authoring', 'exam'] })
   }
 }
 
-export function useSaveTopic(bank: Bank) {
+export function useCreateTopic(bank: Bank) {
   return useMutation({
-    mutationFn: async ({ id, name }: { id: string | null; name: string }): Promise<Topic> => {
-      const { data, error, response } = id
-        ? await api.PATCH('/topics/{topicId}', {
-            params: { path: { topicId: id } },
-            body: { name },
-          })
-        : bank.kind === 'course'
+    mutationFn: async (name: string): Promise<Topic> => {
+      const { data, error, response } =
+        bank.kind === 'course'
           ? await api.POST('/courses/{courseId}/topics', {
               params: { path: { courseId: bank.id } },
               body: { name },
@@ -191,16 +184,35 @@ export function useSaveTopic(bank: Bank) {
   })
 }
 
+/** The name shows in quizzes and exams too: open lessons are read again when next shown. */
+export function useRenameTopic(bank: Bank) {
+  const refresh = useRefresh(bank)
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, name }: { id: string; name: string }): Promise<Topic> => {
+      const { data, error, response } = await api.PATCH('/topics/{topicId}', {
+        params: { path: { topicId: id } },
+        body: { name },
+      })
+      if (!data) throw toApiError(response, error)
+      return data
+    },
+    onSuccess: () => {
+      refresh()
+      void queryClient.invalidateQueries({ queryKey: ['authoring', 'lesson'] })
+    },
+  })
+}
+
 export function useDeleteTopic(bank: Bank) {
   return useMutation({
-    mutationFn: async (topicId: string) => {
+    mutationFn: async (id: string) => {
       const { error, response } = await api.DELETE('/topics/{topicId}', {
-        params: { path: { topicId } },
+        params: { path: { topicId: id } },
       })
       if (!response.ok) throw toApiError(response, error)
     },
-    // Also when refused: the counts were then out of date.
-    onSettled: useRefresh(bank),
+    onSuccess: useRefresh(bank),
   })
 }
 

@@ -91,7 +91,7 @@ export function NewQuestionDialog({
                 setType(next)
                 setErrors({})
               }}
-              itemClassName="px-3 text-[13px] font-medium whitespace-nowrap"
+              itemClassName="px-3.5 text-sm font-medium whitespace-nowrap aria-pressed:font-semibold"
             />
             <ContentFields
               type={type}

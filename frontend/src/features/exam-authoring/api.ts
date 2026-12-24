@@ -8,6 +8,7 @@ import {
 
 import { api } from '@/lib/api'
 import type { components, paths } from '@/lib/api-client/client'
+import type { CoverChange } from '@/features/authoring/api'
 import type { Bank } from '@/features/question-bank/api'
 import { ApiError, toApiError } from '@/lib/problem'
 
@@ -103,15 +104,83 @@ function remember(queryClient: QueryClient, next: LoadedExam) {
   refreshLists(queryClient)
 }
 
+async function saveCover(examId: string, cover: File | null): Promise<LoadedExam> {
+  const params = { path: { examId } }
+  const { data, error, response } = cover
+    ? await api.PUT('/exams/{examId}/cover', {
+        params,
+        // The file itself is the body; the generated type for binary is string.
+        body: cover as unknown as string,
+        bodySerializer: (body) => body,
+        headers: { 'Content-Type': cover.type },
+      })
+    : await api.DELETE('/exams/{examId}/cover', { params })
+  if (!data) throw toApiError(response, error)
+  return loaded(data, response)
+}
+
+/** The draft, then its cover: the image needs an exam to belong to. */
 export function useCreateExam() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (input: ExamInput): Promise<LoadedExam> => {
+    mutationFn: async ({
+      input,
+      cover,
+    }: {
+      input: ExamInput
+      cover: File | null
+    }): Promise<LoadedExam & { coverFailed: boolean }> => {
       const { data, error, response } = await api.POST('/exams', { body: input })
       if (!data) throw toApiError(response, error)
-      return loaded(data, response)
+      const created = loaded(data, response)
+      if (!cover) return { ...created, coverFailed: false }
+      try {
+        return { ...(await saveCover(data.id, cover)), coverFailed: false }
+      } catch {
+        // The exam exists by now: failing here would make the user create it twice.
+        return { ...created, coverFailed: true }
+      }
     },
-    onSuccess: (next) => remember(queryClient, next),
+    onSuccess: ({ exam, etag }) => remember(queryClient, { exam, etag }),
+  })
+}
+
+/** One button for the settings and the cover: the settings first, as they can be refused (412).
+ * `coverError`: the settings were saved but not the cover. */
+export function useSaveSettings(examId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({
+      settings,
+      cover,
+      etag,
+    }: {
+      settings: ExamPatch
+      cover: CoverChange
+      etag: string
+    }): Promise<LoadedExam & { coverError: Error | null }> => {
+      let saved: LoadedExam | null = null
+      if (Object.keys(settings).length > 0) {
+        const { data, error, response } = await api.PATCH('/exams/{examId}', {
+          params: { path: { examId }, header: { 'If-Match': etag } },
+          body: settings,
+        })
+        if (!data) throw toApiError(response, error)
+        saved = loaded(data, response)
+      }
+      if (saved && cover === undefined) return { ...saved, coverError: null }
+      try {
+        return { ...(await saveCover(examId, cover ?? null)), coverError: null }
+      } catch (error) {
+        if (!saved) throw error
+        return { ...saved, coverError: error as Error }
+      }
+    },
+    onSuccess: ({ exam, etag, coverError }) => {
+      // A new version starts the page again, which would lose the image still to save.
+      if (coverError) refreshLists(queryClient)
+      else remember(queryClient, { exam, etag })
+    },
   })
 }
 
@@ -135,22 +204,19 @@ export function useSetExamInstructors(examId: string) {
 }
 
 export type ExamChange =
-  | { settings: ExamPatch }
   | { questions: ExamQuestionsInput }
   | { assignees: ExamAssigneesInput }
 
-/** One of the three forms of an exam; each is saved whole. */
+/** The paper or the candidates of an exam; each is saved whole. */
 export function useSaveExam(examId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ etag, ...change }: ExamChange & { etag: string }): Promise<LoadedExam> => {
       const params = { path: { examId }, header: { 'If-Match': etag } }
       const { data, error, response } =
-        'settings' in change
-          ? await api.PATCH('/exams/{examId}', { params, body: change.settings })
-          : 'questions' in change
-            ? await api.PUT('/exams/{examId}/questions', { params, body: change.questions })
-            : await api.PUT('/exams/{examId}/assignees', { params, body: change.assignees })
+        'questions' in change
+          ? await api.PUT('/exams/{examId}/questions', { params, body: change.questions })
+          : await api.PUT('/exams/{examId}/assignees', { params, body: change.assignees })
       if (!data) throw toApiError(response, error)
       return loaded(data, response)
     },

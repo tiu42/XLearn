@@ -1,20 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Clock, UserRound } from 'lucide-react'
 
-import { BookIcon } from '@/components/app/BookIcon'
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
-import { MetaList, type CourseItem, type CourseMeta } from '@/components/app/course/CourseItems'
 import { CourseResults } from '@/components/app/course/CourseResults'
+import { formatDuration, LEVEL_LABEL, type CourseLevel } from '@/components/app/course/format'
 import {
-  actionLabel,
-  formatDuration,
-  formatInstructors,
-  LEVEL_LABEL,
-  type CourseLevel,
-} from '@/components/app/course/format'
-import {
-  Chip,
   FilterButton,
   FilterGroup,
   SearchBox,
@@ -25,7 +15,8 @@ import { PAGE_SIZE } from '@/components/app/course/view'
 import { Button } from '@/components/ui/button'
 import { useCursorPager } from '@/lib/use-cursor-pager'
 
-import { catalogQuery, categoriesQuery, type CourseCard } from './api'
+import { catalogQuery, categoriesQuery } from './api'
+import { toCatalogItem } from './items'
 import { DURATIONS, type CatalogSearch } from './search'
 
 const LEVELS = (Object.keys(LEVEL_LABEL) as CourseLevel[]).map((value) => ({
@@ -36,39 +27,6 @@ const DURATION_OPTIONS = DURATIONS.map((value) => ({
   value,
   label: `Tối đa ${formatDuration(value)}`,
 }))
-
-function toItem(course: CourseCard): CourseItem {
-  const meta: CourseMeta[] = [
-    ...(course.estimatedMinutes
-      ? [{ icon: <Clock />, text: formatDuration(course.estimatedMinutes) }]
-      : []),
-    { icon: <BookIcon />, text: `${course.lessonCount} bài học` },
-  ]
-  const instructors = formatInstructors(course.instructorNames)
-  const pct = course.progressPct ?? 0
-  const completed = pct >= 100
-  return {
-    id: course.id,
-    slug: course.slug,
-    title: course.title,
-    coverUrl: course.coverUrl,
-    tags: [
-      { label: LEVEL_LABEL[course.level] },
-      // "Chỉ định" also means joined, so one label is enough.
-      ...(course.enrollmentType === 'ASSIGNED'
-        ? [{ label: 'Chỉ định', tone: 'brand' as const }]
-        : course.enrolled
-          ? [{ label: 'Đã tham gia' }]
-          : []),
-    ],
-    dueState: course.dueState,
-    summary: course.enrolled ? null : course.shortDescription,
-    gridMeta: <MetaList items={meta} />,
-    listMeta: instructors ? [...meta, { icon: <UserRound />, text: instructors }] : meta,
-    progress: course.enrolled ? { pct, completed } : null,
-    action: course.enrolled ? actionLabel(pct, completed) : undefined,
-  }
-}
 
 type CatalogPageProps = {
   search: CatalogSearch
@@ -82,8 +40,9 @@ export function CatalogPage({ search, onSearchChange }: CatalogPageProps) {
 
   const categories = useQuery(categoriesQuery)
   const category = categories.data?.find((c) => c.slug === search.category)
-  // A chip stays active when the link points to one of its sub-categories.
-  const activeRootId = category?.parentId ?? category?.id
+  // Only the top level can be chosen; it stays chosen when the link points to one of its sub-categories.
+  const rootId = category?.parentId ?? category?.id
+  const roots = categories.data?.filter((c) => !c.parentId) ?? []
 
   const query = useQuery({
     ...catalogQuery({
@@ -111,37 +70,29 @@ export function CatalogPage({ search, onSearchChange }: CatalogPageProps) {
     <>
       <PageHeader
         title="Danh mục khóa học"
-        description="Khám phá khóa học nội bộ phù hợp và đăng ký chỉ với một bước."
+        description="Khám phá khóa học và đăng ký chỉ với một bước."
       />
       <Toolbar
         left={
-          <div role="group" aria-label="Danh mục" className="flex flex-wrap gap-2">
-            <Chip active={!category} onClick={() => onSearchChange({ category: undefined })}>
-              Tất cả
-            </Chip>
-            {categories.data
-              ?.filter((c) => !c.parentId)
-              .map((c) => (
-                <Chip
-                  key={c.id}
-                  active={c.id === activeRootId}
-                  onClick={() => onSearchChange({ category: c.slug })}
-                >
-                  {c.name}
-                </Chip>
-              ))}
-          </div>
+          <SearchBox
+            value={search.q ?? ''}
+            placeholder="Tìm khóa học…"
+            onChange={(q) => onSearchChange({ q: q || undefined })}
+          />
         }
       >
-        <SearchBox
-          value={search.q ?? ''}
-          placeholder="Tìm khóa học…"
-          onChange={(q) => onSearchChange({ q: q || undefined })}
-        />
         <FilterButton
-          activeCount={Number(Boolean(search.level)) + Number(Boolean(search.maxMinutes))}
-          onClear={() => onSearchChange({ level: undefined, maxMinutes: undefined })}
+          activeCount={[category, search.level, search.maxMinutes].filter(Boolean).length}
+          onClear={() =>
+            onSearchChange({ category: undefined, level: undefined, maxMinutes: undefined })
+          }
         >
+          <FilterGroup
+            label="Danh mục"
+            options={roots.map((c) => ({ value: c.slug, label: c.name }))}
+            value={roots.find((c) => c.id === rootId)?.slug}
+            onChange={(slug) => onSearchChange({ category: slug })}
+          />
           <FilterGroup
             label="Cấp độ"
             options={LEVELS}
@@ -164,7 +115,7 @@ export function CatalogPage({ search, onSearchChange }: CatalogPageProps) {
         view={view}
         pager={pager}
         query={query}
-        items={query.data?.items.map(toItem)}
+        items={query.data?.items.map(toCatalogItem)}
         totalCount={query.data?.totalCount ?? 0}
         nextCursor={query.data?.page.nextCursor}
         empty={

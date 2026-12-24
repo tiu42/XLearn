@@ -27,11 +27,14 @@ async function problemOf(file: File): Promise<string | null> {
 /** Figma 346:18949 "Ảnh bìa". The parent keeps the file until saving. */
 export function CoverField({
   url,
+  fallbackUrl,
   busy,
   onPick,
   onRemove,
 }: {
   url: string | null
+  /** Used instead while there is none: an exam takes its course's. */
+  fallbackUrl?: string | null
   busy?: boolean
   onPick: (file: File) => void
   onRemove: () => void
@@ -49,8 +52,8 @@ export function CoverField({
   return (
     <div className="flex flex-col gap-3">
       <img
-        src={url ?? coverPlaceholder}
-        alt={url ? 'Ảnh bìa hiện tại' : 'Ảnh bìa mặc định'}
+        src={url ?? fallbackUrl ?? coverPlaceholder}
+        alt={url ? 'Ảnh bìa hiện tại' : fallbackUrl ? 'Ảnh bìa của khóa học' : 'Ảnh bìa mặc định'}
         className="aspect-video w-full rounded-xl border bg-subtle object-cover"
       />
       <input

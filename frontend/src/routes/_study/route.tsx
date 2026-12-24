@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router'
 
+import { PageScrollbar } from '@/components/app/ScrollArea'
 import { requireUser } from '@/features/auth/guards'
 import { useProgressSync } from '@/features/lesson/progress-sync'
 
@@ -12,5 +13,10 @@ export const Route = createFileRoute('/_study')({
 function StudyLayout() {
   const { me } = Route.useRouteContext()
   useProgressSync(me.id)
-  return <Outlet />
+  return (
+    <>
+      <Outlet />
+      <PageScrollbar />
+    </>
+  )
 }

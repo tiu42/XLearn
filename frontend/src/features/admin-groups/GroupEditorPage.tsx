@@ -1,14 +1,26 @@
 import { useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { FileSpreadsheet, Trash2 } from 'lucide-react'
+import { CircleAlert, CircleCheck, FileSpreadsheet, Trash2 } from 'lucide-react'
 
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
+import { SavedNotice } from '@/components/app/PageTabs'
 import { Pagination } from '@/components/app/Pagination'
 import { Person } from '@/components/app/Person'
+import { ScrollArea } from '@/components/app/ScrollArea'
+import { TableSkeleton } from '@/components/app/TableSkeleton'
 import { SearchBox } from '@/components/app/course/Toolbar'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -16,6 +28,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { jobTitlesQuery, usersQuery } from '@/features/admin-users/api'
 import { Card } from '@/features/admin-users/UserFields'
 import { DepartmentPicker } from '@/features/authoring/DepartmentPicker'
+import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
+import { useSaveFailure } from '@/features/authoring/use-save-failure'
 import { FormField } from '@/features/auth/FormField'
 import { PeopleFileError, readPeopleFile } from '@/features/learners/read-people-file'
 import { ApiError, errorMessage } from '@/lib/problem'
@@ -36,6 +50,8 @@ import {
   type UserGroupType,
 } from './api'
 
+const HEAD = 'px-3 py-2.5 text-left text-xs font-medium text-muted-foreground first:pl-5 last:pr-5'
+const CELL = 'px-3 py-3 align-middle text-sm leading-[21px] first:pl-5 last:pr-5'
 
 /** SCR-A14 Chi tiết nhóm (UC-22 step 5), Figma 354:21107 / 354:21451. */
 export function GroupPage({ groupId }: { groupId: string }) {
@@ -60,6 +76,9 @@ export function NewGroupPage() {
   return <GroupEditor group={undefined} />
 }
 
+/** The frame of a list of choices. */
+const PICKER = 'max-h-64 overflow-hidden rounded-xl border'
+
 const EMPTY_CRITERIA: GroupCriteria = {
   departmentIds: [],
   includeSubDepartments: true,
@@ -71,7 +90,6 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
   const navigate = useNavigate()
   const create = useCreateGroup()
   const update = useUpdateGroup(group?.id ?? '')
-  const remove = useDeleteGroup(group?.id ?? '')
   const jobTitles = useQuery(jobTitlesQuery)
   const [name, setName] = useState(group?.name ?? '')
   const [description, setDescription] = useState(group?.description ?? '')
@@ -79,6 +97,8 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
   const [criteria, setCriteria] = useState<GroupCriteria>(group?.criteria ?? EMPTY_CRITERIA)
   const [tried, setTried] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const { failure, clear, showError } = useSaveFailure()
   const save = group ? update : create
 
   const nameProblem = tried && !name.trim() ? 'Nhập tên nhóm.' : undefined
@@ -90,6 +110,7 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
   const submit = () => {
     setTried(true)
     setSaved(false)
+    clear()
     if (!name.trim() || noCriteria) return
     const body = {
       name: name.trim(),
@@ -97,13 +118,20 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
       ...(type === 'DYNAMIC' ? { criteria } : {}),
     }
     if (group) {
-      update.mutate(body, { onSuccess: () => (setSaved(true), setTried(false)) })
+      update.mutate(body, {
+        onSuccess: () => {
+          setSaved(true)
+          setTried(false)
+        },
+        onError: (error) => showError(error),
+      })
     } else {
       create.mutate(
         { ...body, type },
         {
           onSuccess: (g) =>
             void navigate({ to: '/admin/groups/$groupId', params: { groupId: g.id } }),
+          onError: (error) => showError(error),
         },
       )
     }
@@ -118,11 +146,16 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
           submit()
         }}
       >
+        <SaveFailedToast
+          failure={failure}
+          title={group ? 'Chưa lưu được nhóm' : 'Chưa tạo được nhóm'}
+          onClose={clear}
+        />
         <Breadcrumb
           parent={<Link to="/admin/groups">Nhóm người dùng</Link>}
           current={group?.name ?? 'Tạo nhóm'}
         />
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-4">
           <PageHeader
             title={group?.name ?? 'Tạo nhóm'}
             description={
@@ -133,42 +166,48 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
                 : 'Nhóm tĩnh: thêm từng người hoặc nhập Excel. Nhóm động: thành viên tự tính theo tiêu chí.'
             }
           />
-          <div className="flex gap-3">
-            {group ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="m"
-                disabled={inUse || remove.isPending}
-                title={inUse ? 'Nhóm đang được dùng' : undefined}
-                onClick={() =>
-                  window.confirm(`Xóa nhóm “${group.name}”?`) &&
-                  remove.mutate(undefined, {
-                    onSuccess: () => void navigate({ to: '/admin/groups' }),
-                  })
-                }
-              >
-                <Trash2 aria-hidden />
-                Xóa nhóm
+          <div className="flex flex-wrap items-start justify-end gap-x-4">
+            <SavedNotice icon={<CircleCheck aria-hidden className="size-4" />}>
+              {saved ? 'Đã lưu thay đổi.' : null}
+            </SavedNotice>
+            <div className="mb-6 flex gap-3">
+              {group ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="m"
+                  className="border-input bg-surface"
+                  disabled={inUse}
+                  title={inUse ? 'Nhóm đang được dùng' : undefined}
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 aria-hidden />
+                  Xóa nhóm
+                </Button>
+              ) : (
+                <Button asChild variant="outline" size="m" className="border-input bg-surface">
+                  <Link to="/admin/groups">Hủy</Link>
+                </Button>
+              )}
+              <Button type="submit" size="m" disabled={save.isPending}>
+                {save.isPending ? 'Đang lưu…' : group ? 'Lưu thay đổi' : 'Tạo nhóm'}
               </Button>
-            ) : (
-              <Button asChild variant="ghost" size="m">
-                <Link to="/admin/groups">Hủy</Link>
-              </Button>
-            )}
-            <Button type="submit" size="m" disabled={save.isPending}>
-              {save.isPending ? 'Đang lưu…' : group ? 'Lưu' : 'Tạo nhóm'}
-            </Button>
+            </div>
           </div>
         </div>
-        {save.error || remove.error ? (
-          <p role="alert" className="mb-4 text-sm text-primary-700">
-            {errorMessage(save.error ?? remove.error)}
-          </p>
-        ) : saved ? (
-          <p role="status" className="mb-4 text-sm text-success">
-            Đã lưu.
-          </p>
+        {group?.usedBy.length ? (
+          <Alert
+            role="note"
+            variant="warning"
+            className="mb-5"
+            dismissKey={`group-in-use:${group.id}`}
+          >
+            <CircleAlert />
+            <AlertDescription className="text-[13px] leading-5">
+              Chưa thể xóa nhóm: đang được dùng ở {group.usage.courses} khóa và {group.usage.exams}{' '}
+              kỳ thi. Gỡ nhóm khỏi các nơi này trước.
+            </AlertDescription>
+          </Alert>
         ) : null}
         <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
           <div className="flex flex-col gap-5">
@@ -229,13 +268,16 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
                 <div className="grid gap-5 md:grid-cols-2">
                   <div className="flex flex-col gap-2">
                     <span className="text-sm font-semibold">Phòng ban</span>
-                    <DepartmentPicker
-                      label="Phòng ban của nhóm động"
-                      value={criteria.departmentIds ?? []}
-                      includeSub={criteria.includeSubDepartments !== false}
-                      onChange={(departmentIds) => setCriteria((c) => ({ ...c, departmentIds }))}
-                      className="max-h-64 overflow-y-auto rounded-xl border p-1"
-                    />
+                    <ScrollArea className={PICKER}>
+                      <DepartmentPicker
+                        label="Phòng ban của nhóm động"
+                        value={criteria.departmentIds ?? []}
+                        includeSub={criteria.includeSubDepartments !== false}
+                        onChange={(departmentIds) => setCriteria((c) => ({ ...c, departmentIds }))}
+                        // The frame around it scrolls.
+                        className="max-h-none overflow-visible rounded-none border-0"
+                      />
+                    </ScrollArea>
                     <label className="flex items-center gap-2 text-[13px]">
                       <Checkbox
                         checked={criteria.includeSubDepartments !== false}
@@ -248,7 +290,7 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
                   </div>
                   <div className="flex flex-col gap-2">
                     <span className="text-sm font-semibold">Chức danh</span>
-                    <div className="max-h-64 overflow-y-auto rounded-xl border p-1">
+                    <ScrollArea className={PICKER} contentClassName="p-1.5">
                       {(jobTitles.data ?? [])
                         .filter((j) => j.isActive || criteria.jobTitleIds?.includes(j.id))
                         .map((j) => (
@@ -270,7 +312,7 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
                             {j.name}
                           </label>
                         ))}
-                    </div>
+                    </ScrollArea>
                     <p className="text-[13px] leading-5 text-muted-foreground">
                       Không chọn chức danh nào: mọi chức danh.
                     </p>
@@ -286,40 +328,90 @@ function GroupEditor({ group }: { group: UserGroupDetail | undefined }) {
         </div>
       </form>
       {group ? <Members group={group} /> : null}
+      {group ? <DeleteDialog group={group} open={deleting} onOpenChange={setDeleting} /> : null}
     </>
+  )
+}
+
+function DeleteDialog({
+  group,
+  open,
+  onOpenChange,
+}: {
+  group: UserGroupDetail
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const navigate = useNavigate()
+  const remove = useDeleteGroup(group.id)
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (remove.isPending) return
+        remove.reset()
+        onOpenChange(next)
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogTitle>Xóa nhóm?</AlertDialogTitle>
+        <AlertDialogDescription>
+          <span className="mb-1 block font-semibold break-words text-foreground">{group.name}</span>
+          Nhóm sẽ biến mất khỏi danh sách và không khôi phục được từ giao diện. Tài khoản của các
+          thành viên không bị ảnh hưởng.
+        </AlertDialogDescription>
+        {remove.isError ? (
+          <p role="alert" className="text-[13px] leading-5 text-primary-700">
+            {errorMessage(remove.error)}
+          </p>
+        ) : null}
+        <AlertDialogFooter>
+          <AlertDialogCancel asChild>
+            <Button
+              variant="outline"
+              size="m"
+              className="border-input bg-surface"
+              disabled={remove.isPending}
+            >
+              Hủy
+            </Button>
+          </AlertDialogCancel>
+          <Button
+            size="m"
+            disabled={remove.isPending}
+            onClick={() =>
+              remove.mutate(undefined, {
+                onSuccess: () => void navigate({ to: '/admin/groups' }),
+              })
+            }
+          >
+            {remove.isPending ? 'Đang xóa…' : 'Xóa nhóm'}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 
 function Usage({ group }: { group: UserGroupDetail }) {
   return (
-    <div className="flex flex-col gap-4">
-      <Card title="Đang dùng ở">
-        {group.usedBy.length ? (
-          <ul className="flex flex-col gap-3 text-sm">
-            {group.usedBy.map((u) => (
-              <li key={`${u.kind}-${u.id}`}>
-                <span className="font-semibold">{u.kind === 'COURSE' ? 'Khóa: ' : 'Kỳ thi: '}</span>
-                {u.title}
-                <span className="block text-[13px] text-muted-foreground">
-                  {u.kind === 'COURSE' ? 'Chỉ định người học' : 'Gán thí sinh'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[13px] text-muted-foreground">Chưa dùng ở khóa học hay kỳ thi nào.</p>
-        )}
-      </Card>
+    <Card title="Đang dùng ở">
       {group.usedBy.length ? (
-        <aside className="rounded-2xl bg-warning-subtle px-4 py-3 text-[13px] leading-5">
-          <p className="font-semibold">Không thể xóa nhóm</p>
-          <p className="text-text-secondary">
-            Nhóm đang được dùng ở {group.usage.courses} khóa và {group.usage.exams} kỳ thi. Gỡ nhóm
-            khỏi các nơi này trước khi xóa.
-          </p>
-        </aside>
-      ) : null}
-    </div>
+        <ul className="flex flex-col gap-3 text-sm">
+          {group.usedBy.map((u) => (
+            <li key={`${u.kind}-${u.id}`}>
+              <span className="font-semibold">{u.kind === 'COURSE' ? 'Khóa: ' : 'Kỳ thi: '}</span>
+              {u.title}
+              <span className="block text-[13px] text-muted-foreground">
+                {u.kind === 'COURSE' ? 'Chỉ định người học' : 'Gán thí sinh'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-[13px] text-muted-foreground">Chưa dùng ở khóa học hay kỳ thi nào.</p>
+      )}
+    </Card>
   )
 }
 
@@ -331,47 +423,98 @@ function Members({ group }: { group: UserGroupDetail }) {
   const editable = group.type === 'STATIC'
   const items = members.data?.items
   const nextCursor = members.data?.page.nextCursor
-  return (
-    <section className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_320px]">
-      <div className="overflow-hidden rounded-2xl border bg-card">
-        <div className="flex flex-wrap items-center gap-3 px-5 py-4">
-          <h2 className="mr-auto text-base font-semibold">
-            {editable ? 'Thành viên' : 'Thành viên tạm tính'} · {members.data?.totalCount ?? group.memberCount}
-          </h2>
-          <SearchBox value={q} placeholder="Tìm trong nhóm…" className="sm:w-[220px]" onChange={setQ} />
-        </div>
-        {editable ? <AddPeople groupId={group.id} /> : null}
-        {!items?.length ? (
-          <p className="border-t px-5 py-8 text-center text-sm text-muted-foreground">
-            {members.isPending ? 'Đang tải…' : 'Không có thành viên nào.'}
-          </p>
-        ) : (
-          <ul className={cn(members.isPlaceholderData && 'opacity-60')}>
-            {items.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 border-t px-5 py-3">
-                <Person name={m.fullName}>
-                  {[m.departmentName, m.jobTitleName].filter(Boolean).join(' · ') || m.email}
-                </Person>
+
+  let results
+  if (members.isError && !items) {
+    results = (
+      <div className="border-t p-5">
+        <EmptyState
+          title="Không tải được thành viên"
+          description="Kiểm tra kết nối mạng rồi thử lại."
+          action={
+            <Button size="m" onClick={() => void members.refetch()}>
+              Thử lại
+            </Button>
+          }
+        />
+      </div>
+    )
+  } else if (!items) {
+    results = (
+      <div className="border-t">
+        <TableSkeleton label="Đang tải thành viên" />
+      </div>
+    )
+  } else if (items.length === 0 && pager.page === 1) {
+    results = (
+      <div className="border-t p-5">
+        <EmptyState
+          title={q ? 'Không có thành viên phù hợp' : 'Nhóm chưa có thành viên'}
+          description={
+            q
+              ? 'Thử từ khóa khác.'
+              : editable
+                ? 'Tìm từng người hoặc nhập danh sách email từ Excel.'
+                : 'Chưa có ai thỏa tiêu chí đã lưu.'
+          }
+        />
+      </div>
+    )
+  } else {
+    results = (
+      <>
+        <div className="overflow-x-auto border-t">
+          <table
+            aria-busy={members.isPlaceholderData}
+            className={cn(
+              'w-full min-w-[720px]',
+              members.isPlaceholderData && 'opacity-60 transition-opacity',
+            )}
+          >
+            <thead className="bg-subtle">
+              <tr>
+                <th className={HEAD}>Thành viên</th>
+                <th className={cn(HEAD, 'w-[220px]')}>Phòng ban</th>
+                <th className={cn(HEAD, 'w-[200px]')}>Chức danh</th>
                 {editable ? (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    className="text-primary-700"
-                    disabled={change.isPending}
-                    onClick={() => change.mutate({ remove: [m.id] })}
-                  >
-                    Gỡ
-                  </Button>
+                  <th className={cn(HEAD, 'w-[96px]')}>
+                    <span className="sr-only">Thao tác</span>
+                  </th>
                 ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((m) => (
+                <tr key={m.id} className="border-t transition-colors hover:bg-muted/50">
+                  <td className={cn(CELL, 'max-w-0')}>
+                    <Person name={m.fullName}>{m.email}</Person>
+                  </td>
+                  <td className={CELL}>{m.departmentName ?? '—'}</td>
+                  <td className={CELL}>{m.jobTitleName ?? '—'}</td>
+                  {editable ? (
+                    <td className={cn(CELL, 'text-right')}>
+                      <Button
+                        variant="outline"
+                        size="s"
+                        className="border-input bg-surface"
+                        aria-label={`Gỡ ${m.fullName} khỏi nhóm`}
+                        disabled={change.isPending}
+                        onClick={() => change.mutate({ remove: [m.id] })}
+                      >
+                        Gỡ
+                      </Button>
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <div className="border-t px-5 pb-4 [&>nav]:mt-0 [&>nav]:border-t-0">
           <Pagination
             page={pager.page}
             pageSize={MEMBERS_PAGE_SIZE}
-            shown={items?.length ?? 0}
+            shown={items.length}
             totalCount={members.data?.totalCount ?? 0}
             unit="thành viên"
             busy={members.isPlaceholderData}
@@ -379,16 +522,29 @@ function Members({ group }: { group: UserGroupDetail }) {
             onNext={nextCursor ? () => pager.next(nextCursor) : undefined}
           />
         </div>
+      </>
+    )
+  }
+
+  return (
+    <section aria-label="Thành viên" className="mt-5 rounded-2xl border bg-card">
+      <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+        <div className="mr-auto">
+          <h2 className="text-base font-semibold">
+            {editable ? 'Thành viên' : 'Thành viên tạm tính'} ·{' '}
+            {members.data?.totalCount ?? group.memberCount}
+          </h2>
+          {editable ? null : (
+            <p className="text-[13px] leading-5 text-muted-foreground">
+              Tính theo tiêu chí đã lưu. Khi nhóm dùng để gán thí sinh, người mới thỏa tiêu chí
+              cũng thành thí sinh.
+            </p>
+          )}
+        </div>
+        <SearchBox value={q} placeholder="Tìm trong nhóm…" onChange={setQ} />
       </div>
-      {editable ? null : (
-        <aside className="rounded-2xl bg-muted px-4 py-3 text-[13px] leading-5">
-          <p className="font-semibold">Người mới vào nhóm động</p>
-          <p className="text-text-secondary">
-            Danh sách tính theo tiêu chí đã lưu. Khi nhóm dùng để gán thí sinh, người mới thỏa tiêu
-            chí cũng thành thí sinh.
-          </p>
-        </aside>
-      )}
+      {editable ? <AddPeople groupId={group.id} /> : null}
+      {results}
     </section>
   )
 }
@@ -428,23 +584,25 @@ function AddPeople({ groupId }: { groupId: string }) {
             onChange={(e) => setQ(e.target.value)}
           />
           {term.length >= 2 && found.data ? (
-            <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border bg-popover shadow-md">
-              {found.data.items.length === 0 ? (
-                <li className="px-3 py-2 text-sm text-muted-foreground">Không tìm thấy ai.</li>
-              ) : (
-                found.data.items.map((u) => (
-                  <li key={u.id}>
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted"
-                      onClick={() => add([u.id], null)}
-                    >
-                      <Person name={u.fullName}>{u.email}</Person>
-                    </button>
-                  </li>
-                ))
-              )}
-            </ul>
+            <ScrollArea className="absolute z-10 mt-1 max-h-72 w-full overflow-hidden rounded-xl border bg-popover shadow-md">
+              <ul>
+                {found.data.items.length === 0 ? (
+                  <li className="px-3 py-2 text-sm text-muted-foreground">Không tìm thấy ai.</li>
+                ) : (
+                  found.data.items.map((u) => (
+                    <li key={u.id}>
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+                        onClick={() => add([u.id], null)}
+                      >
+                        <Person name={u.fullName}>{u.email}</Person>
+                      </button>
+                    </li>
+                  ))
+                )}
+              </ul>
+            </ScrollArea>
           ) : null}
         </div>
         <input

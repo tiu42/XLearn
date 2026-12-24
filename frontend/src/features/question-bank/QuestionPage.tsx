@@ -180,7 +180,7 @@ function Classification({
         ))}
         {topics.data?.length === 0 ? (
           <p className="text-[13px] leading-5 text-muted-foreground">
-            Ngân hàng chưa có topic. Thêm topic ở trang Ngân hàng câu hỏi.
+            Ngân hàng chưa có topic. Thêm bằng nút Quản lý topic ở danh sách câu hỏi.
           </p>
         ) : null}
         {topics.isError ? (
@@ -299,7 +299,7 @@ export function CreateQuestion({ frame }: { frame: BankFrame }) {
               setType(next)
               setErrors({})
             }}
-            itemClassName="px-3 text-[13px] font-medium whitespace-nowrap"
+            itemClassName="px-3.5 text-sm font-medium whitespace-nowrap aria-pressed:font-semibold"
           />
           <ContentFields
             type={type}
@@ -419,7 +419,7 @@ function EditForm({
         </Button>
       </Heading>
       {isConflict(save.error) ? (
-        <Alert variant="warning" className="mb-5">
+        <Alert variant="warning" className="mb-5" dismissible>
           <CircleAlert />
           <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5">
             Câu hỏi vừa được sửa ở nơi khác nên chưa lưu được. Tải bản mới nhất sẽ bỏ những gì bạn
@@ -449,7 +449,7 @@ function EditForm({
           ) : (
             <>
               {contentChanged && question.answerCount > 0 ? (
-                <Alert variant="warning" role="note">
+                <Alert variant="warning" role="note" dismissible>
                   <CircleAlert />
                   <AlertDescription className="text-[13px] leading-5">
                     Câu đã có {question.answerCount} lượt trả lời. Lưu sẽ tạo phiên bản{' '}

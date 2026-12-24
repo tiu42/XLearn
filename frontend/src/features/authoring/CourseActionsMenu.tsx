@@ -64,8 +64,7 @@ export function CourseActionsMenu({
   onDone,
   className,
 }: {
-  /** `editable` false: the course is only seen, not taught (a training manager's "Tất cả"). */
-  course: DuplicableCourse & { status: CourseStatus; editable?: boolean }
+  course: DuplicableCourse & { status: CourseStatus }
   canDelete: boolean
   owner: boolean
   canDuplicate: boolean
@@ -157,7 +156,6 @@ export function CourseActionsMenu({
       {previewing ? (
         <SavedCoursePreview
           course={course}
-          editable={course.editable}
           onBack={() => {
             setPreviewing(false)
             setTimeout(() => trigger.current?.focus({ preventScroll: true }))

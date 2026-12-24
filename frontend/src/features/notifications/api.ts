@@ -12,11 +12,19 @@ import { toApiError } from '@/lib/problem'
 export type Notification = components['schemas']['Notification']
 export type CourseMessageInput = components['schemas']['CourseMessageInput']
 
+/** Each space lists, counts and marks as read only what concerns it. */
+export type NotificationSpace = 'LEARN' | 'TEACH'
+
 const PAGE_SIZE = 20
 
-async function fetchPage(cursor: string | undefined, limit: number, signal: AbortSignal) {
+async function fetchPage(
+  space: NotificationSpace,
+  cursor: string | undefined,
+  limit: number,
+  signal: AbortSignal,
+) {
   const { data, error, response } = await api.GET('/me/notifications', {
-    params: { query: { cursor, limit } },
+    params: { query: { space, cursor, limit } },
     signal,
   })
   if (!data) throw toApiError(response, error)
@@ -24,19 +32,19 @@ async function fetchPage(cursor: string | undefined, limit: number, signal: Abor
 }
 
 /** The list of the page, newest first; "Xem thông báo cũ hơn" fetches the next page. */
-export const notificationsQuery = () =>
+export const notificationsQuery = (space: NotificationSpace) =>
   infiniteQueryOptions({
-    queryKey: ['me', 'notifications', 'list'],
-    queryFn: ({ pageParam, signal }) => fetchPage(pageParam, PAGE_SIZE, signal),
+    queryKey: ['me', 'notifications', 'list', space],
+    queryFn: ({ pageParam, signal }) => fetchPage(space, pageParam, PAGE_SIZE, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.page.nextCursor ?? undefined,
   })
 
 /** The sidebar badge: asked again every minute and when the tab comes back. */
-export const unreadCountQuery = () =>
+export const unreadCountQuery = (space: NotificationSpace) =>
   queryOptions({
-    queryKey: ['me', 'notifications', 'unread'],
-    queryFn: async ({ signal }) => (await fetchPage(undefined, 1, signal)).unreadCount,
+    queryKey: ['me', 'notifications', 'unread', space],
+    queryFn: async ({ signal }) => (await fetchPage(space, undefined, 1, signal)).unreadCount,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   })
@@ -59,11 +67,13 @@ export function useMarkRead() {
   })
 }
 
-export function useMarkAllRead() {
+export function useMarkAllRead(space: NotificationSpace) {
   const refresh = useRefresh()
   return useMutation({
     mutationFn: async () => {
-      const { error, response } = await api.POST('/me/notifications/read-all')
+      const { error, response } = await api.POST('/me/notifications/read-all', {
+        params: { query: { space } },
+      })
       if (!response.ok) throw toApiError(response, error)
     },
     onSettled: refresh,

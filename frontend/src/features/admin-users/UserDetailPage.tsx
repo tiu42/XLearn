@@ -6,10 +6,13 @@ import { CircleCheck } from 'lucide-react'
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
+import { SavedNotice } from '@/components/app/PageTabs'
 import { formatDay, vnDay } from '@/components/app/course/format'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { ApiError, errorMessage } from '@/lib/problem'
+import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
+import { useSaveFailure } from '@/features/authoring/use-save-failure'
+import { ApiError } from '@/lib/problem'
 
 import { useEnableUser, userQuery, useSaveUser, type AdminUser, type StoredRole } from './api'
 import { loginLabel } from './format'
@@ -73,6 +76,10 @@ function UserDetail({ user }: { user: AdminUser }) {
   const [roles, setRoles] = useState<StoredRole[]>(user.roles)
   const [tried, setTried] = useState(false)
   const [dialog, setDialog] = useState<'password' | 'disable' | null>(null)
+  const { failure, clear, showError } = useSaveFailure()
+  /** Shown beside the title. */
+  const [done, setDone] = useState<string | null>(null)
+  /** To be handed over, so it stays until closed. */
   const [notice, setNotice] = useState<string | null>(
     created ? 'Đã tạo tài khoản. Hãy bàn giao email và mật khẩu ban đầu cho nhân viên.' : null,
   )
@@ -88,16 +95,10 @@ function UserDetail({ user }: { user: AdminUser }) {
     departmentId: serverProblem(save.error, 'departmentId'),
     jobTitleId: serverProblem(save.error, 'jobTitleId'),
   }
-  const generalError =
-    save.error && !(save.error instanceof ApiError && save.error.problem?.errors?.length)
-      ? errorMessage(save.error)
-      : enable.error
-        ? errorMessage(enable.error)
-        : null
-
   const submit = () => {
     setTried(true)
-    setNotice(null)
+    setDone(null)
+    clear()
     if (Object.keys(profileProblems(profile)).length) return
     save.mutate(
       { profile: toUpdate(profile), roles: rolesChanged ? roles : undefined },
@@ -106,8 +107,9 @@ function UserDetail({ user }: { user: AdminUser }) {
           setProfile(profileOf(next))
           setRoles(next.roles)
           setTried(false)
-          setNotice('Đã lưu thay đổi.')
+          setDone('Đã lưu thay đổi.')
         },
+        onError: (error) => showError(error),
       },
     )
   }
@@ -122,10 +124,12 @@ function UserDetail({ user }: { user: AdminUser }) {
         submit()
       }}
     >
+      <SaveFailedToast failure={failure} title="Chưa lưu được tài khoản" onClose={clear} />
       <Breadcrumb parent={<Link to="/admin/users">Người dùng</Link>} current={user.fullName} />
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-4">
         <PageHeader
           title={user.fullName}
+          tag={<StatusPill status={user.status} />}
           description={[
             user.email,
             user.employeeCode,
@@ -134,55 +138,59 @@ function UserDetail({ user }: { user: AdminUser }) {
             .filter(Boolean)
             .join(' · ')}
         />
-        <div className="flex flex-wrap gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="m"
-            className="border-input bg-surface"
-            onClick={() => setDialog('password')}
-          >
-            Cấp lại mật khẩu
-          </Button>
-          {active ? (
+        <div className="flex flex-wrap items-start justify-end gap-x-4">
+          <SavedNotice icon={<CircleCheck aria-hidden className="size-4" />}>{done}</SavedNotice>
+          <div className="mb-6 flex flex-wrap gap-3">
             <Button
               type="button"
               variant="outline"
               size="m"
               className="border-input bg-surface"
-              onClick={() => setDialog('disable')}
+              onClick={() => setDialog('password')}
             >
-              Vô hiệu hóa
+              Cấp lại mật khẩu
             </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="outline"
-              size="m"
-              className="border-input bg-surface"
-              disabled={enable.isPending}
-              onClick={() => enable.mutate(undefined, { onSuccess: () => setNotice('Đã kích hoạt lại tài khoản.') })}
-            >
-              Kích hoạt lại
+            {active ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="m"
+                className="border-input bg-surface"
+                onClick={() => setDialog('disable')}
+              >
+                Vô hiệu hóa
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="m"
+                className="border-input bg-surface"
+                disabled={enable.isPending}
+                onClick={() => {
+                  setDone(null)
+                  enable.mutate(undefined, {
+                    onSuccess: () => setDone('Đã kích hoạt lại tài khoản.'),
+                    onError: (error) => showError(error),
+                  })
+                }}
+              >
+                Kích hoạt lại
+              </Button>
+            )}
+            <Button type="submit" size="m" disabled={!dirty || save.isPending}>
+              {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
             </Button>
-          )}
-          <Button type="submit" size="m" disabled={!dirty || save.isPending}>
-            {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
-          </Button>
+          </div>
         </div>
       </div>
       {notice ? (
-        <Alert variant="success" className="mb-5">
+        <Alert variant="success" className="mb-5" onDismiss={() => setNotice(null)}>
           <CircleCheck />
           <AlertDescription className="text-[13px] leading-5">{notice}</AlertDescription>
         </Alert>
       ) : null}
-      {generalError ? (
-        <p role="alert" className="mb-4 text-sm text-primary-700">
-          {generalError}
-        </p>
-      ) : null}
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
         <div className="flex flex-col gap-5">
           <Card title="Thông tin tài khoản">
             <UserFields
@@ -201,7 +209,7 @@ function UserDetail({ user }: { user: AdminUser }) {
           </Card>
         </div>
         <div className="flex flex-col gap-5">
-          <Card title="Trạng thái" aside={<StatusPill status={user.status} />}>
+          <Card title="Trạng thái">
             <p className="text-[13px] leading-5 text-muted-foreground">
               {active
                 ? user.mustChangePassword

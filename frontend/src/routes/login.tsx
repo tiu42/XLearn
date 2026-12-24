@@ -37,7 +37,9 @@ function LoginPage() {
     if (mustChangePassword) {
       await router.navigate({ to: '/change-password' })
     } else {
-      await router.navigate({ to: search.redirect ?? homePathFor(me) })
+      // "/" only means the app was opened: go to the space of the highest role.
+      const back = search.redirect === '/' ? undefined : search.redirect
+      await router.navigate({ to: back ?? homePathFor(me) })
     }
   }
 

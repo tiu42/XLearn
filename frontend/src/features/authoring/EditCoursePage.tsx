@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { CircleAlert, CircleCheck, Eye } from 'lucide-react'
+import { CircleAlert, Eye } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 
 import { AttachmentsEditor } from '@/features/attachments/AttachmentsEditor'
@@ -14,6 +14,7 @@ import { ApiError, errorMessage } from '@/lib/problem'
 
 import {
   authoringCourseQuery,
+  readCourseAgain,
   useSaveCourse,
   useSetInstructors,
   type LoadedCourse,
@@ -22,12 +23,12 @@ import { CourseActionsMenu } from './CourseActionsMenu'
 import { CourseForm } from './CourseForm'
 import { CoursePreview } from './CoursePreview'
 import { CourseHeader } from './CourseHeader'
-import { CourseTabs } from './CourseTabs'
 import { CoverField } from './CoverField'
 import { courseSchema, showServerErrors, toPatch, toValues, type CourseValues } from './form'
 import { PREVIEW_NOTICE } from './format'
 import { InstructorsDialog } from './InstructorsDialog'
 import { LeaveGuard } from './LeaveGuard'
+import { PublishButton } from './publishing/PublishButton'
 import { SaveFailedToast } from './SaveFailedToast'
 import { useCoverDraft } from './use-cover-draft'
 import { usePreview } from './use-preview'
@@ -124,11 +125,15 @@ function Editor({
   const setInstructors = useSetInstructors(course.id)
   const preview = usePreview()
   const { failure, clear, showInvalid, showError } = useSaveFailure()
+  /** Of the toast, when it was not saving that failed. */
+  const [failedAt, setFailedAt] = useState<string>()
+  const locked = course.publishRequest?.status === 'PENDING'
   const [notice, setNotice] = useState((created && CREATED_NOTICE[created]) ?? null)
 
   const submit = form.handleSubmit((values) => {
     setNotice(null)
     clear()
+    setFailedAt(undefined)
     const patch = toPatch(course, values)
     if (Object.keys(patch).length === 0 && !cover.isDirty) {
       form.reset(toValues(course)) // only spaces, say
@@ -157,7 +162,23 @@ function Editor({
         },
       },
     )
-  }, showInvalid)
+  }, (errors) => {
+    setFailedAt(undefined)
+    showInvalid(errors)
+  })
+
+  /** Published, sent, withdrawn or rejected: the course has a new version to save on top of. */
+  async function published(message: string) {
+    clear()
+    try {
+      const next = await readCourseAgain(course.id)
+      setLoaded(next)
+      form.reset(toValues(next.course), { keepDirtyValues: true })
+      setNotice(message)
+    } catch {
+      reload()
+    }
+  }
 
   /** Stays in the preview when all is well; else back to the form, at what is wrong. */
   async function saveFromPreview() {
@@ -169,7 +190,7 @@ function Editor({
 
   return (
     <form noValidate onSubmit={(e) => void submit(e)}>
-      <SaveFailedToast failure={failure} onClose={clear} />
+      <SaveFailedToast failure={failure} title={failedAt} onClose={clear} />
       {preview.isOpen ? (
         <CoursePreview
           courseId={course.id}
@@ -220,15 +241,7 @@ function Editor({
         />
       ) : null}
       <LeaveGuard isDirty={() => isDirty && !gone.current} />
-      <CourseHeader course={course}>
-        <p role="status" className="flex items-center gap-1.5 text-[13px] text-success">
-          {notice && !isDirty ? (
-            <>
-              <CircleCheck aria-hidden className="size-4" />
-              {notice}
-            </>
-          ) : null}
-        </p>
+      <CourseHeader course={course} notice={isDirty ? null : notice}>
         <CourseActionsMenu
           course={course}
           canDelete={course.canDelete}
@@ -258,15 +271,31 @@ function Editor({
           <Eye aria-hidden />
           Xem trước
         </Button>
-        <Button type="submit" size="m" disabled={save.isPending || !isDirty}>
-          {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
-        </Button>
+        {/* While a request waits, only the owner has something left to change here. */}
+        {locked && course.myRole !== 'OWNER' ? null : (
+          <Button
+            type="submit"
+            size="m"
+            variant="outline"
+            className="border-input bg-surface"
+            disabled={save.isPending || !isDirty}
+          >
+            {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
+          </Button>
+        )}
+        <PublishButton
+          course={course}
+          hasUnsavedChanges={isDirty}
+          onDone={(message) => void published(message)}
+          onError={(error) => {
+            setFailedAt('Chưa xuất bản được')
+            showError(error)
+          }}
+        />
       </CourseHeader>
 
-      <CourseTabs courseId={course.id} learnerCount={course.learnerCount} />
-
       {created === 'cover-failed' && !course.coverUrl && !cover.isDirty ? (
-        <Alert variant="warning" className="mb-5">
+        <Alert variant="warning" className="mb-5" dismissible>
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">
             Đã tạo khóa học nhưng chưa lưu được ảnh bìa. Hãy chọn lại ảnh.
@@ -274,7 +303,7 @@ function Editor({
         </Alert>
       ) : null}
       {conflict ? (
-        <Alert variant="warning" className="mb-5">
+        <Alert variant="warning" className="mb-5" dismissible>
           <CircleAlert />
           <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5">
             {errorMessage(save.error)}
@@ -303,11 +332,18 @@ function Editor({
             : undefined
         }
         ownerFields={course.myRole === 'OWNER'}
+        locked={locked}
         attachments={
           <AttachmentsEditor
             owner={{ courseId: course.id }}
             initial={course.attachments}
-            description="Hiện ở tab Tài liệu của trang khóa học; lưu ngay khi thêm, đổi tên hay gỡ."
+            description="Hiện ở tab Tài liệu của trang khóa học; tự lưu khi thêm, đổi tên hay gỡ."
+            onSaved={({ hasUnpublishedChanges = false }) =>
+              setLoaded((loaded) => ({
+                ...loaded,
+                course: { ...loaded.course, hasUnpublishedChanges },
+              }))
+            }
           />
         }
         cover={

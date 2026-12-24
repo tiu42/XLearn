@@ -1,24 +1,22 @@
-import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, type QueryClient } from '@tanstack/react-query'
 
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-client/client'
+import { courseSummaryQuery } from '@/features/learners/api'
 import { fileNameOf, saveBlob } from '@/lib/download'
 import { toApiError } from '@/lib/problem'
 
-import { type ComplianceState, filterParams, type ReportSearch } from './search'
+import type { ReportSearch } from './search'
 
-export type CourseOverview = components['schemas']['CourseOverview']
-export type ComplianceReport = components['schemas']['ComplianceReport']
+export type CourseReport = components['schemas']['CourseReport']
 export type LearnerReport = components['schemas']['LearnerReport']
-
-export const COMPLIANCE_PAGE_SIZE = 10
 
 export const courseReportQuery = (courseId: string, search: ReportSearch) =>
   queryOptions({
-    queryKey: ['reports', courseId, 'overview', filterParams(search)],
+    queryKey: ['reports', courseId, 'overview', search.department],
     queryFn: async ({ signal }) => {
       const { data, error, response } = await api.GET('/reports/courses/{courseId}/overview', {
-        params: { path: { courseId }, query: filterParams(search) },
+        params: { path: { courseId }, query: { departmentId: search.department } },
         signal,
       })
       if (!data) throw toApiError(response, error)
@@ -27,27 +25,12 @@ export const courseReportQuery = (courseId: string, search: ReportSearch) =>
     placeholderData: keepPreviousData,
   })
 
-export const complianceQuery = (courseId: string, search: ReportSearch) => {
-  const query = {
-    departmentId: search.department,
-    from: search.from,
-    to: search.to,
-    state: search.state ?? ('OVERDUE' satisfies ComplianceState),
-    page: search.page ?? 1,
-    pageSize: COMPLIANCE_PAGE_SIZE,
-  }
-  return queryOptions({
-    queryKey: ['reports', courseId, 'compliance', query],
-    queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET('/reports/courses/{courseId}/compliance', {
-        params: { path: { courseId }, query },
-        signal,
-      })
-      if (!data) throw toApiError(response, error)
-      return data
-    },
-    placeholderData: keepPreviousData,
-  })
+/** Never fails: the page shows what went wrong. */
+export async function loadReport(queryClient: QueryClient, courseId: string, search: ReportSearch) {
+  await Promise.all([
+    queryClient.prefetchQuery(courseSummaryQuery(courseId)),
+    queryClient.prefetchQuery(courseReportQuery(courseId, search)),
+  ])
 }
 
 export const learnerReportQuery = (courseId: string, userId: string) =>
@@ -63,29 +46,12 @@ export const learnerReportQuery = (courseId: string, userId: string) =>
     },
   })
 
-/** UC-21 step 5: the overview and every learner counted, with the filters on screen. */
+/** UC-21 step 5: every learner counted, the lessons and the topics, with the filter on screen. */
 export async function downloadCourseReport(courseId: string, search: ReportSearch) {
   const { data, error, response } = await api.GET('/reports/courses/{courseId}/export', {
-    params: { path: { courseId }, query: filterParams(search) },
+    params: { path: { courseId }, query: { departmentId: search.department } },
     parseAs: 'blob',
   })
   if (!data) throw toApiError(response, error)
   saveBlob(data as Blob, fileNameOf(response, 'bao-cao.xlsx'))
-}
-
-type LearnerFilters = {
-  q?: string
-  state?: 'ACTIVE' | 'COMPLETED' | 'OVERDUE' | 'REMOVED'
-  departmentId?: string
-  type?: 'SELF' | 'ASSIGNED'
-}
-
-/** The learners tab as a workbook, with its filters. */
-export async function downloadCourseLearners(courseId: string, filters: LearnerFilters) {
-  const { data, error, response } = await api.GET('/courses/{courseId}/learners/export', {
-    params: { path: { courseId }, query: filters },
-    parseAs: 'blob',
-  })
-  if (!data) throw toApiError(response, error)
-  saveBlob(data as Blob, fileNameOf(response, 'nguoi-hoc.xlsx'))
 }

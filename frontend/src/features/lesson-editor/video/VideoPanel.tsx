@@ -63,7 +63,7 @@ export function VideoPanel({
         }}
       />
       {problem ? (
-        <Alert variant="warning">
+        <Alert variant="warning" onDismiss={upload.clearProblem}>
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">{problem}</AlertDescription>
         </Alert>
@@ -158,7 +158,7 @@ function CurrentVideo({
         ) : null}
       </Card>
       {asset.status === 'FAILED' ? (
-        <Alert variant="warning">
+        <Alert variant="warning" dismissible>
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">
             {FAILURES[asset.failureCode ?? ''] ?? FAILURES.PROCESSING_FAILED}

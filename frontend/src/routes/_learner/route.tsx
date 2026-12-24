@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Outlet, useParams } from '@tanstack/react-router'
 
 import { AppShell, type NavItem } from '@/components/app/AppShell'
+import { PageScrollbar } from '@/components/app/ScrollArea'
 import { requireUser } from '@/features/auth/guards'
 import { courseDetailQuery } from '@/features/catalog/api'
 import { membership } from '@/features/catalog/course-detail/outline'
@@ -45,11 +46,12 @@ function LearnerLayout() {
   const activeTo = useActiveNav()
   const { me } = Route.useRouteContext()
   useProgressSync(me.id)
-  const unread = useQuery(unreadCountQuery()).data ?? 0
+  const unread = useQuery(unreadCountQuery('LEARN')).data ?? 0
   const nav = NAV.map((item) => (item.to === '/notifications' ? { ...item, badge: unread } : item))
   return (
     <AppShell space="learn" nav={nav} activeTo={activeTo} me={me}>
       <Outlet />
+      <PageScrollbar />
     </AppShell>
   )
 }

@@ -3,18 +3,19 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, ClipboardCheck, Plus } from 'lucide-react'
 
+import coverPlaceholder from '@/assets/course/cover-placeholder.png'
 import { EmptyState } from '@/components/app/EmptyState'
 import { FilterMenu } from '@/components/app/FilterMenu'
+import { FramePage, ListFrame, STICKY_HEAD } from '@/components/app/FramePage'
 import { PageHeader } from '@/components/app/PageHeader'
 import { Pagination } from '@/components/app/Pagination'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
-import { StatCards } from '@/components/app/StatCards'
 import { formatDay, vnDay } from '@/components/app/course/format'
 import { Pill } from '@/components/app/course/Pill'
 import { SearchBox } from '@/components/app/course/Toolbar'
 import { Button } from '@/components/ui/button'
 import { authoringCoursesQuery } from '@/features/authoring/api'
-import { formatTime, formatTimeDay } from '@/features/exam/format'
+import { formatTime } from '@/features/exam/format'
 import { useCursorPager } from '@/lib/use-cursor-pager'
 import { cn } from '@/lib/utils'
 
@@ -42,30 +43,7 @@ const TABS: {
   { state: 'ARCHIVED', label: STATE_LABEL.ARCHIVED, count: 'archived' },
 ]
 
-function Stats({ stats }: { stats: AuthoringExamsPage['stats'] | undefined }) {
-  return (
-    <StatCards
-      cards={[
-        { label: 'Đang mở', value: stats?.ongoingCount, caption: 'Thí sinh vào làm được' },
-        {
-          label: 'Sắp mở',
-          value: stats?.upcomingCount,
-          caption: stats?.nextOpenAt
-            ? `Gần nhất ${formatTimeDay(stats.nextOpenAt)}`
-            : 'Chưa có lịch mở',
-        },
-        { label: 'Chờ chấm', value: stats?.pendingAnswerCount, caption: 'Câu tự luận' },
-        {
-          label: 'Chưa công bố điểm',
-          value: stats?.unpublishedResultsCount,
-          caption: 'Kỳ thi đã đóng',
-        },
-      ]}
-    />
-  )
-}
-
-/** SCR-I10 Kỳ thi (UC-20). Figma 349:18729. An admin sees every exam here. */
+/** SCR-I10 Kỳ thi (UC-20). Figma 349:18729, without its figures. An admin sees every exam here. */
 export function ExamListPage({
   manager,
   search,
@@ -127,9 +105,10 @@ export function ExamListPage({
   }
 
   let results
+  let footer
   if (query.isError && !exams) {
     results = (
-      <div className="border-t p-5">
+      <div className="p-5">
         <EmptyState
           icon={<ClipboardCheck />}
           title="Không tải được danh sách kỳ thi"
@@ -144,13 +123,13 @@ export function ExamListPage({
     )
   } else if (!exams) {
     results = (
-      <div role="status" aria-label="Đang tải danh sách kỳ thi" className="border-t p-5">
+      <div role="status" aria-label="Đang tải danh sách kỳ thi" className="p-5">
         <div className="h-72 animate-pulse rounded-xl bg-subtle" />
       </div>
     )
   } else if (exams.length === 0 && pager.page === 1) {
     results = (
-      <div className="border-t p-5">
+      <div className="p-5">
         <EmptyState
           icon={<ClipboardCheck />}
           title="Không tìm thấy kỳ thi phù hợp"
@@ -170,67 +149,68 @@ export function ExamListPage({
     )
   } else {
     const nextCursor = query.data?.page.nextCursor
-    results = (
-      <>
-        <ExamTable exams={exams} stale={query.isPlaceholderData} />
-        <div className="border-t px-5 pb-4 [&>nav]:mt-0 [&>nav]:border-t-0">
-          <Pagination
-            page={pager.page}
-            pageSize={PAGE_SIZE}
-            shown={exams.length}
-            totalCount={query.data?.totalCount ?? 0}
-            unit="kỳ thi"
-            busy={query.isPlaceholderData}
-            onPrevious={pager.page > 1 ? pager.previous : undefined}
-            onNext={nextCursor ? () => pager.next(nextCursor) : undefined}
-          />
-        </div>
-      </>
+    results = <ExamTable exams={exams} stale={query.isPlaceholderData} />
+    footer = (
+      <Pagination
+        page={pager.page}
+        pageSize={PAGE_SIZE}
+        shown={exams.length}
+        totalCount={query.data?.totalCount ?? 0}
+        unit="kỳ thi"
+        busy={query.isPlaceholderData}
+        onPrevious={pager.page > 1 ? pager.previous : undefined}
+        onNext={nextCursor ? () => pager.next(nextCursor) : undefined}
+      />
     )
   }
 
   return (
-    <>
+    <FramePage className="min-h-[520px]">
       {header}
-      <Stats stats={query.data?.stats} />
-      <section aria-label="Danh sách kỳ thi" className="overflow-hidden rounded-2xl border bg-card">
-        <div className="flex flex-wrap items-center gap-3 px-5 py-4">
-          <SearchBox
-            value={search.q ?? ''}
-            placeholder="Tìm theo tên kỳ thi…"
-            className="sm:w-[240px]"
-            onChange={(q) => onSearchChange({ q: q || undefined })}
-          />
-          <SegmentedControl
-            label="Trạng thái kỳ thi"
-            options={TABS.map((tab) => ({
-              value: tab.state,
-              label: tab.label,
-              content: (
-                <>
-                  {tab.label}
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {query.data?.counts[tab.count]}
-                  </span>
-                </>
-              ),
-            }))}
-            value={search.state}
-            onChange={(state) => onSearchChange({ state })}
-            itemClassName="gap-2 px-3 text-sm font-medium aria-pressed:font-semibold"
-          />
-          <div className="ml-auto">
-            <FilterMenu
-              label="Khóa học"
-              options={(courses.data?.items ?? []).map((c) => ({ value: c.id, label: c.title }))}
-              value={search.course}
-              onChange={(course) => onSearchChange({ course })}
+      <ListFrame
+        label="Danh sách kỳ thi"
+        scrollKey={`${pager.page}:${JSON.stringify(search)}`}
+        footer={footer}
+        toolbar={
+          <>
+            <SearchBox
+              value={search.q ?? ''}
+              placeholder="Tìm theo tên kỳ thi…"
+              className="sm:w-[240px]"
+              onChange={(q) => onSearchChange({ q: q || undefined })}
             />
-          </div>
-        </div>
+            <SegmentedControl
+              label="Trạng thái kỳ thi"
+              options={TABS.map((tab) => ({
+                value: tab.state,
+                label: tab.label,
+                content: (
+                  <>
+                    {tab.label}
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {query.data?.counts[tab.count]}
+                    </span>
+                  </>
+                ),
+              }))}
+              value={search.state}
+              onChange={(state) => onSearchChange({ state })}
+              itemClassName="gap-2 px-3 text-sm font-medium aria-pressed:font-semibold"
+            />
+            <div className="ml-auto">
+              <FilterMenu
+                label="Khóa học"
+                options={(courses.data?.items ?? []).map((c) => ({ value: c.id, label: c.title }))}
+                value={search.course}
+                onChange={(course) => onSearchChange({ course })}
+              />
+            </div>
+          </>
+        }
+      >
         {results}
-      </section>
-    </>
+      </ListFrame>
+    </FramePage>
   )
 }
 
@@ -260,55 +240,63 @@ function stateCaption(exam: AuthoringExamRow): string {
 
 function ExamTable({ exams, stale }: { exams: AuthoringExamRow[]; stale: boolean }) {
   return (
-    <div className="overflow-x-auto">
-      <table
-        aria-busy={stale}
-        className={cn('w-full min-w-[900px]', stale && 'opacity-60 transition-opacity')}
-      >
-        <thead className="bg-subtle">
-          <tr>
-            <th className={HEAD}>Kỳ thi</th>
-            <th className={cn(HEAD, 'w-[220px]')}>Thời gian mở</th>
-            <th className={cn(HEAD, 'w-[100px]')}>Thí sinh</th>
-            <th className={cn(HEAD, 'w-[120px]')}>SEB</th>
-            <th className={cn(HEAD, 'w-[160px]')}>Trạng thái</th>
-            <th className={cn(HEAD, 'w-[52px]')} aria-hidden />
+    <table
+      aria-busy={stale}
+      className={cn('w-full min-w-[900px]', stale && 'opacity-60 transition-opacity')}
+    >
+      <thead className={STICKY_HEAD}>
+        <tr>
+          <th className={HEAD}>Kỳ thi</th>
+          <th className={cn(HEAD, 'w-[220px]')}>Thời gian mở</th>
+          <th className={cn(HEAD, 'w-[100px]')}>Thí sinh</th>
+          <th className={cn(HEAD, 'w-[120px]')}>SEB</th>
+          <th className={cn(HEAD, 'w-[160px]')}>Trạng thái</th>
+          <th className={cn(HEAD, 'w-[52px]')} aria-hidden />
+        </tr>
+      </thead>
+      <tbody>
+        {exams.map((exam) => (
+          <tr key={exam.id} className="relative border-t transition-colors hover:bg-muted/50">
+            <td className={CELL}>
+              <div className="flex items-center gap-3">
+                <img
+                  src={exam.coverUrl ?? coverPlaceholder}
+                  alt=""
+                  loading="lazy"
+                  className="h-9 w-16 shrink-0 rounded-md object-cover"
+                />
+                <div className="min-w-0">
+                  {/* Covers the row, so the whole row opens the exam with one link to tab to. */}
+                  <Link
+                    to="/teach/exams/$examId"
+                    params={{ examId: exam.id }}
+                    className="line-clamp-2 scroll-mt-14 text-sm leading-[21px] font-semibold break-words outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+                  >
+                    {exam.title}
+                  </Link>
+                  <Caption>
+                    {exam.course ? `${exam.course.code} · ${exam.course.title}` : 'Kỳ thi độc lập'}
+                  </Caption>
+                </div>
+              </div>
+            </td>
+            <td className={cn(CELL, 'text-[13px] leading-5 text-text-secondary')}>
+              {times(exam)}
+            </td>
+            <td className={cn(CELL, 'text-sm font-semibold')}>{exam.candidateCount}</td>
+            <td className={cn(CELL, 'text-[13px] text-text-secondary')}>
+              {exam.requireSeb ? 'Yêu cầu SEB' : 'Không'}
+            </td>
+            <td className={CELL}>
+              <Pill tone={STATE_TONE[exam.state]}>{STATE_LABEL[exam.state]}</Pill>
+              <Caption>{stateCaption(exam)}</Caption>
+            </td>
+            <td className={CELL}>
+              <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {exams.map((exam) => (
-            <tr key={exam.id} className="relative border-t transition-colors hover:bg-muted/50">
-              <td className={CELL}>
-                {/* Covers the row, so the whole row opens the exam with one link to tab to. */}
-                <Link
-                  to="/teach/exams/$examId"
-                  params={{ examId: exam.id }}
-                  className="line-clamp-2 text-sm leading-[21px] font-semibold break-words outline-none after:absolute after:inset-0 focus-visible:after:ring-3 focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-                >
-                  {exam.title}
-                </Link>
-                <Caption>
-                  {exam.course ? `${exam.course.code} · ${exam.course.title}` : 'Kỳ thi độc lập'}
-                </Caption>
-              </td>
-              <td className={cn(CELL, 'text-[13px] leading-5 text-text-secondary')}>
-                {times(exam)}
-              </td>
-              <td className={cn(CELL, 'text-sm font-semibold')}>{exam.candidateCount}</td>
-              <td className={cn(CELL, 'text-[13px] text-text-secondary')}>
-                {exam.requireSeb ? 'Yêu cầu SEB' : 'Không'}
-              </td>
-              <td className={CELL}>
-                <Pill tone={STATE_TONE[exam.state]}>{STATE_LABEL[exam.state]}</Pill>
-                <Caption>{stateCaption(exam)}</Caption>
-              </td>
-              <td className={CELL}>
-                <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </table>
   )
 }

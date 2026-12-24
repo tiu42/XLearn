@@ -47,18 +47,23 @@ export const authoringCoursesQuery = (params: AuthoringCoursesParams) =>
     placeholderData: keepPreviousData,
   })
 
+async function readCourse(courseId: string, signal?: AbortSignal): Promise<LoadedCourse> {
+  const { data, error, response } = await api.GET('/authoring/courses/{courseId}', {
+    params: { path: { courseId } },
+    signal,
+  })
+  if (!data) throw toApiError(response, error)
+  return loaded(data, response)
+}
+
+/** For an open form after publishing: past the cache, new data there would start it again. */
+export const readCourseAgain = (courseId: string) => readCourse(courseId)
+
 /** Read by the route before the form opens, and never behind the back of someone typing in it. */
 export const authoringCourseQuery = (courseId: string) =>
   queryOptions({
     queryKey: ['authoring', 'course', courseId],
-    queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET('/authoring/courses/{courseId}', {
-        params: { path: { courseId } },
-        signal,
-      })
-      if (!data) throw toApiError(response, error)
-      return loaded(data, response)
-    },
+    queryFn: ({ signal }) => readCourse(courseId, signal),
     gcTime: 60_000,
     refetchOnMount: false,
     retryOnMount: false,

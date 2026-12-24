@@ -28,7 +28,11 @@ function examFrame({ exam, notice, setNotice }: ExamPageProps): BankFrame {
       <ListLink place={place}>{exam.title}</ListLink>,
     ],
     note: exam.course ? (
-      <Alert role="note" className="mb-5 rounded-xl border px-4 py-3">
+      <Alert
+        role="note"
+        className="mb-5 rounded-xl border py-3 pl-4"
+        dismissKey={`exam-shared-bank:${exam.id}`}
+      >
         <Info aria-hidden />
         <AlertDescription className="text-[13px] leading-5">
           <span>

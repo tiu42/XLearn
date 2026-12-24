@@ -15,7 +15,6 @@ import { updatedLabel } from '@/features/authoring/format'
 import { outlineQuery, refreshContent } from '@/features/authoring/outline/api'
 import { SlideViewer } from '@/features/slides/SlideViewer'
 import { errorMessage } from '@/lib/problem'
-import { cn } from '@/lib/utils'
 
 import type { AuthoringLesson } from '../api'
 import { Card, DropZone, FileRow, Stage, Uploading } from '../upload/parts'
@@ -59,7 +58,7 @@ export function SlidesPanel({ lesson, upload }: { lesson: AuthoringLesson; uploa
         }}
       />
       {problem ? (
-        <Alert variant="warning">
+        <Alert variant="warning" onDismiss={upload.clearProblem}>
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">{problem}</AlertDescription>
         </Alert>
@@ -169,7 +168,7 @@ function CurrentDeck({
         </p>
       </Card>
       {failure !== null ? (
-        <Alert variant="warning">
+        <Alert variant="warning" dismissible>
           <CircleAlert />
           <AlertDescription className="text-[13px] leading-5">
             {FAILURES[failure] ?? FAILURES.PROCESSING_FAILED}
@@ -181,7 +180,7 @@ function CurrentDeck({
   )
 }
 
-/** One page large with its notes, and all of them to choose from. */
+/** One page large, with its notes. */
 function Pages({
   slides,
   onReload,
@@ -210,34 +209,6 @@ function Pages({
           )}
         </p>
       </section>
-      <h3 className="text-sm leading-[21px] font-semibold">{slides.length} trang</h3>
-      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        {slides.map((slide) => (
-          <li key={slide.position}>
-            <button
-              type="button"
-              aria-current={slide.position === slideNo || undefined}
-              aria-label={`Xem trang ${slide.position}`}
-              className="w-full rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-              onClick={() => setSlideNo(slide.position)}
-            >
-              <img
-                src={slide.imageUrl}
-                alt=""
-                loading="lazy"
-                className={cn(
-                  'aspect-video w-full rounded-lg border bg-white object-contain',
-                  slide.position === slideNo && 'border-primary ring-1 ring-primary',
-                )}
-              />
-              <span className="mt-1.5 block text-[13px] leading-5 text-muted-foreground">
-                Trang {slide.position}
-                {slide.speakerNotes ? ' · có ghi chú' : ''}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
     </>
   )
 }

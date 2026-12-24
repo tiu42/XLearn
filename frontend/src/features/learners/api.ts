@@ -15,7 +15,6 @@ import type { LearnersSearch } from './search'
 
 export type CourseLearner = components['schemas']['CourseLearner']
 export type CourseLearnersPage = components['schemas']['CourseLearnersPage']
-export type LearnerState = components['schemas']['LearnerState']
 export type AssignableUser = components['schemas']['AssignableUser']
 export type AssignInput = components['schemas']['AssignLearnersInput']
 export type AssignResult = components['schemas']['AssignLearnersResult']

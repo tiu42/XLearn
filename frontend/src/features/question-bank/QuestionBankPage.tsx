@@ -1,23 +1,32 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FileSpreadsheet, Plus } from 'lucide-react'
+import { FileSpreadsheet, Plus, Tags } from 'lucide-react'
 
 import { EmptyState } from '@/components/app/EmptyState'
-import { FilterMenu } from '@/components/app/FilterMenu'
+import { FramePage, ListFrame } from '@/components/app/FramePage'
 import { Pagination } from '@/components/app/Pagination'
 import { SegmentedControl } from '@/components/app/SegmentedControl'
-import { SearchBox } from '@/components/app/course/Toolbar'
+import { FilterButton, FilterGroup, SearchBox } from '@/components/app/course/Toolbar'
 import { Button } from '@/components/ui/button'
+import { Select } from '@/components/ui/select'
+import { FormField } from '@/features/auth/FormField'
 import { useCursorPager } from '@/lib/use-cursor-pager'
 
-import { examOnly, QUESTIONS_PAGE_SIZE, questionsParams, questionsQuery, topicsQuery } from './api'
+import {
+  examOnly,
+  QUESTIONS_PAGE_SIZE,
+  questionsParams,
+  questionsQuery,
+  topicsQuery,
+  type Bank,
+} from './api'
 import { DIFFICULTY_LABEL, optionsOf, SOURCE_LABEL, TYPE_LABEL, USAGE_LABEL } from './format'
 import { ImportDialog } from './ImportDialog'
 import { QuestionTable, QuestionTableSkeleton } from './QuestionTable'
 import type { QuestionsSearch } from './search'
 import { NewQuestionLink, type BankFrame } from './place'
-import { TopicPanel } from './TopicPanel'
 import { courseFrame } from './course-frame'
+import { TopicsDialog } from './TopicsDialog'
 import { WithCourse } from './WithCourse'
 
 const TABS = [
@@ -27,15 +36,14 @@ const TABS = [
   { status: 'RETIRED', label: 'Ngưng dùng', count: 'retired' },
 ] as const
 
-const NO_FILTERS: Partial<QuestionsSearch> = {
-  q: undefined,
+/** Behind the one filter button (24/12/2026). */
+const NO_FILTERS = {
   topic: undefined,
   type: undefined,
   difficulty: undefined,
-  status: undefined,
   source: undefined,
   usage: undefined,
-}
+} satisfies Partial<QuestionsSearch>
 
 type Props = {
   search: QuestionsSearch
@@ -55,9 +63,9 @@ export function QuestionBankPage(props: Props & { courseId: string }) {
 export function BankList({ frame, search, onSearchChange }: Props & { frame: BankFrame }) {
   const { bank, place } = frame
   const [importing, setImporting] = useState(false)
+  const [managingTopics, setManagingTopics] = useState(false)
   const pager = useCursorPager(JSON.stringify(search))
   const query = useQuery(questionsQuery(bank, questionsParams(search, pager.cursor)))
-  const topics = useQuery(topicsQuery(bank))
   const questions = query.data?.items
   const filtered = Object.values(search).some(Boolean)
   const addButton = (
@@ -70,9 +78,10 @@ export function BankList({ frame, search, onSearchChange }: Props & { frame: Ban
   )
 
   let results
+  let footer
   if (query.isError && !questions) {
     results = (
-      <div className="border-t p-5">
+      <div className="p-5">
         <EmptyState
           title="Không tải được câu hỏi"
           description="Kiểm tra kết nối mạng rồi thử lại."
@@ -88,7 +97,7 @@ export function BankList({ frame, search, onSearchChange }: Props & { frame: Ban
     results = <QuestionTableSkeleton />
   } else if (questions.length === 0 && pager.page === 1) {
     results = (
-      <div className="border-t p-5">
+      <div className="p-5">
         {filtered ? (
           <EmptyState
             title="Không có câu hỏi phù hợp"
@@ -98,7 +107,7 @@ export function BankList({ frame, search, onSearchChange }: Props & { frame: Ban
                 variant="outline"
                 size="m"
                 className="bg-surface"
-                onClick={() => onSearchChange(NO_FILTERS)}
+                onClick={() => onSearchChange({ ...NO_FILTERS, q: undefined, status: undefined })}
               >
                 Xóa bộ lọc
               </Button>
@@ -116,26 +125,24 @@ export function BankList({ frame, search, onSearchChange }: Props & { frame: Ban
   } else {
     const nextCursor = query.data?.page.nextCursor
     results = (
-      <>
-        <QuestionTable place={place} questions={questions} stale={query.isPlaceholderData} />
-        <div className="border-t px-5 pb-4 [&>nav]:mt-0 [&>nav]:border-t-0">
-          <Pagination
-            page={pager.page}
-            pageSize={QUESTIONS_PAGE_SIZE}
-            shown={questions.length}
-            totalCount={query.data?.totalCount ?? 0}
-            unit="câu hỏi"
-            busy={query.isPlaceholderData}
-            onPrevious={pager.page > 1 ? pager.previous : undefined}
-            onNext={nextCursor ? () => pager.next(nextCursor) : undefined}
-          />
-        </div>
-      </>
+      <QuestionTable place={place} questions={questions} stale={query.isPlaceholderData} />
+    )
+    footer = (
+      <Pagination
+        page={pager.page}
+        pageSize={QUESTIONS_PAGE_SIZE}
+        shown={questions.length}
+        totalCount={query.data?.totalCount ?? 0}
+        unit="câu hỏi"
+        busy={query.isPlaceholderData}
+        onPrevious={pager.page > 1 ? pager.previous : undefined}
+        onNext={nextCursor ? () => pager.next(nextCursor) : undefined}
+      />
     )
   }
 
   return (
-    <>
+    <FramePage className="min-h-[640px]">
       {frame.header(
         <>
           <Button
@@ -151,18 +158,12 @@ export function BankList({ frame, search, onSearchChange }: Props & { frame: Ban
         </>,
       )}
       {frame.note}
-      <div className="grid items-start gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
-        <TopicPanel
-          bank={bank}
-          topics={topics.data ?? []}
-          value={search.topic}
-          onChange={(topic) => onSearchChange({ topic })}
-        />
-        <section
-          aria-label="Danh sách câu hỏi"
-          className="overflow-hidden rounded-2xl border bg-card"
-        >
-          <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+      <ListFrame
+        label="Danh sách câu hỏi"
+        scrollKey={`${pager.page}:${JSON.stringify(search)}`}
+        footer={footer}
+        toolbar={
+          <>
             <SearchBox
               value={search.q ?? ''}
               placeholder="Tìm trong câu hỏi…"
@@ -187,39 +188,86 @@ export function BankList({ frame, search, onSearchChange }: Props & { frame: Ban
               onChange={(status) => onSearchChange({ status })}
               itemClassName="gap-2 px-3 text-sm font-medium aria-pressed:font-semibold"
             />
-            <div className="flex flex-wrap gap-3">
-              <FilterMenu
-                label="Loại"
-                options={optionsOf(TYPE_LABEL)}
-                value={search.type}
-                onChange={(type) => onSearchChange({ type })}
-              />
-              <FilterMenu
-                label="Độ khó"
-                options={optionsOf(DIFFICULTY_LABEL)}
-                value={search.difficulty}
-                onChange={(difficulty) => onSearchChange({ difficulty })}
-              />
-              <FilterMenu
-                label="Nguồn"
-                options={optionsOf(SOURCE_LABEL)}
-                value={search.source}
-                onChange={(source) => onSearchChange({ source })}
-              />
-              {examOnly(bank) ? null : (
-                <FilterMenu
-                  label="Phạm vi"
-                  options={optionsOf(USAGE_LABEL)}
-                  value={search.usage}
-                  onChange={(usage) => onSearchChange({ usage })}
-                />
-              )}
+            <div className="ml-auto flex flex-wrap items-center gap-3">
+              <Button
+                variant="outline"
+                size="m"
+                className="border-input bg-surface"
+                onClick={() => setManagingTopics(true)}
+              >
+                <Tags aria-hidden />
+                Quản lý topic
+              </Button>
+              <Filters bank={bank} search={search} onSearchChange={onSearchChange} />
             </div>
-          </div>
-          {results}
-        </section>
-      </div>
+          </>
+        }
+      >
+        {results}
+      </ListFrame>
       {importing ? <ImportDialog bank={bank} onClose={() => setImporting(false)} /> : null}
-    </>
+      {managingTopics ? (
+        <TopicsDialog
+          bank={bank}
+          onDeleted={(id) => id === search.topic && onSearchChange({ topic: undefined })}
+          onClose={() => setManagingTopics(false)}
+        />
+      ) : null}
+    </FramePage>
+  )
+}
+
+function Filters({ bank, search, onSearchChange }: Props & { bank: Bank }) {
+  const id = useId()
+  const topics = useQuery(topicsQuery(bank))
+  const { topic, type, difficulty, source, usage } = search
+  return (
+    <FilterButton
+      activeCount={[topic, type, difficulty, source, usage].filter(Boolean).length}
+      onClear={() => onSearchChange(NO_FILTERS)}
+    >
+      <FormField id={id} label="Topic">
+        <Select
+          // Drawn again once the topics are there, or the chosen one would not show.
+          key={topics.data ? 'ready' : 'loading'}
+          id={id}
+          value={topic ?? ''}
+          onChange={(e) => onSearchChange({ topic: e.target.value || undefined })}
+        >
+          <option value="">Tất cả topic</option>
+          {topics.data?.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name} ({t.questionCount})
+            </option>
+          ))}
+        </Select>
+      </FormField>
+      <FilterGroup
+        label="Loại"
+        options={optionsOf(TYPE_LABEL)}
+        value={type}
+        onChange={(next) => onSearchChange({ type: next })}
+      />
+      <FilterGroup
+        label="Độ khó"
+        options={optionsOf(DIFFICULTY_LABEL)}
+        value={difficulty}
+        onChange={(next) => onSearchChange({ difficulty: next })}
+      />
+      <FilterGroup
+        label="Nguồn"
+        options={optionsOf(SOURCE_LABEL)}
+        value={source}
+        onChange={(next) => onSearchChange({ source: next })}
+      />
+      {examOnly(bank) ? null : (
+        <FilterGroup
+          label="Phạm vi"
+          options={optionsOf(USAGE_LABEL)}
+          value={usage}
+          onChange={(next) => onSearchChange({ usage: next })}
+        />
+      )}
+    </FilterButton>
   )
 }

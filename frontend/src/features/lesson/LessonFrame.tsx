@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeft, List } from 'lucide-react'
 
 import { ProgressBar } from '@/components/app/course/ProgressBar'
+import { ScrollArea } from '@/components/app/ScrollArea'
 import { EmptyState } from '@/components/app/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -50,6 +51,7 @@ export function CourseLoader({
 /**
  * The frame of every lesson page: header, content, side panel (Figma 318:18348). The side
  * panel is the course outline unless the page brings its own, as a quiz attempt does.
+ * The page itself stays still: the content and the side panel each scroll in their frame.
  */
 export function LessonFrame({
   course,
@@ -63,17 +65,26 @@ export function LessonFrame({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-svh flex-col bg-surface">
+    <div className="flex h-svh flex-col bg-surface">
       <LessonHeader course={course} lessonId={lessonId} />
-      <div className="flex flex-1">
-        <main className="min-w-0 flex-1 px-5 pt-7 pb-10 lg:px-10">
-          <div className="mx-auto max-w-[960px]">{children}</div>
+      <div className="flex min-h-0 flex-1">
+        <main className="min-w-0 flex-1">
+          <ScrollArea
+            restorationId="lesson-content"
+            focusKey={lessonId}
+            className="h-full"
+            contentClassName="px-5 pt-7 pb-10 lg:px-10"
+          >
+            <div className="mx-auto max-w-[960px]">{children}</div>
+          </ScrollArea>
         </main>
         <aside
           aria-label={aside ? 'Bảng bên' : 'Nội dung khóa học'}
-          className="sticky top-[69px] hidden h-[calc(100svh-69px)] w-80 shrink-0 overflow-y-auto border-l bg-panel p-5 lg:block"
+          className="hidden w-80 shrink-0 border-l bg-panel lg:block"
         >
-          {aside ?? <CourseOutline course={course} lessonId={lessonId} />}
+          <ScrollArea restorationId="lesson-outline" className="h-full" contentClassName="p-5">
+            {aside ?? <CourseOutline course={course} lessonId={lessonId} />}
+          </ScrollArea>
         </aside>
       </div>
     </div>
@@ -94,7 +105,7 @@ function LessonHeader({ course, lessonId }: { course: CourseDetail; lessonId: st
   const member = membership(course)
   const lesson = course.modules.flatMap((m) => m.lessons).find((l) => l.id === lessonId)
   return (
-    <header className="sticky top-0 z-10 flex h-[69px] items-center gap-3 border-b bg-surface px-5 lg:gap-6 lg:px-8">
+    <header className="flex h-[69px] shrink-0 items-center gap-3 border-b bg-surface px-5 lg:gap-6 lg:px-8">
       <Link
         to="/courses/$slug"
         params={{ slug: course.slug }}
@@ -128,14 +139,16 @@ function LessonHeader({ course, lessonId }: { course: CourseDetail; lessonId: st
             Mục lục
           </Button>
         </SheetTrigger>
-        <SheetContent aria-describedby={undefined} className="bg-panel p-5">
-          <SheetTitle className="mb-3 px-4 text-sm leading-[21px]">Nội dung khóa học</SheetTitle>
-          <OutlineList
-            course={course}
-            currentId={lessonId}
-            compact
-            onNavigate={() => setOutlineOpen(false)}
-          />
+        <SheetContent aria-describedby={undefined} className="overflow-hidden bg-panel">
+          <SheetTitle className="mb-3 px-9 pt-5 text-sm leading-[21px]">Nội dung khóa học</SheetTitle>
+          <ScrollArea className="min-h-0 flex-1" contentClassName="px-5 pb-5">
+            <OutlineList
+              course={course}
+              currentId={lessonId}
+              compact
+              onNavigate={() => setOutlineOpen(false)}
+            />
+          </ScrollArea>
         </SheetContent>
       </Sheet>
     </header>

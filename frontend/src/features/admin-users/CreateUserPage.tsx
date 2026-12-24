@@ -7,7 +7,9 @@ import { PageHeader } from '@/components/app/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormField } from '@/features/auth/FormField'
-import { ApiError, errorMessage, PASSWORD_RULE_MESSAGES } from '@/lib/problem'
+import { SaveFailedToast } from '@/features/authoring/SaveFailedToast'
+import { useSaveFailure } from '@/features/authoring/use-save-failure'
+import { ApiError, PASSWORD_RULE_MESSAGES } from '@/lib/problem'
 
 import { useCreateUser, type StoredRole } from './api'
 import './history'
@@ -26,6 +28,7 @@ export function CreateUserPage() {
   const [password, setPassword] = useState(randomPassword)
   const [roles, setRoles] = useState<StoredRole[]>([])
   const [tried, setTried] = useState(false)
+  const { failure, clear, showError } = useSaveFailure()
 
   const local = tried ? profileProblems(profile) : {}
   const problems = {
@@ -46,6 +49,7 @@ export function CreateUserPage() {
 
   const submit = () => {
     setTried(true)
+    clear()
     if (Object.keys(profileProblems(profile)).length || password.length < 12) return
     create.mutate(
       { ...toUpdate(profile), password, roles },
@@ -56,13 +60,10 @@ export function CreateUserPage() {
             params: { userId: user.id },
             state: { userCreated: true },
           }),
+        onError: (error) => showError(error),
       },
     )
   }
-  const generalError =
-    create.error && !(create.error instanceof ApiError && create.error.problem?.errors?.length)
-      ? errorMessage(create.error)
-      : null
 
   return (
     <form
@@ -72,28 +73,25 @@ export function CreateUserPage() {
         submit()
       }}
     >
+      <SaveFailedToast failure={failure} title="Chưa tạo được tài khoản" onClose={clear} />
       <Breadcrumb parent={<Link to="/admin/users">Người dùng</Link>} current="Thêm người dùng" />
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <PageHeader
-          title="Thêm người dùng"
-          description="Tạo tài khoản đăng nhập bằng email và mật khẩu"
-        />
-        <div className="flex gap-3">
-          <Button asChild variant="ghost" size="m">
-            <Link to="/admin/users">Hủy</Link>
-          </Button>
-          <Button type="submit" size="m" disabled={create.isPending}>
-            {create.isPending ? 'Đang tạo…' : 'Tạo tài khoản'}
-          </Button>
-        </div>
-      </div>
-      <UserTabs />
-      {generalError ? (
-        <p role="alert" className="mb-4 text-sm text-primary-700">
-          {generalError}
-        </p>
-      ) : null}
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+      <PageHeader
+        title="Thêm người dùng"
+        description="Tạo tài khoản đăng nhập bằng email và mật khẩu"
+      />
+      <UserTabs
+        actions={
+          <>
+            <Button asChild variant="outline" size="m" className="border-input bg-surface">
+              <Link to="/admin/users">Hủy</Link>
+            </Button>
+            <Button type="submit" size="m" disabled={create.isPending}>
+              {create.isPending ? 'Đang tạo…' : 'Tạo tài khoản'}
+            </Button>
+          </>
+        }
+      />
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
         <Card title="Thông tin tài khoản">
           <div className="flex flex-col gap-4">
             <UserFields
@@ -149,10 +147,10 @@ export function CreateUserPage() {
               Dùng tab “Nhập từ Excel” với tệp mẫu: họ tên, email, mã nhân viên, mã phòng ban, mã
               chức danh, vai trò, trạng thái, mật khẩu ban đầu.
             </p>
-            <Button asChild variant="ghost" size="s">
+            <Button asChild variant="outline" size="s" className="border-input bg-surface">
               <a href={TEMPLATE_URL} download>
-                Tải tệp mẫu
                 <Download aria-hidden />
+                Tải tệp mẫu
               </a>
             </Button>
           </Card>

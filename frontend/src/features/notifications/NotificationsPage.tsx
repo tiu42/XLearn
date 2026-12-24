@@ -4,23 +4,39 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, Bell, CheckCheck, MailOpen } from 'lucide-react'
 
 import { EmptyState } from '@/components/app/EmptyState'
+import { FramePage } from '@/components/app/FramePage'
 import { PageHeader } from '@/components/app/PageHeader'
+import { ScrollArea } from '@/components/app/ScrollArea'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/problem'
 import { cn } from '@/lib/utils'
 
-import { type Notification, notificationsQuery, useMarkAllRead, useMarkRead } from './api'
+import {
+  type Notification,
+  type NotificationSpace,
+  notificationsQuery,
+  useMarkAllRead,
+  useMarkRead,
+} from './api'
 import { fullTime, kindOf, shortTime } from './format'
+
+const EMPTY: Record<NotificationSpace, string> = {
+  LEARN:
+    'Khi bạn được chỉ định khóa học, sắp đến hạn hay nhận chứng chỉ, thông báo sẽ hiện ở đây.',
+  TEACH:
+    'Khi bạn được mời giảng dạy, hay có yêu cầu duyệt nội dung được gửi, duyệt hoặc từ chối, thông báo sẽ hiện ở đây.',
+}
 
 /**
  * Thông báo (Figma 318:15268, selected 377:22173): the list on the left, the one opened on the
  * right; below 1024 px the opened one takes the place of the list. Opening one marks it read.
+ * Both frames fill the window and scroll on their own. Only those of the space it is opened in.
  */
-export function NotificationsPage() {
-  const query = useInfiniteQuery(notificationsQuery())
+export function NotificationsPage({ space }: { space: NotificationSpace }) {
+  const query = useInfiniteQuery(notificationsQuery(space))
   const markRead = useMarkRead()
-  const markAll = useMarkAllRead()
+  const markAll = useMarkAllRead(space)
   const [openId, setOpenId] = useState<string | null>(null)
 
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
@@ -77,72 +93,76 @@ export function NotificationsPage() {
         <EmptyState
           icon={<Bell />}
           title="Chưa có thông báo nào"
-          description="Khi bạn được chỉ định khóa học, sắp đến hạn hay nhận chứng chỉ, thông báo sẽ hiện ở đây."
+          description={EMPTY[space]}
         />
       </>
     )
   }
 
   return (
-    <>
+    <FramePage>
       {header}
       {markAll.isError ? (
-        <Alert variant="destructive" className="mb-4">
+        <Alert variant="destructive" className="mb-4 shrink-0" onDismiss={() => markAll.reset()}>
           {errorMessage(markAll.error)}
         </Alert>
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)]">
         <section
           aria-label="Danh sách thông báo"
           className={cn(
-            'self-start overflow-hidden rounded-2xl border bg-card',
+            'overflow-hidden rounded-2xl border bg-card',
             opened && 'max-lg:hidden',
           )}
         >
-          {query.data ? (
-            <ul className="divide-y">
-              {items.map((n) => (
-                <li key={n.id}>
-                  <Row notification={n} selected={n.id === openId} onOpen={() => open(n)} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <ListSkeleton />
-          )}
-          {query.hasNextPage ? (
-            <div className="border-t p-3 text-center">
-              <Button
-                variant="link"
-                size="s"
-                disabled={query.isFetchingNextPage}
-                onClick={() => void query.fetchNextPage()}
-              >
-                {query.isFetchingNextPage ? 'Đang tải…' : 'Xem thông báo cũ hơn'}
-              </Button>
-            </div>
-          ) : null}
+          <ScrollArea className="h-full">
+            {query.data ? (
+              <ul className="divide-y">
+                {items.map((n) => (
+                  <li key={n.id}>
+                    <Row notification={n} selected={n.id === openId} onOpen={() => open(n)} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <ListSkeleton />
+            )}
+            {query.hasNextPage ? (
+              <div className="border-t p-3 text-center">
+                <Button
+                  variant="link"
+                  size="s"
+                  disabled={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
+                >
+                  {query.isFetchingNextPage ? 'Đang tải…' : 'Xem thông báo cũ hơn'}
+                </Button>
+              </div>
+            ) : null}
+          </ScrollArea>
         </section>
         <section
           aria-label="Chi tiết thông báo"
-          className={cn('rounded-2xl border bg-card', !opened && 'max-lg:hidden')}
+          className={cn('overflow-hidden rounded-2xl border bg-card', !opened && 'max-lg:hidden')}
         >
-          {opened ? (
-            <Detail notification={opened} onBack={() => setOpenId(null)} />
-          ) : (
-            <div className="flex flex-col items-center gap-3 px-6 py-24 text-center">
-              <span className="rounded-full bg-brand-subtle p-[18px] [&_svg]:size-7">
-                <MailOpen aria-hidden />
-              </span>
-              <h2 className="text-lg font-semibold">Chưa chọn thông báo</h2>
-              <p className="max-w-[360px] text-sm text-muted-foreground">
-                Chọn một thông báo ở danh sách bên trái để xem chi tiết.
-              </p>
-            </div>
-          )}
+          <ScrollArea key={openId} className="h-full">
+            {opened ? (
+              <Detail notification={opened} onBack={() => setOpenId(null)} />
+            ) : (
+              <div className="flex flex-col items-center gap-3 px-6 py-24 text-center">
+                <span className="rounded-full bg-brand-subtle p-[18px] [&_svg]:size-7">
+                  <MailOpen aria-hidden />
+                </span>
+                <h2 className="text-lg font-semibold">Chưa chọn thông báo</h2>
+                <p className="max-w-[360px] text-sm text-muted-foreground">
+                  Chọn một thông báo ở danh sách bên trái để xem chi tiết.
+                </p>
+              </div>
+            )}
+          </ScrollArea>
         </section>
       </div>
-    </>
+    </FramePage>
   )
 }
 

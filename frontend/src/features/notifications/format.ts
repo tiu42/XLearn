@@ -1,4 +1,16 @@
-import { Award, BellRing, BookOpen, CalendarClock, Megaphone, type LucideIcon } from 'lucide-react'
+import {
+  Award,
+  BellRing,
+  BookOpen,
+  CalendarClock,
+  CircleCheck,
+  CircleX,
+  Megaphone,
+  Send,
+  Undo2,
+  UserPlus,
+  type LucideIcon,
+} from 'lucide-react'
 
 type Kind = { label: string; icon: LucideIcon; action: string }
 
@@ -7,6 +19,16 @@ const KINDS: Record<string, Kind> = {
   COURSE_DUE_SOON: { label: 'Nhắc hạn hoàn thành', icon: CalendarClock, action: 'Vào học ngay' },
   COURSE_MESSAGE: { label: 'Thông báo khóa học', icon: Megaphone, action: 'Xem khóa học' },
   CERTIFICATE_ISSUED: { label: 'Chứng chỉ', icon: Award, action: 'Xem chứng chỉ' },
+  CERTIFICATE_REVOKED: { label: 'Chứng chỉ', icon: Award, action: 'Xem chứng chỉ của tôi' },
+  CERTIFICATE_RENEWED: { label: 'Chứng chỉ', icon: Award, action: 'Xem chứng chỉ' },
+  COURSE_INSTRUCTOR_ADDED: { label: 'Lời mời giảng dạy', icon: UserPlus, action: 'Mở khóa học' },
+  COURSE_OWNER_CHANGED: { label: 'Phụ trách khóa học', icon: UserPlus, action: 'Mở khóa học' },
+  EXAM_INSTRUCTOR_ADDED: { label: 'Lời mời soạn đề', icon: UserPlus, action: 'Mở kỳ thi' },
+  EXAM_OWNER_CHANGED: { label: 'Phụ trách kỳ thi', icon: UserPlus, action: 'Mở kỳ thi' },
+  PUBLISH_REQUESTED: { label: 'Yêu cầu duyệt nội dung', icon: Send, action: 'Xem và duyệt' },
+  PUBLISH_WITHDRAWN: { label: 'Yêu cầu duyệt nội dung', icon: Undo2, action: 'Mở khóa học' },
+  PUBLISH_APPROVED: { label: 'Yêu cầu duyệt nội dung', icon: CircleCheck, action: 'Mở khóa học' },
+  PUBLISH_REJECTED: { label: 'Yêu cầu duyệt nội dung', icon: CircleX, action: 'Mở khóa học' },
 }
 
 const OTHER: Kind = { label: 'Thông báo', icon: BellRing, action: 'Xem chi tiết' }

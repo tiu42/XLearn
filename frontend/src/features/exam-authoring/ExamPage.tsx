@@ -6,16 +6,15 @@ import { CircleAlert, CircleCheck, ClipboardCheck } from 'lucide-react'
 import { Breadcrumb } from '@/components/app/Breadcrumb'
 import { EmptyState } from '@/components/app/EmptyState'
 import { PageHeader } from '@/components/app/PageHeader'
+import { PAGE_TAB, PageTabs, SavedNotice } from '@/components/app/PageTabs'
 import { Pill } from '@/components/app/course/Pill'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { updatedLabel } from '@/features/authoring/format'
-import { scheduleLabel } from '@/features/exam/format'
 import { ApiError } from '@/lib/problem'
 
 import { authoringExamQuery, type AuthoringExam, type LoadedExam } from './api'
 import { examError, isConflict } from './errors'
-import { ExamActions } from './ExamActions'
+import { ExamMenu, PublishResultsButton } from './ExamActions'
 import { STATE_LABEL, STATE_TONE } from './format'
 
 const BackToExams = () => <Link to="/teach/exams">Kỳ thi</Link>
@@ -85,58 +84,45 @@ export function ExamSkeleton() {
   )
 }
 
-const TAB =
-  'flex h-9 items-center gap-2 rounded-[9px] px-3.5 text-sm font-medium text-text-secondary outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-surface aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-sm'
-
 function Count({ children }: { children: number }) {
   return <span className="text-xs font-medium text-muted-foreground">{children}</span>
 }
 
-function ExamTabs({ exam }: { exam: AuthoringExam }) {
+function ExamTabs({ exam, actions }: { exam: AuthoringExam; actions: ReactNode }) {
   const params = { examId: exam.id }
   return (
-    <nav
-      aria-label="Các trang của kỳ thi"
-      className="mb-5 flex w-fit flex-wrap gap-1 rounded-xl bg-subtle p-1"
-    >
+    <PageTabs label="Các trang của kỳ thi" actions={actions}>
       <Link
         to="/teach/exams/$examId"
         params={params}
         activeOptions={{ exact: true }}
-        className={TAB}
+        className={PAGE_TAB}
       >
         Cấu hình
       </Link>
-      <Link to="/teach/exams/$examId/questions" params={params} className={TAB}>
+      <Link to="/teach/exams/$examId/questions" params={params} className={PAGE_TAB}>
         Câu hỏi
         <Count>{exam.questionCount}</Count>
       </Link>
-      <Link to="/teach/exams/$examId/bank" params={params} className={TAB}>
+      <Link to="/teach/exams/$examId/bank" params={params} className={PAGE_TAB}>
         Ngân hàng câu hỏi
       </Link>
-      <Link to="/teach/exams/$examId/candidates" params={params} className={TAB}>
+      <Link to="/teach/exams/$examId/candidates" params={params} className={PAGE_TAB}>
         Thí sinh
         <Count>{exam.candidateCount}</Count>
       </Link>
       {exam.state === 'DRAFT' ? null : (
-        <Link to="/teach/exams/$examId/attempts" params={params} className={TAB}>
+        <Link to="/teach/exams/$examId/attempts" params={params} className={PAGE_TAB}>
           Bài làm & chấm
           <Count>{exam.attemptCount}</Count>
         </Link>
       )}
-    </nav>
+    </PageTabs>
   )
 }
 
-/** When it opens or closes, unless the state already says as much. */
-function scheduleOf(exam: AuthoringExam): string | null {
-  const { state } = exam
-  if (state === 'DRAFT' || state === 'ARCHIVED') return null
-  const label = scheduleLabel({ ...exam, state })
-  return label === STATE_LABEL[state] ? null : label
-}
-
-/** The same on every page of an exam (Figma 349:19166); `children` are the page's own buttons. */
+/** The same on every page of an exam, laid out like CourseHeader; `children` are the page's own
+ * buttons, beside the tabs. */
 export function ExamHeader({
   exam,
   notice,
@@ -148,55 +134,54 @@ export function ExamHeader({
   children?: ReactNode
 }) {
   const navigate = useNavigate()
+  /** Publishing, opening, closing and scores are the owner's (22/12/2026). */
+  const owner = exam.myRole === 'OWNER'
   return (
     <>
       <Breadcrumb parent={<BackToExams />} current={exam.title} />
-      <div className="flex flex-wrap items-start justify-between gap-x-4">
-        <PageHeader
-          title={exam.title}
-          description={
-            <span className="mt-2 flex flex-wrap items-center gap-2.5 text-[13px]">
-              <Pill tone={STATE_TONE[exam.state]}>{STATE_LABEL[exam.state]}</Pill>
-              {[
-                exam.course ? `${exam.course.code} · ${exam.course.title}` : 'Kỳ thi độc lập',
-                scheduleOf(exam),
-                `Cập nhật ${updatedLabel(exam.updatedAt)}`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          }
-        />
-        <div className="mb-6 flex flex-wrap items-center gap-3">
-          <p role="status" className="flex items-center gap-1.5 text-[13px] text-success">
-            {notice && !isDirty ? (
-              <>
-                <CircleCheck aria-hidden className="size-4" />
-                {notice}
-              </>
-            ) : null}
-          </p>
-          {/* Publishing, opening, closing and scores are the owner's (22/12/2026). */}
-          {exam.myRole === 'OWNER' ? (
-            <ExamActions
-              exam={exam}
-              hasUnsavedChanges={isDirty}
-              onDone={setNotice}
-              onDeleted={() => void navigate({ to: '/teach/exams', replace: true })}
-            />
-          ) : null}
-          {children}
+      <div className="flex items-start gap-4">
+        <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-4">
+          <PageHeader
+            title={exam.title}
+            tag={<Pill tone={STATE_TONE[exam.state]}>{STATE_LABEL[exam.state]}</Pill>}
+          />
+          <SavedNotice icon={<CircleCheck aria-hidden className="size-4" />}>
+            {isDirty ? null : notice}
+          </SavedNotice>
         </div>
+        {owner ? (
+          <ExamMenu
+            exam={exam}
+            hasUnsavedChanges={isDirty}
+            onDone={setNotice}
+            onDeleted={() => void navigate({ to: '/teach/exams', replace: true })}
+          />
+        ) : null}
       </div>
-      <ExamTabs exam={exam} />
+      <ExamTabs
+        exam={exam}
+        actions={
+          <>
+            {owner ? (
+              <PublishResultsButton exam={exam} hasUnsavedChanges={isDirty} onDone={setNotice} />
+            ) : null}
+            {children}
+          </>
+        }
+      />
     </>
   )
 }
 
 /** What only the owner of the exam changes (22/12/2026). */
-export function OwnerOnlyNotice({ what }: { what: string }) {
+export function OwnerOnlyNotice({ exam, what }: { exam: AuthoringExam; what: string }) {
   return (
-    <Alert variant="warning" role="note" className="mb-5">
+    <Alert
+      variant="warning"
+      role="note"
+      className="mb-5"
+      dismissKey={`exam-owner-only:${exam.id}:${what}`}
+    >
       <CircleAlert />
       <AlertDescription className="text-[13px] leading-5">
         {what} do quản lý đào tạo phụ trách kỳ thi thay đổi. Bạn soạn đề và chấm bài.
@@ -211,10 +196,15 @@ export function LockedNotice({ exam }: { exam: AuthoringExam }) {
     exam.state === 'ARCHIVED'
       ? 'Kỳ thi đang lưu trữ. Khôi phục kỳ thi để sửa.'
       : exam.attemptCount > 0
-        ? `Kỳ thi đã có ${exam.attemptCount} lượt làm. Chỉ sửa được giờ mở, giờ đóng, cách công bố và xem lại, để mọi thí sinh thi cùng một đề.`
+        ? `Kỳ thi đã có ${exam.attemptCount} lượt làm. Chỉ sửa được ảnh bìa, giờ mở, giờ đóng, cách công bố và xem lại, để mọi thí sinh thi cùng một đề.`
         : null
   return text ? (
-    <Alert variant="warning" role="note" className="mb-5">
+    <Alert
+      variant="warning"
+      role="note"
+      className="mb-5"
+      dismissKey={`exam-locked:${exam.id}:${exam.state === 'ARCHIVED'}`}
+    >
       <CircleAlert />
       <AlertDescription className="text-[13px] leading-5">{text}</AlertDescription>
     </Alert>
@@ -224,7 +214,7 @@ export function LockedNotice({ exam }: { exam: AuthoringExam }) {
 export function ConflictNotice({ error, reload }: { error: unknown; reload: () => void }) {
   if (!isConflict(error)) return null
   return (
-    <Alert variant="warning" className="mb-5">
+    <Alert variant="warning" className="mb-5" dismissible>
       <CircleAlert />
       <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] leading-5">
         {examError(error)}

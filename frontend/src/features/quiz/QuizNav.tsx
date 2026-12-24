@@ -24,6 +24,7 @@ export function QuizSidePanel({
         label="Chọn bảng"
         value={tab}
         onChange={setTab}
+        className="w-full"
         itemClassName="flex-1 px-1.5 text-[13px] leading-[19.5px] font-medium whitespace-nowrap aria-pressed:font-semibold"
         options={[
           { value: 'quiz', label: 'Điều hướng quiz', content: <TabLabel text="Điều hướng quiz" /> },

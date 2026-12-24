@@ -8,6 +8,7 @@ export type QuizTab = 'settings' | 'questions'
 
 /** SCR-I05: the settings and the questions of a quiz, saved with the lesson (UC-16 step 3). */
 export function QuizEditor({
+  lessonId,
   courseId,
   saved,
   quiz,
@@ -16,6 +17,7 @@ export function QuizEditor({
   onTab,
   onChange,
 }: {
+  lessonId: string
   courseId: string
   saved: AuthoringQuiz
   quiz: QuizForm
@@ -51,6 +53,7 @@ export function QuizEditor({
         <QuizSettings quiz={quiz} errors={errors} onChange={onChange} />
       ) : (
         <QuizQuestions
+          lessonId={lessonId}
           courseId={courseId}
           saved={saved}
           slots={quiz.slots}
