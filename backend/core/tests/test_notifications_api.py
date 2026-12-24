@@ -82,7 +82,7 @@ def test_reading(teach: World) -> None:
 def test_send_to_learners(teach: World) -> None:
     course = teaches(teach, teach.course("A"))
     done = teach.user("done@x.internal", "Đã xong")
-    late = teach.user("late@x.internal", "Trễ hạn")
+    late = teach.user("late@x.internal", "Trễ hạn", department_id=teach.sales)
     gone = teach.user("gone@x.internal", "Đã gỡ")
     teach.enroll(course)
     teach.enroll(course, user_id=done, status="COMPLETED", completed_at="2026-12-01T00:00:00Z")
@@ -102,8 +102,14 @@ def test_send_to_learners(teach: World) -> None:
     assert send(body="Chiều nay họp", audience="ALL").json() == {"sent": 3}
     assert send(audience="NOT_COMPLETED").json() == {"sent": 2}
     assert send(audience="OVERDUE").json() == {"sent": 1}
+    # The learner is in a department below: a row of the report is one department.
+    assert send(audience="NOT_COMPLETED", departmentId=str(teach.sales)).json() == {"sent": 1}
     assert send(title="  ").status_code == 400
-    [log] = rows(teach, "SELECT after FROM ops.audit_logs WHERE action = 'course.notify' LIMIT 1")
+    [log] = rows(
+        teach,
+        "SELECT after FROM ops.audit_logs WHERE action = 'course.notify' "
+        "ORDER BY created_at LIMIT 1",
+    )
     assert log.after["sent"] == 3
 
     draft = teaches(teach, teach.course("Nháp", status="DRAFT"))

@@ -91,6 +91,8 @@ components:
           - { name: status, in: query, schema: { $ref: '#/components/schemas/QuestionStatus' } }
           - { name: source, in: query, schema: { $ref: '#/components/schemas/QuestionSource' } }
           - { name: usage, in: query, schema: { $ref: '#/components/schemas/QuestionUsage' } }
+          - { name: usableIn, in: query, schema: { $ref: '#/components/schemas/QuestionPlace' }, description: Chỉ câu có loại và phạm vi dùng được ở đó }
+          - { name: exclude, in: query, schema: { type: array, maxItems: 200, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }, description: 'Bỏ các câu này, ví dụ câu đã có trong quiz' }
         responses:
           '200': { description: Một trang câu hỏi, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionsPage' } } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
@@ -264,6 +266,8 @@ components:
           - { name: status, in: query, schema: { $ref: '#/components/schemas/QuestionStatus' } }
           - { name: source, in: query, schema: { $ref: '#/components/schemas/QuestionSource' } }
           - { name: usage, in: query, schema: { $ref: '#/components/schemas/QuestionUsage' } }
+          - { name: usableIn, in: query, schema: { $ref: '#/components/schemas/QuestionPlace' }, description: Chỉ câu có loại và phạm vi dùng được ở đó }
+          - { name: exclude, in: query, schema: { type: array, maxItems: 200, items: { $ref: '../common.yaml#/components/schemas/Uuid' } }, description: 'Bỏ các câu này, ví dụ câu đã có trong quiz' }
         responses:
           '200': { description: Một trang câu hỏi, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionsPage' } } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
@@ -324,6 +328,7 @@ components:
     QuestionStatus: { type: string, enum: [DRAFT, APPROVED, REJECTED, RETIRED] }
     QuestionSource: { type: string, enum: [MANUAL, AI, IMPORT] }
     QuestionUsage: { type: string, enum: [PRACTICE, EXAM, BOTH] }
+    QuestionPlace: { type: string, enum: [QUIZ, VIDEO, EXAM] }
     QuestionDifficulty: { type: string, enum: [EASY, MEDIUM, HARD] }
     TopicInput:
       type: object

@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from course_world import EMAIL, World
 from test_course_management_api import sign_in, teaches, with_role
-from test_course_outline_api import ok, refused, scalar
+from test_course_outline_api import ok, refused, republish, scalar
 from test_course_outline_api import teach as teach
 
 from xlearn_core.common import storage
@@ -58,6 +58,8 @@ def test_upload_rules(teach: World) -> None:
 
 def test_course_attachments(teach: World) -> None:
     course = teaches(teach, teach.course("An toàn"))
+    teach.lessons(course, "PUBLISHED")
+    tag = teach.client.get(f"/authoring/courses/{course}").headers["ETag"]
     first, second = upload(teach), upload(teach, "Checklist.xlsx", 340)
     saved = ok(
         put_course(
@@ -72,7 +74,13 @@ def test_course_attachments(teach: World) -> None:
     assert all(a["url"] for a in listed)
     assert "Danh%20m" in listed[0]["url"]  # downloads under its title
 
-    # Learners: the list for anyone who sees the course, links only once joined.
+    # An open form can still be saved. Learners: nothing before the next publishing.
+    assert teach.client.get(f"/authoring/courses/{course}").headers["ETag"] == tag
+    assert saved["hasUnpublishedChanges"] is True
+    assert teach.get("/course-slugs/khoa-1")["attachments"] == []
+    republish(teach, course)
+
+    # Then the list for anyone who sees the course, links only once joined.
     sign_in(teach, EMAIL)
     outsider = teach.get("/course-slugs/khoa-1")["attachments"]
     assert [a["url"] for a in outsider] == [None, None]
@@ -133,6 +141,10 @@ def test_lesson_attachments(teach: World) -> None:
 
     sign_in(teach, EMAIL)
     teach.enroll(course)
+    assert teach.get(f"/lessons/{lesson}")["attachments"] == []
+    sign_in(teach, "gv@x.internal")
+    republish(teach, course)
+    sign_in(teach, EMAIL)
     got = teach.get(f"/lessons/{lesson}")["attachments"]
     assert got[0]["url"] and got[0]["title"] == "Bài đọc thêm.pdf"
 
@@ -152,6 +164,8 @@ def test_duplicating_keeps_the_files(teach: World) -> None:
     [lesson] = teach.lessons(course, "PUBLISHED")
     ok(put_course(teach, course, {"mediaId": upload(teach)}))
     ok(put_lesson(teach, lesson, {"mediaId": upload(teach, "b.pdf")}))
+    republish(teach, course)
+    ok(put_course(teach, course))  # a draft is not copied
     copy = ok(
         teach.client.post(
             f"/courses/{course}/duplicate", json={"title": "Bản sao", "includeQuestionBank": False}

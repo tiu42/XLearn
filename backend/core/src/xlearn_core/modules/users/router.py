@@ -31,6 +31,7 @@ from xlearn_core.modules.users.schemas import (
     JobTitleCreate,
     JobTitleOut,
     JobTitleUpdate,
+    MissingFilter,
     PasswordResetInput,
     RoleFilter,
     UserCreate,
@@ -91,6 +92,7 @@ async def list_users(
     job_title_id: Annotated[uuid.UUID | None, Query(alias="jobTitleId")] = None,
     role: RoleFilter | None = None,
     status: UserStatus | None = None,
+    missing: MissingFilter | None = None,
 ) -> AdminUsersPage:
     flt = accounts.UsersFilter(
         q=clean_query(q),
@@ -98,6 +100,7 @@ async def list_users(
         job_title_id=job_title_id,
         role=role,
         status=status,
+        missing=missing,
     )
     return await accounts.list_users(db, flt, cursor=cursor, limit=limit)
 

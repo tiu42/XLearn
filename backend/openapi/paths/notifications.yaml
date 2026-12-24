@@ -8,13 +8,14 @@ components:
         tags: [Notifications]
         operationId: listMyNotifications
         summary: 'Thông báo của tôi (Figma 318:15268), mới nhất trước'
-        description: 'Mọi người dùng đã đăng nhập. unread=true chỉ trả thông báo chưa đọc; unreadCount luôn đếm mọi thông báo chưa đọc. Loại: COURSE_ASSIGNED (được chỉ định khóa, UC-15 bước 7), COURSE_DUE_SOON (Core Worker nhắc 7 ngày và ngày cuối trước hạn), COURSE_MESSAGE (giảng viên "Gửi thông báo"), CERTIFICATE_ISSUED. link là đường dẫn trong web.'
+        description: 'Mọi người dùng đã đăng nhập. unread=true chỉ trả thông báo chưa đọc; unreadCount đếm mọi thông báo chưa đọc của space. space theo loại thông báo: TEACH = các loại cho người đào tạo, LEARN = các loại còn lại, bỏ trống = tất cả. Loại của LEARN: COURSE_ASSIGNED (được chỉ định khóa, UC-15 bước 7), COURSE_DUE_SOON (Core Worker nhắc 7 ngày và ngày cuối trước hạn), COURSE_MESSAGE (giảng viên "Gửi thông báo"), CERTIFICATE_ISSUED, CERTIFICATE_REVOKED, CERTIFICATE_RENEWED. Loại của TEACH: COURSE_INSTRUCTOR_ADDED, COURSE_OWNER_CHANGED, EXAM_INSTRUCTOR_ADDED, EXAM_OWNER_CHANGED (kỳ thi không thuộc khóa), PUBLISH_REQUESTED (gửi chủ khóa, body liệt kê những gì sẽ thay đổi), PUBLISH_WITHDRAWN, PUBLISH_APPROVED, PUBLISH_REJECTED (gửi người yêu cầu). link là đường dẫn trong web.'
         x-roles: [LEARNER]
         x-db-table: ops.notifications
         parameters:
           - { $ref: '../common.yaml#/components/parameters/Cursor' }
           - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
           - { name: unread, in: query, schema: { type: boolean, default: false } }
+          - { $ref: '#/components/parameters/NotificationSpace' }
         responses:
           '200':
             description: Thông báo
@@ -47,7 +48,10 @@ components:
         tags: [Notifications]
         operationId: markAllNotificationsRead
         summary: 'Đánh dấu tất cả đã đọc (không có trong 8.x; nút của Figma)'
+        description: 'Chỉ của space khi có, bỏ trống = tất cả.'
         x-roles: [LEARNER]
+        parameters:
+          - { $ref: '#/components/parameters/NotificationSpace' }
         responses:
           '204': { description: Đã đánh dấu }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
@@ -81,13 +85,19 @@ components:
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
           '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+  parameters:
+    NotificationSpace:
+      name: space
+      in: query
+      description: Không gian đang xem
+      schema: { type: string, enum: [LEARN, TEACH] }
   schemas:
     Notification:
       type: object
       required: [id, type, title, body, link, readAt, createdAt]
       properties:
         id: { type: string, format: uuid }
-        type: { type: string, description: 'COURSE_ASSIGNED, COURSE_DUE_SOON, COURSE_MESSAGE, CERTIFICATE_ISSUED (có thể thêm loại mới)' }
+        type: { type: string, description: 'Xem listMyNotifications (có thể thêm loại mới)' }
         title: { type: string, maxLength: 200 }
         body: { type: [string, 'null'], maxLength: 1000 }
         link: { type: [string, 'null'], description: Đường dẫn trong web }
@@ -101,3 +111,4 @@ components:
         title: { type: string, minLength: 1, maxLength: 200 }
         body: { type: [string, 'null'], maxLength: 1000 }
         audience: { type: string, enum: [ALL, NOT_COMPLETED, OVERDUE], default: ALL }
+        departmentId: { type: [string, 'null'], format: uuid, description: 'Chỉ gửi cho người thuộc chính phòng ban này, không gồm phòng ban con' }

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import course_covers
 from xlearn_core.common.auth.deps import CurrentUser, require_roles
 from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.session import get_session
@@ -99,6 +100,28 @@ async def update_exam(
     if_match: IfMatch,
 ) -> AuthoringExam:
     return _tagged(response, await authoring.update_exam(db, redis, user, exam_id, patch, if_match))
+
+
+@router.put("/exams/{examId}/cover", operation_id="setExamCover", response_model=AuthoringExam)
+async def set_exam_cover(
+    user: Instructor,
+    db: Db,
+    redis: RedisDep,
+    request: Request,
+    response: Response,
+    exam_id: ExamId,
+) -> AuthoringExam:
+    data = await course_covers.read_body(request)
+    return _tagged(response, await authoring.set_cover(db, redis, user, exam_id, data))
+
+
+@router.delete(
+    "/exams/{examId}/cover", operation_id="removeExamCover", response_model=AuthoringExam
+)
+async def remove_exam_cover(
+    user: Instructor, db: Db, redis: RedisDep, response: Response, exam_id: ExamId
+) -> AuthoringExam:
+    return _tagged(response, await authoring.remove_cover(db, redis, user, exam_id))
 
 
 @router.delete("/exams/{examId}", operation_id="deleteExam", status_code=204)
@@ -280,8 +303,9 @@ async def list_exam_attempts(
     limit: LimitParam = DEFAULT_LIMIT,
     q: Search = None,
     state: CandidateState | None = None,
+    per_attempt: Annotated[bool, Query(alias="perAttempt")] = False,
 ) -> ExamCandidatesPage:
-    flt = CandidateFilter(q=clean_query(q), state=state)
+    flt = CandidateFilter(q=clean_query(q), state=state, per_attempt=per_attempt)
     return await grading.list_candidates(db, redis, user, exam_id, flt, cursor=cursor, limit=limit)
 
 

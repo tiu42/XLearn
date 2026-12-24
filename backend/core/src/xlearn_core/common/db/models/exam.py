@@ -71,6 +71,8 @@ class Exam(Base):
     course_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
     title: Mapped[str] = mapped_column(String(250))
     description: Mapped[str | None] = mapped_column(Text)
+    # None: the cover of its course, if any (24/12/2026).
+    cover_image_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.media_assets.id"))
     status: Mapped[ExamStatus] = mapped_column(
         pg_enum(ExamStatus, "exam_status", "exam"), server_default=ExamStatus.DRAFT.value
     )

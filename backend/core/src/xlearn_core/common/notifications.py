@@ -23,6 +23,42 @@ class NotificationType(enum.StrEnum):
     CERTIFICATE_ISSUED = "CERTIFICATE_ISSUED"
     CERTIFICATE_REVOKED = "CERTIFICATE_REVOKED"
     CERTIFICATE_RENEWED = "CERTIFICATE_RENEWED"
+    # To who teaches (common/teaching_notices.py)
+    COURSE_INSTRUCTOR_ADDED = "COURSE_INSTRUCTOR_ADDED"
+    COURSE_OWNER_CHANGED = "COURSE_OWNER_CHANGED"
+    EXAM_INSTRUCTOR_ADDED = "EXAM_INSTRUCTOR_ADDED"
+    EXAM_OWNER_CHANGED = "EXAM_OWNER_CHANGED"
+    PUBLISH_REQUESTED = "PUBLISH_REQUESTED"
+    PUBLISH_WITHDRAWN = "PUBLISH_WITHDRAWN"
+    PUBLISH_APPROVED = "PUBLISH_APPROVED"
+    PUBLISH_REJECTED = "PUBLISH_REJECTED"
+
+
+class NotificationSpace(enum.StrEnum):
+    """Where a notification is read (24/12/2026); its type says which."""
+
+    LEARN = "LEARN"
+    TEACH = "TEACH"
+
+
+# Every other type is for learners.
+TEACHING_TYPES = (
+    NotificationType.COURSE_INSTRUCTOR_ADDED,
+    NotificationType.COURSE_OWNER_CHANGED,
+    NotificationType.EXAM_INSTRUCTOR_ADDED,
+    NotificationType.EXAM_OWNER_CHANGED,
+    NotificationType.PUBLISH_REQUESTED,
+    NotificationType.PUBLISH_WITHDRAWN,
+    NotificationType.PUBLISH_APPROVED,
+    NotificationType.PUBLISH_REJECTED,
+)
+
+MAX_TITLE = 200
+MAX_BODY = 1000
+
+
+def shorten(text: str, length: int) -> str:
+    return text if len(text) <= length else text[: length - 1].rstrip() + "…"
 
 
 async def notify(
@@ -44,8 +80,8 @@ async def notify(
             "id": uuid7(),
             "user_id": user_id,
             "type": str(type_),
-            "title": title[:200],
-            "body": body[:1000] if body else None,
+            "title": shorten(title, MAX_TITLE),
+            "body": shorten(body, MAX_BODY) if body else None,
             "link": link,
             "dedupe_key": dedupe_key,
         }

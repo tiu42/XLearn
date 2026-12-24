@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from course_world import EMAIL, World
 from test_course_management_api import sign_in, teaches
-from test_course_outline_api import ok, refused, scalar
+from test_course_outline_api import ok, refused, republish, scalar
 from test_course_outline_api import teach as teach
 from test_course_teaching_api import rows
 from test_exam_attempt_api import ExamWorld, Q
@@ -100,6 +100,41 @@ def test_lists_attempts_and_reads_one(teach: World) -> None:
     sign_in(teach, TEACHER)
     refused(teach.client.get(path), 404, "NOT_FOUND")
     refused(world.grade(attempt, 2, 6), 404, "NOT_FOUND")
+
+
+def test_lists_a_row_per_attempt(teach: World) -> None:
+    world = Grading(teach, max_attempts=3)
+    absent = teach.user("vang@x.internal", "Người Vắng")
+    teach.insert("exam.exam_assignees", exam_id=world.id, user_id=absent)
+    first = world.take()
+    assert ok(world.grade(first, 2, 6))["attempt"]["status"] == "GRADED"
+    second = world.take()
+    third = world.take(text="")
+
+    path = f"/exams/{world.id}/attempts"
+    page = teach.get(path, perAttempt=True)
+    # Waiting for a grade, then the latest to start; not who has not started.
+    assert [(i["attempt"] and i["attempt"]["id"], i["state"]) for i in page["items"]] == [
+        (second["id"], "PENDING_GRADING"),
+        (third["id"], "GRADED"),
+        (first["id"], "GRADED"),
+    ]
+    assert len(page["items"][0]["attempts"]) == 3
+    assert page["totalCount"] == 3
+    assert (page["counts"]["pendingGrading"], page["counts"]["graded"]) == (1, 2)
+
+    graded = teach.get(path, perAttempt=True, state="GRADED")
+    assert [i["attempt"]["id"] for i in graded["items"]] == [third["id"], first["id"]]
+    seen, cursor = [], {}
+    for _ in range(3):
+        one = teach.get(path, perAttempt=True, limit=1, **cursor)
+        seen += one["items"]
+        cursor = {"cursor": one["page"]["nextCursor"]}
+    assert (seen, one["page"]["hasMore"]) == (page["items"], False)
+
+    # A row per candidate otherwise.
+    people = teach.get(path)
+    assert [i["attempt"] for i in people["items"]] == [None, None]
 
 
 def test_an_attempt_in_progress_is_not_shown(teach: World) -> None:
@@ -298,6 +333,7 @@ def test_lessons_alone_do_not_finish_a_course_with_an_exam(teach: World) -> None
             headers={"If-Match": tag},
         )
     )
+    republish(teach, world.course)
     assert scalar(teach, status) == "ACTIVE"
     attempt = world.take()
     assert scalar(teach, status) == "ACTIVE"
@@ -306,7 +342,7 @@ def test_lessons_alone_do_not_finish_a_course_with_an_exam(teach: World) -> None
 
 
 def test_changing_the_rule_counts_what_was_done(teach: World) -> None:
-    """A learner who already meets the new rule finishes at once."""
+    """A learner who already meets the new rule finishes when it is published."""
     world = Grading(teach)
     teach.lessons(world.course, "PUBLISHED")
     teach.enroll(world.course)
@@ -322,4 +358,6 @@ def test_changing_the_rule_counts_what_was_done(teach: World) -> None:
             headers={"If-Match": tag},
         )
     )
+    assert scalar(teach, status) == "ACTIVE"
+    republish(teach, world.course)
     assert scalar(teach, status) == "COMPLETED"

@@ -8,7 +8,7 @@ import uuid
 from sqlalchemy import Row
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import attachments, captions, draft_quiz, lesson_images
+from xlearn_core.common import attachments, captions, draft_outline, draft_quiz, lesson_images
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import LessonType, Slide
 from xlearn_core.common.db.models.learning import ProgressStatus
@@ -102,6 +102,7 @@ async def preview_lesson(
     course), its draft when it has one. Nothing is written, no order of lessons is kept and the
     video can be moved freely."""
     lesson = await managed_lesson(db, user, lesson_id, visible=True)
+    place = await draft_outline.place_of(db, lesson)
     revision_id = lesson.draft_revision_id or lesson.published_revision_id
     revision = await repository.find_revision(db, revision_id) if revision_id else None
     video = None
@@ -124,7 +125,7 @@ async def preview_lesson(
         lesson=LessonLearnerView(
             id=lesson.id,
             course_id=lesson.course_id,
-            title=lesson.title,
+            title=place[1].title if place else lesson.title,
             type=lesson.type,
             body=revision.body if revision else None,
             image_urls=await lesson_images.urls(db, revision.body) if revision else {},
@@ -144,7 +145,7 @@ async def preview_lesson(
             )
             if video
             else None,
-            attachments=await attachments.list_views(db, lesson_id=lesson.id, links=True),
+            attachments=await attachments.newest_of_lesson(db, lesson),
         ),
         slides=[_slide(row) for row in slides],
         quiz=QuizPreview(

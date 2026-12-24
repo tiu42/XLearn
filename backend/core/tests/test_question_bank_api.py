@@ -218,6 +218,37 @@ def test_list_filters_and_pages(teach: World, course: uuid.UUID) -> None:
     assert (rest["page"]["hasMore"], rest["totalCount"]) == (False, 3)
 
 
+def test_list_gives_only_what_can_be_used_there(teach: World, course: uuid.UUID) -> None:
+    """`usableIn` goes by type and usage, `exclude` leaves out what is chosen already."""
+    words = content(options=[], acceptedAnswers=["hai"])
+    single = create(teach, course)["id"]
+    fill = create(teach, course, type_="FILL", usage="BOTH", content=words)["id"]
+    essay = create(teach, course, type_="SHORT_TEXT", usage="BOTH", content=words)["id"]
+    exam_only = create(teach, course, usage="EXAM")["id"]
+
+    def found(**params: Any) -> list[str]:
+        page = teach.get(f"/courses/{course}/questions", **params)
+        assert page["totalCount"] == len(page["items"])
+        return [q["id"] for q in page["items"]]
+
+    assert found(usableIn="QUIZ") == [fill, single]
+    assert found(usableIn="VIDEO") == [single]
+    assert found(usableIn="EXAM") == [exam_only, essay, fill]
+    assert found(usableIn="EXAM", exclude=[essay, fill]) == [exam_only]
+    assert found(exclude=[str(uuid.uuid4()) for _ in range(200)]) == [
+        exam_only,
+        essay,
+        fill,
+        single,
+    ]
+    too_many = [str(uuid.uuid4()) for _ in range(201)]
+    refused(
+        teach.client.get(f"/courses/{course}/questions", params={"exclude": too_many}),
+        400,
+        "VALIDATION_FAILED",
+    )
+
+
 def test_creates_every_type_of_question(teach: World, course: uuid.UUID) -> None:
     """SINGLE, MULTI, TRUE_FALSE, FILL, SHORT_TEXT, as DRAFT or approved at once."""
     asked = {

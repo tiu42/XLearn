@@ -18,7 +18,7 @@ from redis.asyncio import Redis
 from sqlalchemy import delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit, instructors
+from xlearn_core.common import audit, course_covers, instructors
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.bank import QuestionDifficulty
 from xlearn_core.common.db.models.content import Course
@@ -170,6 +170,14 @@ async def list_exams(
     candidates = await repository.count_candidates(db, ids)
     taken = await repository.count_attempts(db, ids)
     stats = await repository.list_stats(db, user, now)
+    covers = await course_covers.signed_urls(
+        db,
+        {
+            row.exam.id: row.exam.cover_image_id
+            or (row.course.cover_image_id if row.course else None)
+            for row in rows
+        },
+    )
     total = sum(counts.values())
     items = []
     for row in rows:
@@ -178,6 +186,7 @@ async def list_exams(
             AuthoringExamRow(
                 id=exam.id,
                 title=exam.title,
+                cover_url=covers.get(exam.id),
                 course=_course_ref(row.course),
                 state=row.state,
                 open_at=exam.open_at,
@@ -334,10 +343,16 @@ async def view_of(db: AsyncSession, user: CurrentUser, exam: Exam) -> AuthoringE
     candidates = (await repository.count_candidates(db, [exam.id])).get(exam.id, 0)
     counts = await _attempt_counts(db, exam)
     draft = exam.status == ExamStatus.DRAFT
+    images = {exam.id: exam.cover_image_id}
+    if course:
+        images[course.id] = course.cover_image_id
+    covers = await course_covers.signed_urls(db, images)
     return AuthoringExam(
         id=exam.id,
         title=exam.title,
         description=exam.description,
+        cover_url=covers.get(exam.id),
+        course_cover_url=covers.get(course.id) if course else None,
         course=_course_ref(course),
         state=state_of(exam, now),
         open_at=exam.open_at,
@@ -642,6 +657,33 @@ async def set_questions(
             )
         )
     return await commit(db, redis, await save(db, user, exam, check=True))
+
+
+# ---------- Cover (24/12/2026)
+
+
+async def set_cover(
+    db: AsyncSession, redis: Redis, user: CurrentUser, exam_id: uuid.UUID, data: bytes
+) -> AuthoringExam:
+    """Allowed once someone has taken the exam: candidates do not see it."""
+    # Asked first without a lock: preparing an image is slow and must not hold the row.
+    _check_not_archived(await managed(db, user, exam_id, owner=True))
+    await db.rollback()
+    cover = await course_covers.store(exam_id, data)
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
+    _check_not_archived(exam)
+    exam.cover_image_id = await course_covers.asset_id(db, cover, user.user_id)
+    return await commit(db, redis, await save(db, user, exam))
+
+
+async def remove_cover(
+    db: AsyncSession, redis: Redis, user: CurrentUser, exam_id: uuid.UUID
+) -> AuthoringExam:
+    """The file stays in storage, so the links given out keep working until they expire."""
+    exam = await managed(db, user, exam_id, lock=True, owner=True)
+    _check_not_archived(exam)
+    exam.cover_image_id = None
+    return await commit(db, redis, await save(db, user, exam))
 
 
 # ---------- Candidates (step 4)

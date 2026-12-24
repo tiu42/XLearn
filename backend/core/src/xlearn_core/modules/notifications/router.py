@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common.auth.deps import AuthenticatedUser, CurrentUser, require_roles
 from xlearn_core.common.db.session import get_session
+from xlearn_core.common.notifications import NotificationSpace
 from xlearn_core.modules.notifications import service
 from xlearn_core.modules.notifications.schemas import (
     CourseMessageInput,
@@ -29,13 +30,18 @@ async def list_my_notifications(
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=service.MAX_LIMIT)] = 20,
     unread: bool = False,
+    space: NotificationSpace | None = None,
 ) -> NotificationsPage:
-    return await service.list_mine(db, user.user_id, cursor=cursor, limit=limit, unread=unread)
+    return await service.list_mine(
+        db, user.user_id, cursor=cursor, limit=limit, unread=unread, space=space
+    )
 
 
 @router.post("/me/notifications/read-all", operation_id="markAllNotificationsRead", status_code=204)
-async def mark_all_notifications_read(user: AuthenticatedUser, db: Db) -> None:
-    await service.mark_all_read(db, user.user_id)
+async def mark_all_notifications_read(
+    user: AuthenticatedUser, db: Db, space: NotificationSpace | None = None
+) -> None:
+    await service.mark_all_read(db, user.user_id, space=space)
 
 
 @router.post(

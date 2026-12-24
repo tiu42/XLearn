@@ -102,6 +102,22 @@ def order(world: World, course: uuid.UUID, *modules: tuple[str, list[str]]) -> A
     )
 
 
+def republish(world: World, course: uuid.UUID) -> None:
+    """The next publishing, whatever its lessons hold."""
+    world.execute(
+        "WITH made AS (INSERT INTO content.lesson_revisions "
+        "(id, lesson_id, revision_no, body, body_text, created_by) "
+        "SELECT gen_random_uuid(), id, 1, '{}', 'x', :u FROM content.lessons "
+        "WHERE course_id = :c AND type = 'TEXT' AND published_revision_id IS NULL "
+        "AND draft_revision_id IS NULL RETURNING id, lesson_id) "
+        "UPDATE content.lessons SET draft_revision_id = made.id FROM made "
+        "WHERE made.lesson_id = lessons.id",
+        c=course,
+        u=world.instructor,
+    )
+    ok(world.client.post(f"/courses/{course}/publish"))
+
+
 def words(text_: str) -> dict[str, Any]:
     return {"type": "text", "text": text_}
 
@@ -171,13 +187,20 @@ def test_one_save_does_everything(teach: World) -> None:
     res = save(teach, course, [added, {**first, "title": "Cũ", "lessons": [{"id": str(c)}]}])
     tree = ok(res)
     assert shape(tree) == [("Mới", ["Hỏi", "Bài 0"]), ("Cũ", ["Bài 2"])]
-    assert [le["id"] for le in tree["archivedLessons"]] == [str(b)]
+    assert [(le["id"], le["status"]) for le in tree["archivedLessons"]] == [(str(b), "PUBLISHED")]
     assert outline(teach, course) == tree
     assert scalar(teach, "SELECT count(*) FROM content.quizzes") == 1
     assert (
         res.headers["ETag"]
         == (teach.client.get(f"/authoring/courses/{course}/outline").headers["ETag"])
     )
+    # Learners get all of it at once, with the next publishing (24/12/2026).
+    sign_in(teach, EMAIL)
+    before = [("M", ["Bài 0", "Bài 1", "Bài 2"])]
+    assert shape(teach.get("/course-slugs/khoa-1")) == before
+    sign_in(teach, "gv@x.internal")
+    ok(patch(teach, tree["modules"][0]["lessons"][0]["id"], isRequired=False))
+    republish(teach, course)
     sign_in(teach, EMAIL)
     assert shape(teach.get("/course-slugs/khoa-1")) == [("Mới", ["Bài 0"]), ("Cũ", ["Bài 2"])]
 
@@ -311,14 +334,14 @@ def test_text_has_a_draft(teach: World) -> None:
     )
     # The same text again makes no revision; the published one again leaves nothing to publish.
     assert ok(patch(teach, lesson, body=doc("mới", "hai")))["revisionNo"] == 2
-    assert ok(patch(teach, lesson, body=doc("cũ")))["revisionNo"] == 1
+    assert ok(patch(teach, lesson, body=doc("cũ"), title="Bài 0"))["revisionNo"] == 1
     assert teach.get(f"/authoring/courses/{course}")["hasUnpublishedChanges"] is False
-    assert ok(patch(teach, lesson, body=doc("ba")))["revisionNo"] == 3
+    assert ok(patch(teach, lesson, body=doc("ba"), title="Tên mới"))["revisionNo"] == 3
 
     teach.enroll(course)
     sign_in(teach, EMAIL)
     seen = teach.get(f"/lessons/{lesson}")
-    assert (seen["title"], seen["body"]["content"][0]["content"][0]["text"]) == ("Tên mới", "cũ")
+    assert (seen["title"], seen["body"]["content"][0]["content"][0]["text"]) == ("Bài 0", "cũ")
 
 
 def test_stale_save_is_refused(teach: World) -> None:
@@ -389,6 +412,10 @@ def test_archive_counts_progress_again(teach: World) -> None:
 
     tree = ok(drop(teach, course, b))
     assert [le["title"] for le in tree["archivedLessons"]] == ["Bài 1"]
+    assert scalar(teach, "SELECT status::text FROM learning.enrollments") == "ACTIVE"
+    assert scalar(teach, "SELECT count(*) FROM ops.audit_logs") == 0
+    republish(teach, course)
+    assert outline(teach, course)["archivedLessons"][0]["status"] == "ARCHIVED"
     assert scalar(teach, "SELECT status::text FROM learning.enrollments") == "COMPLETED"
     assert scalar(teach, "SELECT progress_pct FROM learning.enrollments") == 100
     assert scalar(teach, "SELECT count(*) FROM learning.certificates") == 1
@@ -398,7 +425,9 @@ def test_archive_counts_progress_again(teach: World) -> None:
     tree = ok(order(teach, course, (archived["moduleId"], [str(a), str(b)])))
     assert shape(tree) == [("M", ["Bài 0", "Bài 1"])]
     assert tree["archivedLessons"] == []
-    assert tree["modules"][0]["lessons"][1]["status"] == "PUBLISHED"
+    assert tree["modules"][0]["lessons"][1]["status"] == "DRAFT"
+    republish(teach, course)
+    assert outline(teach, course)["modules"][0]["lessons"][1]["status"] == "PUBLISHED"
     assert scalar(teach, "SELECT status::text FROM learning.enrollments") == "COMPLETED"
 
 
@@ -408,12 +437,18 @@ def test_optional_lesson_counts_no_more(teach: World) -> None:
     enrollment = teach.enroll(course, progress_pct=33.33)
     study(teach, a, enrollment, "COMPLETED")
     ok(patch(teach, c, isRequired=False))
+    assert float(scalar(teach, "SELECT progress_pct FROM learning.enrollments")) == 33.33
+    republish(teach, course)
     assert scalar(teach, "SELECT progress_pct FROM learning.enrollments") == 50
     ok(patch(teach, c, isRequired=True))
+    republish(teach, course)
     assert float(scalar(teach, "SELECT progress_pct FROM learning.enrollments")) == 33.33
     assert scalar(teach, "SELECT status::text FROM learning.enrollments") == "ACTIVE"
-    # Nobody opened it: gone for good.
+    # Nobody opened it: gone for good once published.
     tree = ok(drop(teach, course, b))
+    assert [le["id"] for le in tree["archivedLessons"]] == [str(b)]
+    republish(teach, course)
+    tree = outline(teach, course)
     assert tree["archivedLessons"] == []
     res = order(teach, course, (tree["modules"][0]["id"], [str(a), str(b), str(c)]))
     refused(res, 400, "VALIDATION_FAILED")
@@ -428,11 +463,16 @@ def test_chapter_with_studied_lesson_can_come_back(teach: World) -> None:
 
     tree = ok(drop(teach, course, module))
     assert shape(tree) == [("Khác", [])]
-    assert [le["title"] for le in tree["archivedLessons"]] == ["Bài 0"]
+    assert {le["title"] for le in tree["archivedLessons"]} == {"Bài 0", "Bài 1"}
     back = {"id": module, "title": "M", "lessons": [{"id": str(a)}]}
     tree = ok(save(teach, course, [*entries(tree), back]))
     assert shape(tree) == [("Khác", []), ("M", ["Bài 0"])]
     assert other == tree["modules"][0]["id"]
+    sign_in(teach, EMAIL)
+    seen = teach.get("/course-slugs/khoa-1")
+    assert len(seen["modules"][0]["lessons"]) == 2
+    sign_in(teach, "gv@x.internal")
+    republish(teach, course)
     sign_in(teach, EMAIL)
     seen = teach.get("/course-slugs/khoa-1")
     assert [le["id"] for m in seen["modules"] for le in m["lessons"]] == [str(a)]
@@ -443,7 +483,9 @@ def test_published_lesson_stays_visible_in_a_new_chapter(teach: World) -> None:
     a, b = teach.lessons(course, "PUBLISHED", "PUBLISHED")
     old = outline(teach, course)["modules"][0]["id"]
     other = add_module(teach, course, "Mới")
-    draft = add_lesson(teach, other, "Nháp")
+    draft = add_lesson(teach, other, "Nháp", "VIDEO")
+    ok(patch(teach, draft, isRequired=False))
     ok(order(teach, course, (old, [str(a)]), (other, [str(b), draft])))
+    republish(teach, course)
     sign_in(teach, EMAIL)
     assert shape(teach.get("/course-slugs/khoa-1")) == [("M", ["Bài 0"]), ("Mới", ["Bài 1"])]

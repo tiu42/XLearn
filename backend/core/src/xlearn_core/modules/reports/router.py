@@ -16,9 +16,7 @@ from xlearn_core.common.db.models.learning import EnrollmentType
 from xlearn_core.common.db.session import get_session
 from xlearn_core.modules.reports import service
 from xlearn_core.modules.reports.schemas import (
-    ComplianceReport,
-    ComplianceState,
-    CourseOverview,
+    CourseReport,
     LearnerReport,
 )
 
@@ -43,29 +41,12 @@ Filter = Annotated[service.ReportFilter, Depends(report_filter)]
 @router.get(
     "/reports/courses/{courseId}/overview",
     operation_id="getCourseReport",
-    response_model=CourseOverview,
+    response_model=CourseReport,
 )
 async def get_course_report(
     user: Instructor, db: Db, course_id: CourseId, flt: Filter
-) -> CourseOverview:
-    return await service.overview(db, user, course_id, flt)
-
-
-@router.get(
-    "/reports/courses/{courseId}/compliance",
-    operation_id="getComplianceReport",
-    response_model=ComplianceReport,
-)
-async def get_compliance_report(
-    user: Instructor,
-    db: Db,
-    course_id: CourseId,
-    flt: Filter,
-    state: ComplianceState = ComplianceState.OVERDUE,
-    page: Annotated[int, Query(ge=1, le=1000)] = 1,
-    page_size: Annotated[int, Query(alias="pageSize", ge=1, le=100)] = 20,
-) -> ComplianceReport:
-    return await service.compliance(db, user, course_id, flt, state, page=page, page_size=page_size)
+) -> CourseReport:
+    return await service.course_report(db, user, course_id, flt)
 
 
 @router.get(

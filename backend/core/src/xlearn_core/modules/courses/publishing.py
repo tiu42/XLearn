@@ -8,12 +8,21 @@ finished it: the parts of the old one say nothing about the new one.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
+from pydantic.alias_generators import to_camel
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit, draft_checkpoints, slide_decks
+from xlearn_core.common import (
+    attachments,
+    audit,
+    draft_checkpoints,
+    draft_info,
+    draft_outline,
+    slide_decks,
+    teaching_notices,
+)
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.bank import (
     Question,
@@ -52,28 +61,43 @@ from xlearn_core.common.managed_courses import (
 from xlearn_core.common.question_content import QuestionContent, columns_of
 from xlearn_core.modules.courses.authoring import view_of
 from xlearn_core.modules.courses.authoring_schemas import AuthoringCourse
+from xlearn_core.modules.courses.publish_changes import changes
 from xlearn_core.modules.courses.publish_check import Check, Issue, check
-from xlearn_core.modules.courses.publishing_schemas import PublishCheck, PublishIssue
+from xlearn_core.modules.courses.publishing_schemas import PublishChange, PublishCheck, PublishIssue
 from xlearn_core.modules.quizzes import publishing as quiz_publishing
 from xlearn_shared.ids import uuid7
 from xlearn_shared.problem import FieldError, ProblemError
 
 
 async def get_check(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> PublishCheck:
-    result = await check(db, await managed_course(db, user, course_id))
+    course = await managed_course(db, user, course_id)
+    result = await check(db, course)
     return PublishCheck(
         can_publish=not result.blocking,
-        issues=[_issue(issue) for issue in result.blocking],
-        skipped=[_issue(issue) for issue in result.skipped],
+        issues=[_issue(issue, result) for issue in result.blocking],
+        skipped=[_issue(issue, result) for issue in result.skipped],
+        changes=[
+            PublishChange(
+                kind=change.kind,
+                title=change.title,
+                lesson_id=change.lesson_id,
+                previous_title=change.previous_title,
+                module_title=change.module_title,
+                previous_module_title=change.previous_module_title,
+                fields=[to_camel(name) for name in change.fields],
+                learner_count=change.learner_count,
+            )
+            for change in await changes(db, course, result)
+        ],
     )
 
 
-def _issue(issue: Issue) -> PublishIssue:
+def _issue(issue: Issue, result: Check) -> PublishIssue:
     lesson = issue.lesson
     return PublishIssue(
         code=issue.code,
         lesson_id=lesson.id if lesson else None,
-        lesson_title=lesson.title if lesson else None,
+        lesson_title=result.titles[lesson.id] if lesson else None,
         lesson_type=lesson.type if lesson else None,
         processing_pct=issue.processing_pct,
         topic_name=issue.topic_name,
@@ -130,6 +154,10 @@ async def publish_course(
 
     now: datetime = (await db.scalars(select(func.clock_timestamp()))).one()
     before = course.status
+    # Where everything is first: what goes is counted no more, and is not published.
+    if (outline := draft_outline.draft_of(course)) is not None:
+        await draft_outline.apply(db, user.user_id, course, outline)
+    info_fields = await draft_info.apply(db, course)
     changed = [
         lesson for lesson in result.ready if await _publish_lesson(db, user.user_id, lesson, now)
     ]
@@ -142,14 +170,17 @@ async def publish_course(
         # Kept from then on: the catalog lists the newest courses first.
         course.published_at = now
         course.published_by = user.user_id
-    await recount_course(db, course, now)
+    # By the application's clock, like the time results of exams were published, which it is
+    # compared with: the database's may be a little behind.
+    await recount_course(db, course, datetime.now(UTC))
     await content_changed(db, course)
     if request:
         request.status = PublishRequestStatus.APPROVED
         request.decided_by = user.user_id
         request.decided_at = now
         request.decision_note = note
-    _record(db, user, course, before, result, changed, request)
+        await teaching_notices.publishing_approved(db, user, course, request)
+    _record(db, user, course, before, result, changed, info_fields, request)
     await db.flush()
     view = await view_of(db, user, course)
     await db.commit()
@@ -163,6 +194,7 @@ def _record(
     before: CourseStatus,
     result: Check,
     changed: list[Lesson],
+    info_fields: list[str],
     request: CoursePublishRequest | None,
 ) -> None:
     ready = {lesson.id for lesson in result.ready}
@@ -179,6 +211,7 @@ def _record(
             "skippedLessonIds": [
                 str(lesson.id) for lesson in result.lessons if lesson.id not in ready
             ],
+            "infoFields": info_fields,
             "requestId": str(request.id) if request else None,
         },
     )
@@ -200,6 +233,10 @@ async def _publish_lesson(
             changed |= await _publish_slides(db, user_id, lesson, now)
         case LessonType.QUIZ:
             changed |= await quiz_publishing.publish(db, lesson, user_id, now)
+    if lesson.draft_attachments is not None:
+        await attachments.write(db, attachments.load(lesson.draft_attachments), lesson_id=lesson.id)
+        lesson.draft_attachments = None
+        changed = True
     if changed:
         # A form still open on the draft must not be saved over what it became (ETag).
         lesson.updated_at = now

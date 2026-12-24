@@ -313,16 +313,21 @@ async def slugs_like(db: AsyncSession, base: str) -> set[str]:
 
 
 async def code_taken(db: AsyncSession, code: str) -> bool:
-    query = select(Course.id).where(Course.code == code, Course.deleted_at.is_(None))
+    """By a course, or in a draft that would give it to one."""
+    query = select(Course.id).where(
+        or_(Course.code == code, Course.draft_info["code"].astext == code),
+        Course.deleted_at.is_(None),
+    )
     return await db.scalar(query.limit(1)) is not None
 
 
 async def generated_codes(db: AsyncSession) -> set[str]:
     """Codes that look like the ones the system gives: K and digits."""
-    return set(
-        await db.scalars(
-            select(Course.code).where(
-                Course.code.regexp_match("^K[0-9]+$"), Course.deleted_at.is_(None)
-            )
+    in_draft = Course.draft_info["code"].astext
+    return {
+        code
+        for column in (Course.code, in_draft)
+        for code in await db.scalars(
+            select(column).where(column.regexp_match("^K[0-9]+$"), Course.deleted_at.is_(None))
         )
-    )
+    }

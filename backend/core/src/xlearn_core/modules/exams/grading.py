@@ -115,6 +115,7 @@ def _row(exam: Exam, row: CandidateRow, mine: Sequence[ExamAttempt]) -> ExamCand
         max_score=_float(result.max_score) if result else None,
         passed=result.passed if result else None,
         attempts=[_summary(a) for a in mine],
+        attempt=next((_summary(a) for a in mine if a.id == row.attempt_id), None),
     )
 
 

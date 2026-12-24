@@ -9,6 +9,45 @@ info:
 paths: {}
 components:
   pathItems:
+    examsCover:
+      parameters: [ { name: examId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      put:
+        tags: [Exams]
+        operationId: setExamCover
+        summary: 'Đặt ảnh bìa kỳ thi'
+        description: 'Bổ sung ngoài 8.17 (24/12/2026). Thân request là chính tệp ảnh, quy tắc như ảnh bìa khóa học (JPEG, PNG, WebP; tối đa 5 MB; tối thiểu 1280×720; cắt giữa về 16:9). Chỉ quản lý đào tạo phụ trách kỳ thi (403 NOT_EXAM_OWNER). Lỗi 409: EXAM_ARCHIVED. Lỗi 422: COVER_UNREADABLE, COVER_TOO_SMALL.'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-20]
+        x-db-table: exam.exams, content.media_assets
+        requestBody:
+          required: true
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        responses:
+          '200': { description: Đã đặt, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringExam' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { description: Kỳ thi đã lưu trữ (EXAM_ARCHIVED), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '413': { description: Ảnh quá 5 MB (COVER_TOO_LARGE), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
+          '422': { $ref: '../common.yaml#/components/responses/UnprocessableEntity' }
+      delete:
+        tags: [Exams]
+        operationId: removeExamCover
+        summary: 'Bỏ ảnh bìa riêng, dùng ảnh của khóa học hoặc ảnh mặc định'
+        x-roles: [INSTRUCTOR]
+        x-uc: [UC-20]
+        x-db-table: exam.exams
+        responses:
+          '200': { description: Đã bỏ, headers: { ETag: { $ref: '../common.yaml#/components/headers/ETag' } }, content: { application/json: { schema: { $ref: '#/components/schemas/AuthoringExam' } } } }
+          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
+          '409': { description: Kỳ thi đã lưu trữ (EXAM_ARCHIVED), content: { application/problem+json: { schema: { $ref: '../common.yaml#/components/schemas/Problem' } } } }
     authoringExams:
       get:
         tags:
@@ -943,6 +982,16 @@ components:
           type:
           - string
           - 'null'
+        coverUrl:
+          type:
+          - string
+          - 'null'
+          description: 'Ảnh bìa riêng, đường dẫn đã ký'
+        courseCoverUrl:
+          type:
+          - string
+          - 'null'
+          description: 'Ảnh bìa của khóa học, dùng khi kỳ thi chưa có ảnh riêng'
         course:
           anyOf:
           - $ref: '#/components/schemas/ExamCourseRef'
@@ -1046,6 +1095,8 @@ components:
           type: array
       type: object
       required:
+      - coverUrl
+      - courseCoverUrl
       - id
       - title
       - description
@@ -1422,6 +1473,11 @@ components:
           items:
             $ref: '#/components/schemas/ExamAttemptSummary'
           type: array
+        attempt:
+          description: Lượt của dòng này khi liệt kê theo lượt (perAttempt); ngược lại null.
+          anyOf:
+          - $ref: '#/components/schemas/ExamAttemptSummary'
+          - type: 'null'
       type: object
       required:
       - user
@@ -1434,6 +1490,7 @@ components:
       - maxScore
       - passed
       - attempts
+      - attempt
     ExamGradingMethod:
       type: string
       enum:
@@ -1599,6 +1656,11 @@ components:
           $ref: ../common.yaml#/components/schemas/Uuid
         title:
           type: string
+        coverUrl:
+          type:
+          - string
+          - 'null'
+          description: 'Ảnh bìa của kỳ thi, không có thì của khóa học'
         course:
           anyOf:
           - $ref: '#/components/schemas/ExamCourseRef'
@@ -1627,6 +1689,7 @@ components:
           $ref: ../common.yaml#/components/schemas/Timestamp
       type: object
       required:
+      - coverUrl
       - id
       - title
       - course

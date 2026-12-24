@@ -13,7 +13,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit
+from xlearn_core.common import audit, teaching_notices
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import (
     Course,
@@ -35,7 +35,9 @@ from xlearn_core.modules.courses.authoring_schemas import (
     PublishRejectInput,
     PublishRequestInput,
 )
-from xlearn_core.modules.courses.publish_check import check
+from xlearn_core.modules.courses.change_texts import change_text
+from xlearn_core.modules.courses.publish_changes import changes
+from xlearn_core.modules.courses.publish_check import Check, check
 from xlearn_shared.ids import uuid7
 from xlearn_shared.problem import ProblemError
 
@@ -55,7 +57,9 @@ async def request_publishing(
         raise ProblemError(409, "PUBLISH_REQUEST_PENDING", "Khóa học đã đang chờ duyệt")
     if course.status == CourseStatus.PUBLISHED and not course.has_unpublished_changes:
         raise ProblemError(409, "NOTHING_TO_PUBLISH", "Khóa học không có thay đổi nào để xuất bản")
-    publishing.refuse_if_blocked(await check(db, course))
+    result = await check(db, course)
+    publishing.refuse_if_blocked(result)
+    heading, lines = await _what_changes(db, course, result)
     request = CoursePublishRequest(
         id=uuid7(),
         course_id=course.id,
@@ -73,7 +77,18 @@ async def request_publishing(
         course.id,
         after={"requestId": str(request.id), "note": request.note},
     )
+    await teaching_notices.publishing_requested(db, user, course, request.note, heading, lines)
     return await _done(db, user, course)
+
+
+async def _what_changes(db: AsyncSession, course: Course, result: Check) -> tuple[str, list[str]]:
+    """For the owner's notification: what learners would see change, or what a course they have
+    never seen brings."""
+    if course.status == CourseStatus.DRAFT:
+        chapters = len({lesson.module_id for lesson in result.ready})
+        return "Xuất bản lần đầu:", [f"{chapters} chương, {len(result.ready)} bài học"]
+    lines = [change_text(change) for change in await changes(db, course, result)]
+    return f"Những gì sẽ thay đổi ({len(lines)}):", lines
 
 
 async def _pending(
@@ -110,6 +125,7 @@ async def withdraw(db: AsyncSession, user: CurrentUser, request_id: uuid.UUID) -
         course.id,
         after={"requestId": str(request.id)},
     )
+    await teaching_notices.publishing_withdrawn(db, user, course, request)
     return await _done(db, user, course)
 
 
@@ -132,6 +148,7 @@ async def reject(
         course.id,
         after={"requestId": str(request.id), "note": data.note},
     )
+    await teaching_notices.publishing_rejected(db, user, course, request)
     return await _done(db, user, course)
 
 

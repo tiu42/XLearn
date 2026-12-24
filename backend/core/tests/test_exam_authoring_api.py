@@ -9,8 +9,9 @@ from typing import Any
 
 import pytest
 from course_world import EMAIL, World
-from test_course_management_api import sign_in, teaches, with_role
-from test_course_outline_api import ok, refused, scalar
+from test_course_management_api import image, sign_in, teaches, with_role
+from test_course_management_api import uploads as uploads
+from test_course_outline_api import ok, refused, republish, scalar
 from test_course_outline_api import teach as teach
 from test_course_teaching_api import rows
 from test_exam_attempt_api import ExamWorld
@@ -545,3 +546,30 @@ def test_user_groups_as_candidates(teach: World) -> None:
     ok(act(teach, id_, "publish"))
     sign_in(teach, EMAIL)
     assert id_ in [e["id"] for e in teach.get("/me/exams")["items"]]
+
+
+def test_cover(teach: World, uploads: dict[str, bytes]) -> None:
+    """Its own, else its course's; still open to change once the exam has been taken."""
+    bank = Bank(teach)
+    path = f"/exams/{bank.draft}/cover"
+    before = read(teach, bank.draft)
+    assert (before["coverUrl"], before["courseCoverUrl"]) == (None, None)
+
+    ok(teach.client.put(f"/courses/{bank.course}/cover", content=image()))
+    [course_key] = uploads
+    assert read(teach, bank.draft)["courseCoverUrl"] is None  # waits for publishing
+    teach.lessons(bank.course, "PUBLISHED")
+    republish(teach, bank.course)
+    assert course_key in read(teach, bank.draft)["courseCoverUrl"]
+    assert course_key in teach.get("/authoring/exams")["items"][0]["coverUrl"]
+
+    stale = tag(teach, bank.draft)
+    after = ok(teach.client.put(path, content=image(fmt="JPEG")))
+    own_key = next(key for key in uploads if key.startswith(f"covers/{bank.draft}/"))
+    assert own_key in after["coverUrl"]
+    assert own_key in teach.get("/authoring/exams")["items"][0]["coverUrl"]
+    assert tag(teach, bank.draft) != stale
+
+    assert ok(teach.client.delete(path))["coverUrl"] is None
+    refused(teach.client.put(path, content=image(800, 450)), 422, "COVER_TOO_SMALL")
+    refused(teach.client.put(path, content=b"not an image"), 422, "COVER_UNREADABLE")

@@ -25,7 +25,7 @@ components:
         tags: [Lessons]
         operationId: updateLesson
         summary: 'Sửa cài đặt và nội dung bài'
-        description: 'Chỉ đổi các trường được gửi. Tên và cài đặt chung có hiệu lực ngay; body (chỉ bài TEXT), allowSeekForward và checkpoints (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này. checkpoints là cả danh sách mốc (UC-16 2b): video đã xử lý xong (409 VIDEO_NOT_READY), các mốc cách nhau ≥ 10 giây và nằm trong độ dài video (422 CHECKPOINT_TOO_CLOSE / CHECKPOINT_OUT_OF_RANGE), mỗi câu một mốc (422 QUESTION_ALREADY_USED), câu của khóa, APPROVED, không chỉ dành cho kỳ thi (422 QUESTION_NOT_ELIGIBLE).'
+        description: 'Chỉ đổi các trường được gửi. Khóa đã xuất bản thì mọi thay đổi chờ lần xuất bản sau, kể cả tên và cài đặt chung (24/12/2026). body (chỉ bài TEXT), allowSeekForward và checkpoints (chỉ bài VIDEO) được lưu nháp, người học chưa thấy cho tới lần xuất bản sau. Bài điều kiện phải đứng trước bài này. checkpoints là cả danh sách mốc (UC-16 2b): video đã xử lý xong (409 VIDEO_NOT_READY), các mốc cách nhau ≥ 10 giây và nằm trong độ dài video (422 CHECKPOINT_TOO_CLOSE / CHECKPOINT_OUT_OF_RANGE), mỗi câu một mốc (422 QUESTION_ALREADY_USED), câu của khóa, APPROVED, không chỉ dành cho kỳ thi (422 QUESTION_NOT_ELIGIBLE).'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-16]
         x-scope: course
@@ -233,7 +233,7 @@ components:
         tags: [Lessons]
         operationId: setLessonAttachments
         summary: 'Đặt tệp đính kèm của bài (UC-16 bước 2)'
-        description: 'Lưu riêng, tới người học ngay (không có bản nháp). Không cần If-Match, không đổi ETag của bài. 409 PUBLISH_REQUEST_PENDING khi khóa đang chờ duyệt xuất bản.'
+        description: 'Lưu riêng; bài đã xuất bản thì chờ lần xuất bản tới (24/12/2026). Không cần If-Match, không đổi ETag của bài. 409 PUBLISH_REQUEST_PENDING khi khóa đang chờ duyệt xuất bản.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-16]
         x-scope: course

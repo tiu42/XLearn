@@ -206,8 +206,9 @@ def test_patch_changes_only_what_is_sent(teach: World) -> None:
         None,
     )
     assert (body["slug"], body["code"], body["status"]) == ("khoa-1", "K-1", "PUBLISHED")
-    # A published course: learners see the change at once.
-    assert teach.catalog() == ["Mới"]
+    # A published course: learners see the change with the next publishing.
+    assert body["hasUnpublishedChanges"] is True
+    assert teach.catalog() == ["Cũ"]
     assert patch(teach, course, code="K-1").status_code == 200  # its own code
     assert patch(teach, course, level=None).status_code == 400
 
@@ -218,7 +219,7 @@ def test_patch_needs_the_current_etag(teach: World) -> None:
     second = patch(teach, course, etag=first, title="Người thứ nhất").headers["ETag"]
     res = patch(teach, course, etag=first, title="Người thứ hai")
     assert (res.status_code, res.json()["code"]) == (412, "PRECONDITION_FAILED")
-    assert titles(teach) == ["Người thứ nhất"]
+    assert teach.get(f"/authoring/courses/{course}")["title"] == "Người thứ nhất"
     assert patch(teach, course, etag=f"W/{second}", title="Xong").status_code == 200
     no_header = teach.client.patch(f"/courses/{course}", json={"title": "Xyz"})
     assert no_header.status_code == 400
@@ -425,7 +426,10 @@ def uploads(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
 
 @pytest.mark.parametrize("fmt", ["PNG", "JPEG", "WEBP"])
 def test_cover(teach: World, uploads: dict[str, bytes], fmt: str) -> None:
+    from test_course_outline_api import republish  # it imports this module
+
     course = teaches(teach, teach.course("A"))
+    teach.lessons(course, "PUBLISHED")
     path = f"/courses/{course}/cover"
     res = teach.client.put(path, content=image(fmt=fmt))
     assert res.status_code == 200, res.text
@@ -434,11 +438,14 @@ def test_cover(teach: World, uploads: dict[str, bytes], fmt: str) -> None:
     with Image.open(io.BytesIO(data)) as saved:
         assert (saved.format, saved.size) == ("WEBP", (1280, 720))
     assert key in res.json()["coverUrl"]
-    # Learners and the list see it too; the ETag moves on, so the form can keep saving.
+    assert teach.get("/course-slugs/khoa-1")["coverUrl"] is None
+    # Learners and the list see it once published; the ETag moves on: the form can keep saving.
+    tag = res.headers["ETag"]
+    assert patch(teach, course, etag=tag, title="Đổi").status_code == 200
+    republish(teach, course)
     assert key in teach.get("/catalog/courses")["items"][0]["coverUrl"]
     assert key in teach.get("/course-slugs/khoa-1")["coverUrl"]
     assert key in teach.get("/authoring/courses")["items"][0]["coverUrl"]
-    assert patch(teach, course, etag=res.headers["ETag"], title="Đổi").status_code == 200
 
     assert teach.client.put(path, content=image(fmt=fmt)).status_code == 200  # the same again
     assert teach.client.delete(path).json()["coverUrl"] is None

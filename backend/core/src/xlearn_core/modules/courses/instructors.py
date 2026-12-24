@@ -8,12 +8,12 @@ from typing import Any
 from sqlalchemy import delete, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit
+from xlearn_core.common import audit, teaching_notices
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import CourseInstructor
 from xlearn_core.common.db.models.core import User
 from xlearn_core.common.instructors import InstructorsInput, may_own, may_teach
-from xlearn_core.common.managed_courses import managed_course, not_owner
+from xlearn_core.common.managed_courses import managed_course, not_owner, pending_request
 from xlearn_core.modules.courses.authoring import check_version, save, view_of
 from xlearn_core.modules.courses.authoring_schemas import AuthoringCourse
 from xlearn_shared.problem import FieldError, ProblemError
@@ -80,6 +80,14 @@ async def set_instructors(
         course_id,
         before=_logged(before),
         after=_logged(wanted),
+    )
+    await teaching_notices.course_instructors_changed(
+        db,
+        user,
+        course,
+        before,
+        wanted,
+        request_waits=await pending_request(db, course.id) is not None,
     )
     return await save(db, user, course)
 

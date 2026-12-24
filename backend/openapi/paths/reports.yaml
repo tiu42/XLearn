@@ -15,8 +15,8 @@ components:
       get:
         tags: [Reports]
         operationId: getCourseReport
-        summary: 'Báo cáo khóa — Tổng quan (Figma 351:19203)'
-        description: 'Người được tính: ghi danh chưa bị gỡ, khớp bộ lọc. Điểm quiz trung bình (thang 10) trên các lượt đã nộp. Tỉ lệ đúng theo topic gộp quiz và câu hỏi giữa video, không tính câu bỏ qua. questions: tối đa 10 câu có tỉ lệ sai hoặc bỏ qua cao nhất. warnings: quiz có lượt bị rút thiếu câu (UC-21 2b). Chủ khóa, giảng viên được mời, Admin; khóa khác 404.'
+        summary: 'Báo cáo khóa học'
+        description: 'Thay trang Tổng quan và Tuân thủ (24/12/2026). Người được tính: ghi danh chưa bị gỡ, khớp bộ lọc. states: mỗi người thuộc đúng một nhóm, như tab Người học. departments: người thuộc chính phòng ban đó, chậm nhất trước. stuckLessons: tối đa 5 bài, tính theo bài bắt buộc đầu tiên chưa xong của người đã bắt đầu mà chưa hoàn thành. questions: tối đa 5 câu có tỉ lệ sai cao nhất, từ 5 lượt trả lời trở lên, không tính bỏ qua. warnings: quiz có lượt bị rút thiếu câu (UC-21 2b). Chủ khóa, giảng viên được mời, Admin; khóa khác 404.'
         x-roles: [INSTRUCTOR, ADMIN]
         x-uc: [UC-21]
         parameters:
@@ -26,33 +26,8 @@ components:
           - { $ref: '#/components/parameters/To' }
         responses:
           '200':
-            description: Tổng quan
-            content: { application/json: { schema: { $ref: '#/components/schemas/CourseOverview' } } }
-          '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
-          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
-          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
-          '404': { $ref: '../common.yaml#/components/responses/NotFound' }
-    complianceReport:
-      parameters:
-        - { $ref: '../common.yaml#/components/parameters/CourseId' }
-      get:
-        tags: [Reports]
-        operationId: getComplianceReport
-        summary: 'Báo cáo tuân thủ của người được chỉ định (UC-21 2a, Figma 351:19651)'
-        description: 'Chỉ ghi danh ASSIGNED chưa bị gỡ; bộ lọc type không áp dụng. NOT_COMPLETED gồm cả người quá hạn. Phân trang theo số trang (bảng báo cáo sắp theo hạn).'
-        x-roles: [INSTRUCTOR, ADMIN]
-        x-uc: [UC-21]
-        parameters:
-          - { $ref: '#/components/parameters/DepartmentId' }
-          - { $ref: '#/components/parameters/From' }
-          - { $ref: '#/components/parameters/To' }
-          - { name: state, in: query, schema: { type: string, enum: [OVERDUE, NOT_COMPLETED, COMPLETED], default: OVERDUE } }
-          - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 1000, default: 1 } }
-          - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
-        responses:
-          '200':
-            description: Tuân thủ
-            content: { application/json: { schema: { $ref: '#/components/schemas/ComplianceReport' } } }
+            description: Báo cáo
+            content: { application/json: { schema: { $ref: '#/components/schemas/CourseReport' } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }
           '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
@@ -110,7 +85,7 @@ components:
         x-uc: [UC-15, UC-21]
         parameters:
           - { name: q, in: query, schema: { type: string, maxLength: 100 } }
-          - { name: state, in: query, schema: { type: string, enum: [ACTIVE, COMPLETED, OVERDUE, REMOVED] } }
+          - { name: state, in: query, schema: { type: string, enum: [ACTIVE, NOT_STARTED, IN_PROGRESS, COMPLETED, OVERDUE, REMOVED] } }
           - { $ref: '#/components/parameters/DepartmentId' }
           - { $ref: '#/components/parameters/EnrollmentType' }
         responses:
@@ -121,50 +96,48 @@ components:
           '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
           '404': { $ref: '../common.yaml#/components/responses/NotFound' }
   schemas:
-    CourseOverview:
+    LearnerStates:
       type: object
-      required: [stats, lessons, topics, questions, warnings, generatedAt]
+      required: [completed, inProgress, notStarted, overdue]
+      description: Mỗi người thuộc đúng một nhóm
       properties:
-        stats:
-          type: object
-          required: [learners, assigned, selfEnrolled, completed, completedPct, quizAverage, quizCount, quizAttempts, examGraded, examPassedPct]
-          properties:
-            learners: { type: integer }
-            assigned: { type: integer }
-            selfEnrolled: { type: integer }
-            completed: { type: integer }
-            completedPct: { type: number }
-            quizAverage: { type: [number, 'null'], description: Thang 10 }
-            quizCount: { type: integer }
-            quizAttempts: { type: integer }
-            examGraded: { type: integer, description: Số người có lượt thi đã chấm }
-            examPassedPct: { type: [number, 'null'] }
-        lessons:
+        completed: { type: integer }
+        inProgress: { type: integer }
+        notStarted: { type: integer, description: Chưa mở bài nào và chưa quá hạn }
+        overdue: { type: integer }
+    CourseReport:
+      type: object
+      required: [learners, states, departments, stuckLessons, questions, warnings, generatedAt]
+      properties:
+        learners: { type: integer }
+        states: { $ref: '#/components/schemas/LearnerStates' }
+        departments:
           type: array
           items:
             type: object
-            required: [lessonId, title, type, completed, completedPct]
+            required: [departmentId, name, learners, completed, completedPct, overdue]
+            properties:
+              departmentId: { type: [string, 'null'], format: uuid }
+              name: { type: [string, 'null'] }
+              learners: { type: integer }
+              completed: { type: integer }
+              completedPct: { type: number }
+              overdue: { type: integer }
+        stuckLessons:
+          type: array
+          items:
+            type: object
+            required: [lessonId, title, type, learners]
             properties:
               lessonId: { type: string, format: uuid }
               title: { type: string }
               type: { $ref: './courses.yaml#/components/schemas/LessonType' }
-              completed: { type: integer }
-              completedPct: { type: number }
-        topics:
-          type: array
-          items:
-            type: object
-            required: [topicId, name, answers, correctPct]
-            properties:
-              topicId: { type: string, format: uuid }
-              name: { type: string }
-              answers: { type: integer }
-              correctPct: { type: number }
+              learners: { type: integer }
         questions:
           type: array
           items:
             type: object
-            required: [questionId, stem, source, lessonId, lessonTitle, atMs, answers, wrongPct, skippedPct]
+            required: [questionId, stem, source, lessonId, lessonTitle, atMs, answers, wrongPct]
             properties:
               questionId: { type: string, format: uuid }
               stem: { type: string }
@@ -174,7 +147,6 @@ components:
               atMs: { type: [integer, 'null'] }
               answers: { type: integer }
               wrongPct: { type: number }
-              skippedPct: { type: number }
         warnings:
           type: array
           items:
@@ -184,55 +156,6 @@ components:
               lessonId: { type: string, format: uuid }
               title: { type: string }
               attempts: { type: integer }
-        generatedAt: { type: string, format: date-time }
-    ComplianceReport:
-      type: object
-      required: [stats, departments, counts, items, totalCount, generatedAt]
-      properties:
-        stats:
-          type: object
-          required: [assigned, withDue, withoutDue, completed, onTrack, overdue, nearestDue]
-          properties:
-            assigned: { type: integer }
-            withDue: { type: integer }
-            withoutDue: { type: integer }
-            completed: { type: integer }
-            onTrack: { type: integer }
-            overdue: { type: integer }
-            nearestDue: { type: [string, 'null'], format: date }
-        departments:
-          type: array
-          items:
-            type: object
-            required: [departmentId, name, assigned, completedPct]
-            properties:
-              departmentId: { type: [string, 'null'], format: uuid }
-              name: { type: [string, 'null'] }
-              assigned: { type: integer }
-              completedPct: { type: number }
-        counts:
-          type: object
-          required: [overdue, notCompleted, completed]
-          properties:
-            overdue: { type: integer }
-            notCompleted: { type: integer }
-            completed: { type: integer }
-        items:
-          type: array
-          items:
-            type: object
-            required: [enrollmentId, userId, fullName, email, departmentName, dueDate, overdueDays, progressPct, completedAt]
-            properties:
-              enrollmentId: { type: string, format: uuid }
-              userId: { type: string, format: uuid }
-              fullName: { type: string }
-              email: { type: string }
-              departmentName: { type: [string, 'null'] }
-              dueDate: { type: [string, 'null'], format: date }
-              overdueDays: { type: [integer, 'null'] }
-              progressPct: { type: number }
-              completedAt: { type: [string, 'null'], format: date-time }
-        totalCount: { type: integer }
         generatedAt: { type: string, format: date-time }
     LearnerReport:
       type: object

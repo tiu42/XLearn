@@ -19,9 +19,12 @@ MAX_DEPARTMENTS = 50
 
 
 class LearnerState(StrEnum):
-    """The tabs of the learner list. OVERDUE learners are also ACTIVE."""
+    """The learner list by state. ACTIVE = NOT_STARTED + IN_PROGRESS + OVERDUE, which never
+    overlap (common/learner_states.py)."""
 
     ACTIVE = "ACTIVE"
+    NOT_STARTED = "NOT_STARTED"
+    IN_PROGRESS = "IN_PROGRESS"
     COMPLETED = "COMPLETED"
     OVERDUE = "OVERDUE"
     REMOVED = "REMOVED"
@@ -38,6 +41,7 @@ class CourseLearner(ApiModel):
     progress_pct: float = Field(ge=0, le=100)
     due_date: date | None
     due_state: DueState
+    not_started: bool  # no lesson opened yet
     enrolled_at: datetime
     completed_at: datetime | None
     removed_at: datetime | None
@@ -48,6 +52,8 @@ class LearnerStateCounts(ApiModel):
     all: int  # without the removed ones
     active: int
     active_assigned: int
+    not_started: int
+    in_progress: int
     completed: int
     overdue: int
     removed: int

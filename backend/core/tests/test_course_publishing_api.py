@@ -89,7 +89,12 @@ def test_a_complete_course_reaches_learners(teach: World) -> None:
     write(teach, lesson)
     slug = teach.get(f"/authoring/courses/{course}")["slug"]
     assert as_learner(teach, f"/course-slugs/{slug}").status_code == 404
-    assert check(teach, course) == {"canPublish": True, "issues": [], "skipped": []}
+    assert check(teach, course) == {
+        "canPublish": True,
+        "issues": [],
+        "skipped": [],
+        "changes": [],
+    }
 
     before = teach.client.get(f"/authoring/courses/{course}").headers["ETag"]
     res = publish(teach, course)
@@ -104,7 +109,13 @@ def test_a_complete_course_reaches_learners(teach: World) -> None:
     assert (log["entity_id"], log["actor_user_id"]) == (course, teach.instructor)
     assert (log["before"], log["after"]) == (
         {"status": "DRAFT"},
-        {"status": "PUBLISHED", "lessonIds": [lesson], "skippedLessonIds": [], "requestId": None},
+        {
+            "status": "PUBLISHED",
+            "lessonIds": [lesson],
+            "skippedLessonIds": [],
+            "infoFields": [],
+            "requestId": None,
+        },
     )
 
     # Again, with nothing new: the first date stays, as the catalog is ordered by it.

@@ -166,7 +166,7 @@ components:
         - Exams
         operationId: listExamAttempts
         summary: Thí sinh và lượt làm của họ (UC-20 bước 6)
-        description: Mỗi dòng một thí sinh, kể cả người chưa làm và người đã làm nhưng không còn là thí sinh. Người chờ chấm trước, rồi người bắt đầu gần nhất, rồi người chưa làm. Lượt hết giờ được nộp trước. score theo gradingMethod.
+        description: Mỗi dòng một thí sinh, kể cả người chưa làm và người đã làm nhưng không còn là thí sinh. Người chờ chấm trước, rồi người bắt đầu gần nhất, rồi người chưa làm. Lượt hết giờ được nộp trước. score theo gradingMethod. Với perAttempt=true, mỗi dòng một lượt làm (trường attempt; state là của lượt đó), không có người chưa làm; totalCount và counts đếm theo dòng.
         x-roles:
         - INSTRUCTOR
         - ADMIN
@@ -192,6 +192,12 @@ components:
           required: false
           schema:
             $ref: './exam-authoring.yaml#/components/schemas/CandidateState'
+        - name: perAttempt
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
         responses:
           '200':
             description: Thí sinh và lượt làm của họ

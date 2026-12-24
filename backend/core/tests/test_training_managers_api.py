@@ -17,6 +17,9 @@ from test_course_publishing_api import new_course
 from test_course_teaching_api import rows
 from test_exam_authoring_api import SETTINGS, Bank, act, assign, edit, set_paper, tag
 
+from xlearn_core.common.notifications import MAX_BODY
+from xlearn_core.common.teaching_notices import _with_list
+
 OWNER = "gv@x.internal"
 INVITED = "gv2@x.internal"
 
@@ -171,7 +174,7 @@ def test_publish_request_rejected_then_approved(teach: World) -> None:
         "Lê Mời",
     )
     refused(ask(teach, course), 409, "PUBLISH_REQUEST_PENDING")
-    # The content waits; the information and the bank do not.
+    # The content and the information wait; the bank does not.
     refused(patch(teach, lesson, body=doc("Sửa")), 409, "PUBLISH_REQUEST_PENDING")
     refused(
         teach.client.put(
@@ -184,7 +187,8 @@ def test_publish_request_rejected_then_approved(teach: World) -> None:
         409,
         "PUBLISH_REQUEST_PENDING",
     )
-    ok(edit_course(teach, course, shortDescription="Vẫn sửa được"))
+    refused(edit_course(teach, course, shortDescription="Sửa"), 409, "PUBLISH_REQUEST_PENDING")
+    refused(teach.client.delete(f"/courses/{course}/cover"), 409, "PUBLISH_REQUEST_PENDING")
     refused(decide(teach, sent["id"], "approve"), 403, "NOT_COURSE_OWNER")
     refused(decide(teach, sent["id"], "reject", "Không"), 403, "NOT_COURSE_OWNER")
 
@@ -290,6 +294,9 @@ def test_an_invited_instructor_writes_the_paper_of_a_course_exam(teach: World) -
     for action in ("publish", "open", "close", "archive", "results/publish"):
         refused(act(teach, bank.draft, action), 403, "NOT_EXAM_OWNER")
     refused(teach.client.delete(f"/exams/{bank.draft}"), 403, "NOT_EXAM_OWNER")
+    cover = f"/exams/{bank.draft}/cover"
+    refused(teach.client.put(cover, content=b"x"), 403, "NOT_EXAM_OWNER")
+    refused(teach.client.delete(cover), 403, "NOT_EXAM_OWNER")
     body = {**SETTINGS, "courseId": str(bank.course)}
     refused(teach.client.post("/exams", json=body), 403, "FORBIDDEN")
 
@@ -335,3 +342,119 @@ def test_instructors_of_an_exam_without_a_course(teach: World) -> None:
         409,
         "EXAM_HAS_COURSE",
     )
+
+
+# ---------- Notifications
+
+
+def notices(world: World, email: str) -> list[Any]:
+    """Newest first, those of the Teaching space."""
+    sign_in(world, email)
+    items: list[Any] = world.get("/me/notifications", space="TEACH")["items"]
+    return items
+
+
+def test_inviting_tells_the_instructor(teach: World) -> None:
+    course = teaches(teach, teach.course("A"))
+    person = teach.user(INVITED, "Lê Mời")
+    with_role(teach, person, "INSTRUCTOR")
+    manager = teach.user("ql2@x.internal", "Phạm Quản Lý")
+    with_role(teach, manager, "TRAINING_MANAGER")
+
+    def put(*people: tuple[uuid.UUID, bool]) -> None:
+        body = {"instructors": [{"userId": str(u), "isOwner": o} for u, o in people]}
+        headers = course_tag(teach, course)
+        ok(teach.client.put(f"/courses/{course}/instructors", json=body, headers=headers))
+
+    put((teach.instructor, True), (person, False))
+    put((teach.instructor, False), (person, False), (manager, True))
+
+    # Once, though saved twice.
+    [item] = notices(teach, INVITED)
+    assert (item["type"], item["title"]) == (
+        "COURSE_INSTRUCTOR_ADDED",
+        "Bạn được mời giảng dạy khóa “A”",
+    )
+    assert item["body"] == "Người mời: Trần Giảng Viên."
+    assert item["link"] == f"/teach/courses/{course}/content"
+    assert [i["type"] for i in notices(teach, "ql2@x.internal")] == ["COURSE_OWNER_CHANGED"]
+    assert notices(teach, OWNER) == []  # who did it
+
+
+def test_inviting_to_an_exam_tells_the_instructor(teach: World) -> None:
+    alone = ok(teach.client.post("/exams", json=SETTINGS), 201)["id"]
+    person = teach.user(INVITED, "Lê Mời")
+    with_role(teach, person, "INSTRUCTOR")
+    people = [
+        {"userId": str(teach.instructor), "isOwner": True},
+        {"userId": str(person), "isOwner": False},
+    ]
+    ok(
+        teach.client.put(
+            f"/exams/{alone}/instructors", json={"instructors": people}, headers=tag(teach, alone)
+        )
+    )
+    [item] = notices(teach, INVITED)
+    assert (item["type"], item["link"]) == ("EXAM_INSTRUCTOR_ADDED", f"/teach/exams/{alone}")
+
+
+def test_publish_requests_tell_the_other_side(teach: World) -> None:
+    course, module, lesson = ready_course(teach)
+    invite(teach, course)
+    sign_in(teach, INVITED)
+    first = ok(ask(teach, course, "Xin duyệt"), 201)["publishRequest"]["id"]
+
+    [asked] = notices(teach, OWNER)
+    assert (asked["type"], asked["title"]) == (
+        "PUBLISH_REQUESTED",
+        "Khóa “Khóa mới” chờ bạn duyệt xuất bản",
+    )
+    assert asked["body"] == (
+        "Người gửi: Lê Mời.\nGhi chú: Xin duyệt\n\nXuất bản lần đầu:\n• 1 chương, 1 bài học"
+    )
+    ok(decide(teach, first, "reject", "Thiếu ví dụ"))
+    [rejected] = notices(teach, INVITED)
+    assert rejected["type"] == "PUBLISH_REJECTED"
+    assert rejected["body"] == "Người từ chối: Trần Giảng Viên.\nLý do: Thiếu ví dụ"
+
+    ok(ask(teach, course), 201)
+    sign_in(teach, OWNER)
+    ok(teach.client.post(f"/courses/{course}/publish"))  # directly: approves it too
+    assert [i["type"] for i in notices(teach, INVITED)] == ["PUBLISH_APPROVED", "PUBLISH_REJECTED"]
+
+    # Published: the changes are listed.
+    ok(edit_course(teach, course, shortDescription="Ngắn"))
+    ok(patch(teach, lesson, body=doc("Sửa")))
+    again = ok(ask(teach, course), 201)["publishRequest"]["id"]
+    changed = notices(teach, OWNER)[0]["body"]
+    title = teach.get(f"/authoring/lessons/{lesson}")["title"]
+    assert changed == (
+        "Người gửi: Lê Mời.\n\nNhững gì sẽ thay đổi (2):\n"
+        f"• Sửa thông tin khóa: mô tả ngắn\n• Sửa nội dung bài “{title}”"
+    )
+    sign_in(teach, INVITED)
+    ok(decide(teach, again, "withdraw"))
+    assert notices(teach, OWNER)[0]["type"] == "PUBLISH_WITHDRAWN"
+
+
+def test_a_long_list_of_changes_is_cut() -> None:
+    text = _with_list("Người gửi: A.", "Thay đổi (60):", [f"Sửa bài {i}" * 5 for i in range(60)])
+    assert len(text) <= MAX_BODY
+    shown = text.count("\n• Sửa")
+    assert 0 < shown < 60
+    assert text.endswith(f"\n• … và {60 - shown} thay đổi khác")
+    assert _with_list("A", "B", ["x", "y"]) == "A\n\nB\n• x\n• y"
+
+
+def test_each_space_has_its_own(teach: World) -> None:
+    for type_ in ("COURSE_DUE_SOON", "PUBLISH_REQUESTED", "PUBLISH_REJECTED"):
+        teach.insert("ops.notifications", user_id=teach.instructor, type=type_, title=type_)
+    sign_in(teach, OWNER)
+    learn = teach.get("/me/notifications", space="LEARN")
+    assert ([i["type"] for i in learn["items"]], learn["unreadCount"]) == (["COURSE_DUE_SOON"], 1)
+    assert teach.get("/me/notifications", space="TEACH")["unreadCount"] == 2
+    assert teach.get("/me/notifications")["unreadCount"] == 3
+    res = teach.client.post("/me/notifications/read-all", params={"space": "TEACH"})
+    assert res.status_code == 204
+    assert teach.get("/me/notifications", space="TEACH")["unreadCount"] == 0
+    assert teach.get("/me/notifications", space="LEARN")["unreadCount"] == 1

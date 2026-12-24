@@ -445,11 +445,11 @@ components:
       properties:
         at: { $ref: '../common.yaml#/components/schemas/Timestamp' }
         reason: { type: [string, 'null'] }
-    LearnerState: { type: string, enum: [ACTIVE, COMPLETED, OVERDUE, REMOVED], description: 'OVERDUE cũng là ACTIVE' }
+    LearnerState: { type: string, enum: [ACTIVE, NOT_STARTED, IN_PROGRESS, COMPLETED, OVERDUE, REMOVED], description: 'ACTIVE = NOT_STARTED + IN_PROGRESS + OVERDUE (không trùng nhau)' }
     CourseLearner:
       type: object
       x-db-table: learning.enrollments
-      required: [enrollmentId, userId, fullName, email, departmentName, type, status, progressPct, dueDate, dueState, enrolledAt, completedAt, removedAt, removedReason]
+      required: [enrollmentId, userId, fullName, email, departmentName, type, status, progressPct, dueDate, dueState, notStarted, enrolledAt, completedAt, removedAt, removedReason]
       properties:
         enrollmentId: { $ref: '../common.yaml#/components/schemas/Uuid' }
         userId: { $ref: '../common.yaml#/components/schemas/Uuid' }
@@ -461,17 +461,20 @@ components:
         progressPct: { type: number, minimum: 0, maximum: 100 }
         dueDate: { type: [string, 'null'], format: date }
         dueState: { $ref: './courses.yaml#/components/schemas/DueState' }
+        notStarted: { type: boolean, description: Đang học nhưng chưa mở bài nào }
         enrolledAt: { $ref: '../common.yaml#/components/schemas/Timestamp' }
         completedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
         removedAt: { oneOf: [ { $ref: '../common.yaml#/components/schemas/Timestamp' }, { type: 'null' } ] }
         removedReason: { type: [string, 'null'] }
     LearnerStateCounts:
       type: object
-      required: [all, active, activeAssigned, completed, overdue, removed]
+      required: [all, active, activeAssigned, notStarted, inProgress, completed, overdue, removed]
       properties:
         all: { type: integer, description: Không tính người đã bị gỡ }
         active: { type: integer }
         activeAssigned: { type: integer, description: Người đang học thuộc loại ASSIGNED }
+        notStarted: { type: integer, description: Chưa mở bài nào và chưa quá hạn }
+        inProgress: { type: integer, description: Đã bắt đầu và chưa quá hạn }
         completed: { type: integer }
         overdue: { type: integer }
         removed: { type: integer }

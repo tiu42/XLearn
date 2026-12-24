@@ -204,6 +204,8 @@ def test_list_and_filters(teach: World) -> None:
     assert names() == ["Quá hạn", "Nguyễn Minh Anh", "Đã xong"]
     assert names(state="ACTIVE") == ["Quá hạn", "Nguyễn Minh Anh"]
     assert names(state="OVERDUE") == ["Quá hạn"]
+    assert names(state="NOT_STARTED") == ["Nguyễn Minh Anh"]  # overdue comes first
+    assert names(state="IN_PROGRESS") == []
     assert names(state="REMOVED") == ["Đã gỡ"]
     assert names(type="ASSIGNED") == ["Quá hạn"]
     assert names(departmentId=str(teach.sales)) == ["Nguyễn Minh Anh", "Đã xong"]
@@ -213,6 +215,8 @@ def test_list_and_filters(teach: World) -> None:
         "all": 3,
         "active": 2,
         "activeAssigned": 1,
+        "notStarted": 1,
+        "inProgress": 0,
         "completed": 1,
         "overdue": 1,
         "removed": 1,

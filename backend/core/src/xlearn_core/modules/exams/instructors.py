@@ -10,7 +10,7 @@ from redis.asyncio import Redis
 from sqlalchemy import delete, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit
+from xlearn_core.common import audit, teaching_notices
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.core import User
 from xlearn_core.common.db.models.exam import ExamInstructor
@@ -93,6 +93,7 @@ async def set_instructors(
         before=_logged(before),
         after=_logged(wanted),
     )
+    await teaching_notices.exam_instructors_changed(db, user, exam, before, wanted)
     await db.flush()
     return await commit(db, redis, await save(db, user, exam))
 

@@ -37,6 +37,8 @@ class CatalogFilter:
     category_id: uuid.UUID | None = None
     level: CourseLevel | None = None
     max_minutes: int | None = None
+    # Leaves out every course the user was ever in, removed from it included.
+    not_joined: bool = False
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,10 @@ async def list_catalog(
         conditions.append(Course.level == flt.level)
     if flt.max_minutes:
         conditions.append(Course.estimated_minutes <= flt.max_minutes)
+    if flt.not_joined:
+        conditions.append(
+            Course.id.not_in(select(Enrollment.course_id).where(Enrollment.user_id == user_id))
+        )
 
     # 4.8: title > tag > description; at equal rank the courses assigned to me come first.
     rank: ColumnElement[int] = literal(0)

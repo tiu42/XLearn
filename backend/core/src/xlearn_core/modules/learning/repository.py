@@ -8,10 +8,11 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, func, select
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import learner_states
 from xlearn_core.common.course_queries import CourseSearch, self_enrollable_by, visible_lesson
 from xlearn_core.common.db.models.content import (
     Course,
@@ -53,10 +54,7 @@ def _learning_status() -> ColumnElement[str]:
     """Not started = active, 0 % and no lesson opened yet."""
     return case(
         (Enrollment.status == EnrollmentStatus.COMPLETED, ProgressStatus.COMPLETED.value),
-        (
-            and_(Enrollment.progress_pct == 0, Enrollment.last_lesson_id.is_(None)),
-            ProgressStatus.NOT_STARTED.value,
-        ),
+        (learner_states.untouched(), ProgressStatus.NOT_STARTED.value),
         else_=ProgressStatus.IN_PROGRESS.value,
     )
 

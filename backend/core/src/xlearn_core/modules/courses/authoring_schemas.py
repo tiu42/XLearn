@@ -230,7 +230,7 @@ class AuthoringCourse(ApiModel):
     my_role: CourseRole
     # The latest request to publish, whatever became of it; null when none was ever made.
     publish_request: PublishRequestView | None
-    # Files of the course (Figma 318:17999 "Tài liệu"), reaching learners as soon as saved.
+    # Files of the course (Figma 318:17999 "Tài liệu"), a draft until published.
     attachments: list[AttachmentView]
 
 

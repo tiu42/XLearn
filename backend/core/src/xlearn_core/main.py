@@ -14,6 +14,7 @@ from xlearn_core.modules.courses.outline_router import router as outline_router
 from xlearn_core.modules.courses.router import router as courses_router
 from xlearn_core.modules.exams.authoring_router import router as exam_authoring_router
 from xlearn_core.modules.exams.router import router as exams_router
+from xlearn_core.modules.home.router import router as home_router
 from xlearn_core.modules.learning.learner_router import router as learner_router
 from xlearn_core.modules.learning.router import router as learning_router
 from xlearn_core.modules.lessons.router import router as lessons_router
@@ -50,6 +51,7 @@ app.include_router(exams_router)
 app.include_router(exam_authoring_router)
 app.include_router(notifications_router)
 app.include_router(reports_router)
+app.include_router(home_router)
 
 
 @app.get("/health", operation_id="getHealth", tags=["Health"])

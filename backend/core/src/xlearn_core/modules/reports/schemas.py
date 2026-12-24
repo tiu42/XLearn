@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import enum
 import uuid
 from datetime import date, datetime
 
@@ -16,32 +15,31 @@ from xlearn_core.common.db.models.learning import (
 from xlearn_core.common.schemas import ApiModel
 
 
-class OverviewStats(ApiModel):
+class LearnerStates(ApiModel):
+    """Everyone counted is in exactly one (common/learner_states.py)."""
+
+    completed: int
+    in_progress: int
+    not_started: int
+    overdue: int
+
+
+class DepartmentLine(ApiModel):
+    """The people of one department, not of those below it."""
+
+    department_id: uuid.UUID | None
+    name: str | None
     learners: int
-    assigned: int
-    self_enrolled: int
     completed: int
     completed_pct: float
-    quiz_average: float | None  # 0–10 over submitted attempts
-    quiz_count: int
-    quiz_attempts: int
-    exam_graded: int  # learners with a graded attempt
-    exam_passed_pct: float | None
+    overdue: int
 
 
-class LessonRate(ApiModel):
+class StuckLesson(ApiModel):
     lesson_id: uuid.UUID
     title: str
     type: LessonType
-    completed: int
-    completed_pct: float
-
-
-class TopicRate(ApiModel):
-    topic_id: uuid.UUID
-    name: str
-    answers: int
-    correct_pct: float
+    learners: int  # who started the course and have this lesson to do next
 
 
 class HardQuestion(ApiModel):
@@ -51,9 +49,8 @@ class HardQuestion(ApiModel):
     lesson_id: uuid.UUID
     lesson_title: str
     at_ms: int | None  # in-video questions
-    answers: int
+    answers: int  # skipped ones left out
     wrong_pct: float
-    skipped_pct: float
 
 
 class ShortQuiz(ApiModel):
@@ -64,62 +61,13 @@ class ShortQuiz(ApiModel):
     attempts: int
 
 
-class CourseOverview(ApiModel):
-    stats: OverviewStats
-    lessons: list[LessonRate]
-    topics: list[TopicRate]
+class CourseReport(ApiModel):
+    learners: int
+    states: LearnerStates
+    departments: list[DepartmentLine]  # the slowest first
+    stuck_lessons: list[StuckLesson]
     questions: list[HardQuestion]
     warnings: list[ShortQuiz]
-    generated_at: datetime
-
-
-class ComplianceState(enum.StrEnum):
-    OVERDUE = "OVERDUE"
-    NOT_COMPLETED = "NOT_COMPLETED"  # overdue ones included
-    COMPLETED = "COMPLETED"
-
-
-class ComplianceStats(ApiModel):
-    assigned: int
-    with_due: int
-    without_due: int
-    completed: int
-    on_track: int  # not completed, not overdue
-    overdue: int
-    nearest_due: date | None
-
-
-class DepartmentRate(ApiModel):
-    department_id: uuid.UUID | None
-    name: str | None
-    assigned: int
-    completed_pct: float
-
-
-class ComplianceCounts(ApiModel):
-    overdue: int
-    not_completed: int
-    completed: int
-
-
-class ComplianceRow(ApiModel):
-    enrollment_id: uuid.UUID
-    user_id: uuid.UUID
-    full_name: str
-    email: str
-    department_name: str | None
-    due_date: date | None
-    overdue_days: int | None
-    progress_pct: float
-    completed_at: datetime | None
-
-
-class ComplianceReport(ApiModel):
-    stats: ComplianceStats
-    departments: list[DepartmentRate]
-    counts: ComplianceCounts
-    items: list[ComplianceRow]
-    total_count: int
     generated_at: datetime
 
 

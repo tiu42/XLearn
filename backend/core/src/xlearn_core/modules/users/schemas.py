@@ -51,6 +51,13 @@ class RoleFilter(enum.StrEnum):
     ADMIN = "ADMIN"
 
 
+class MissingFilter(enum.StrEnum):
+    """Accounts an admin may have to look after (home page of the Admin space)."""
+
+    DEPARTMENT = "DEPARTMENT"
+    LOGIN = "LOGIN"  # never signed in
+
+
 FullName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=200),

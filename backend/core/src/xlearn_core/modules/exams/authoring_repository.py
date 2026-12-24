@@ -20,6 +20,7 @@ from sqlalchemy import (
     exists,
     func,
     literal,
+    null,
     or_,
     select,
     union_all,
@@ -503,17 +504,25 @@ async def clear_targets(db: AsyncSession, exam_id: uuid.UUID) -> None:
     await db.execute(delete(ExamAssignee).where(ExamAssignee.exam_id == exam_id))
 
 
+def _final_exam_is(exam_id: uuid.UUID) -> ColumnElement[bool]:
+    """For learners now, or once the course is published again."""
+    return or_(
+        Course.final_exam_id == exam_id,
+        Course.draft_info["final_exam_id"].astext == str(exam_id),
+    )
+
+
 async def is_final_exam(db: AsyncSession, exam_id: uuid.UUID) -> bool:
     return bool(
         await db.scalar(
-            select(exists().where(Course.final_exam_id == exam_id, Course.deleted_at.is_(None)))
+            select(exists().where(_final_exam_is(exam_id), Course.deleted_at.is_(None)))
         )
     )
 
 
 async def used_by_a_course(db: AsyncSession, exam_id: uuid.UUID) -> bool:
     """Also by a deleted one, whose row still points at it."""
-    return bool(await db.scalar(select(exists().where(Course.final_exam_id == exam_id))))
+    return bool(await db.scalar(select(exists().where(_final_exam_is(exam_id)))))
 
 
 # ---------- Attempts (step 6)
@@ -523,6 +532,8 @@ async def used_by_a_course(db: AsyncSession, exam_id: uuid.UUID) -> bool:
 class CandidateFilter:
     q: str | None = None
     state: CandidateState | None = None
+    # A row per attempt instead of per candidate; who has none is left out.
+    per_attempt: bool = False
 
 
 @dataclass(frozen=True)
@@ -532,6 +543,7 @@ class CandidateRow:
     state: CandidateState
     override: ExamOverride | None
     cursor: Cursor
+    attempt_id: uuid.UUID | None = None  # with per_attempt
 
 
 async def list_candidates(
@@ -543,20 +555,29 @@ async def list_candidates(
     limit: int,
 ) -> tuple[list[CandidateRow], dict[CandidateState, int]]:
     """The candidates and whoever took the exam without being one any more: those waiting for a
-    grade first, then the latest to start, then those who have not."""
+    grade first, then the latest to start, then those who have not. With ``per_attempt``, the
+    same for each attempt."""
     reached = _reached([exam_id], await _group_targets(db, [exam_id]))
     status = ExamAttempt.status
-    taken = (
+    each = select(
+        ExamAttempt.user_id,
+        ExamAttempt.id.label("attempt_id"),
+        ExamAttempt.started_at,
+        (status == ExamAttemptStatus.PENDING_GRADING).label("pending"),
+        (status == ExamAttemptStatus.IN_PROGRESS).label("in_progress"),
+    ).where(ExamAttempt.exam_id == exam_id)
+    grouped_by_user = (
         select(
             ExamAttempt.user_id,
+            null().label("attempt_id"),
             func.max(ExamAttempt.started_at).label("started_at"),
             func.bool_or(status == ExamAttemptStatus.PENDING_GRADING).label("pending"),
             func.bool_or(status == ExamAttemptStatus.IN_PROGRESS).label("in_progress"),
         )
         .where(ExamAttempt.exam_id == exam_id)
         .group_by(ExamAttempt.user_id)
-        .subquery()
     )
+    taken = (each if flt.per_attempt else grouped_by_user).subquery()
     state: ColumnElement[str] = case(
         (taken.c.pending, CandidateState.PENDING_GRADING.value),
         (taken.c.in_progress, CandidateState.IN_PROGRESS.value),
@@ -567,8 +588,9 @@ async def list_candidates(
         (taken.c.pending, 0), (taken.c.user_id.is_not(None), 1), else_=2
     )
     at: ColumnElement[Any] = func.coalesce(taken.c.started_at, User.created_at)
+    has_taken = taken.c.user_id.is_not(None)
     conditions = [
-        or_(User.id.in_(select(reached.c.user_id)), taken.c.user_id.is_not(None)),
+        has_taken if flt.per_attempt else or_(User.id.in_(select(reached.c.user_id)), has_taken)
     ]
     if flt.q:
         conditions.append(plain_search(flt.q, User.full_name, User.email, User.employee_code))
@@ -586,7 +608,7 @@ async def list_candidates(
         )
     }
     query = (
-        select(User, Department.name, state, ExamOverride, rank, at)
+        select(User, Department.name, state, ExamOverride, rank, at, taken.c.attempt_id)
         .outerjoin(taken, taken.c.user_id == User.id)
         .outerjoin(Department, Department.id == User.department_id)
         .outerjoin(
@@ -602,8 +624,10 @@ async def list_candidates(
         query = query.where(after(cursor, rank, at, User.__table__.c.id))
     rows = await db.execute(query)
     return [
-        CandidateRow(user, department, CandidateState(s), override, Cursor(r, a, user.id))
-        for user, department, s, override, r, a in rows
+        CandidateRow(
+            user, department, CandidateState(s), override, Cursor(r, a, user.id), attempt_id
+        )
+        for user, department, s, override, r, a, attempt_id in rows
     ], counts
 
 

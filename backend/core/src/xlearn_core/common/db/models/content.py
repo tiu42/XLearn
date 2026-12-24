@@ -185,6 +185,11 @@ class Course(Base):
     certificate_validity_months: Mapped[int | None] = mapped_column(SmallInteger)
     duplicated_from_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("content.courses.id"))
     has_unpublished_changes: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    # Newer than what learners have, waiting for the next publishing; null when nothing is
+    # (24/12/2026): the chapters and lessons (common/draft_outline.py), and the fields of the
+    # information that changed (common/draft_info.py).
+    draft_outline: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    draft_info: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -321,6 +326,8 @@ class Lesson(Base):
     draft_checkpoints: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     # The quiz as edited, the same way (common/draft_quiz.py).
     draft_quiz: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # The whole list of attached files (common/attachments.py).
+    draft_attachments: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     # Soft delete (UC-16 6a); what is deleted is ARCHIVED too.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("core.users.id"))

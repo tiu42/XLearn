@@ -1,9 +1,9 @@
 """Editing one lesson (UC-16 steps 2, 4 and 5). Adding, moving and deleting lessons is in the
 Courses module (outline.py).
 
-The text of a lesson, its video, the questions in it, whether learners may skip ahead and its quiz
-have a draft: learners keep the published ones until the next publishing. Its title and settings
-have none and reach them at once (21/12/2026).
+Everything about it has a draft: learners of a published course keep what they have until the
+next publishing. Its title and settings are in the draft of the outline (24/12/2026). Only the
+captions of a video they already have reach them at once.
 """
 
 from __future__ import annotations
@@ -11,24 +11,25 @@ from __future__ import annotations
 import hashlib
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import attachments, captions, lesson_images, storage
+from xlearn_core.common import attachments, captions, draft_outline, lesson_images, storage
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import (
     ContentStatus,
+    CourseStatus,
     Lesson,
     LessonRevision,
     LessonType,
     MediaAsset,
     MediaKind,
     MediaStatus,
-    Module,
 )
-from xlearn_core.common.lesson_completion import recount_course
+from xlearn_core.common.draft_outline import Outline
 from xlearn_core.common.lesson_video import draft_video, published_video
 from xlearn_core.common.managed_courses import content_changed, lock_for_editing, managed_lesson
 from xlearn_core.common.media import CaptionsView, media_view
@@ -68,6 +69,10 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
         if lesson.draft_revision_id
         else published
     )
+    module_id, item = await draft_outline.place_of(db, lesson) or (
+        lesson.module_id,
+        draft_outline.of_lesson(lesson),
+    )
     live = await published_video(db, lesson.id) if lesson.type == LessonType.VIDEO else None
     video = await draft_video(db, lesson) or live
     said = {
@@ -81,13 +86,13 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
     return AuthoringLesson(
         id=lesson.id,
         course_id=lesson.course_id,
-        module_id=lesson.module_id,
-        title=lesson.title,
+        module_id=module_id,
+        title=item.title,
         type=lesson.type,
         status=lesson.status,
-        is_required=lesson.is_required,
-        estimated_minutes=lesson.estimated_minutes,
-        prerequisite_lesson_id=lesson.prerequisite_lesson_id,
+        is_required=item.is_required,
+        estimated_minutes=item.estimated_minutes,
+        prerequisite_lesson_id=item.prerequisite_lesson_id,
         body=draft.body if draft else None,
         image_urls=await lesson_images.urls(db, draft.body) if draft else {},
         revision_no=draft.revision_no if draft else None,
@@ -105,7 +110,7 @@ async def view_of(db: AsyncSession, lesson: Lesson) -> AuthoringLesson:
             await checkpoint_authoring.view(db, lesson) if lesson.type == LessonType.VIDEO else []
         ),
         quiz=await quiz_authoring.view(db, lesson) if lesson.type == LessonType.QUIZ else None,
-        attachments=await attachments.list_views(db, lesson_id=lesson.id, links=True),
+        attachments=await attachments.newest_of_lesson(db, lesson),
         updated_at=lesson.updated_at,
     )
 
@@ -125,17 +130,18 @@ async def update_lesson(
         raise ProblemError(412, "PRECONDITION_FAILED", "Bài học vừa được sửa ở nơi khác")
 
     sent = patch.model_fields_set
-    counted = lesson.is_required
-    if patch.title is not None:
-        lesson.title = patch.title
-    if patch.is_required is not None:
-        lesson.is_required = patch.is_required
-    if "estimated_minutes" in sent:
-        lesson.estimated_minutes = patch.estimated_minutes
-    if "prerequisite_lesson_id" in sent:
-        if patch.prerequisite_lesson_id != lesson.prerequisite_lesson_id:
-            await _check_prerequisite(db, lesson, patch.prerequisite_lesson_id)
-        lesson.prerequisite_lesson_id = patch.prerequisite_lesson_id
+    settings: dict[str, Any] = {
+        name: getattr(patch, name)
+        for name in ("title", "is_required", "estimated_minutes", "prerequisite_lesson_id")
+        if name in sent
+    }
+    if settings:
+        outline = await draft_outline.current(db, course)
+        if "prerequisite_lesson_id" in settings:
+            _check_prerequisite(outline, lesson.id, settings["prerequisite_lesson_id"])
+        await draft_outline.save(
+            db, user.user_id, course, _with_settings(outline, lesson.id, settings)
+        )
     if patch.body is not None:
         await _save_body(db, user, lesson, patch.body)
     if patch.allow_seek_forward is not None:
@@ -150,8 +156,6 @@ async def update_lesson(
 
     now = await content_changed(db, course)
     lesson.updated_at = now
-    if counted != lesson.is_required and lesson.status == ContentStatus.PUBLISHED:
-        await recount_course(db, course, now)
     await db.flush()
     view = await view_of(db, lesson)
     await db.commit()
@@ -161,12 +165,25 @@ async def update_lesson(
 async def set_attachments(
     db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID, data: LessonAttachmentsInput
 ) -> AuthoringLesson:
-    """The files of the lesson, saved by themselves and reaching learners at once (no draft,
-    like the lesson's settings). No If-Match and updated_at left alone, like the video."""
+    """The files of the lesson, saved by themselves: a draft when learners have the lesson.
+    No If-Match and updated_at left alone, like the video."""
     course_id = (await managed_lesson(db, user, lesson_id)).course_id
-    await lock_for_editing(db, user, course_id)
+    course = await lock_for_editing(db, user, course_id)
     lesson = await managed_lesson(db, user, lesson_id)
-    await attachments.replace(db, user.user_id, course_id, lesson_id=lesson.id, items=data.items)
+    await attachments.check(db, user.user_id, course_id, data.items)
+    draft = None
+    if course.status == CourseStatus.DRAFT or lesson.status != ContentStatus.PUBLISHED:
+        await attachments.write(db, data.items, lesson_id=lesson.id)
+    elif await attachments.differs(db, data.items, lesson_id=lesson.id):
+        draft = attachments.dump(data.items)
+    await db.execute(
+        update(Lesson)
+        .where(Lesson.id == lesson.id)
+        .values(draft_attachments=draft, updated_at=Lesson.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    await content_changed(db, course)
+    await db.refresh(lesson)
     view = await view_of(db, lesson)
     await db.commit()
     return view
@@ -283,25 +300,31 @@ async def set_video(
     return view
 
 
-async def _check_prerequisite(
-    db: AsyncSession, lesson: Lesson, needed_id: uuid.UUID | None
+def _check_prerequisite(
+    outline: Outline, lesson_id: uuid.UUID, needed_id: uuid.UUID | None
 ) -> None:
-    """A lesson that comes earlier in the same course, which also rules out circles."""
-    if needed_id is None:
+    """A lesson that comes earlier in the same course, which also rules out circles. The one it
+    already needs is not checked again."""
+    lessons = draft_outline.lessons_of(outline)
+    at = next(i for i, lesson in enumerate(lessons) if lesson.id == lesson_id)
+    if needed_id is None or needed_id == lessons[at].prerequisite_lesson_id:
         return
-    rows = await db.scalars(
-        select(Lesson.id)
-        .join(Module, Module.id == Lesson.module_id)
-        .where(
-            Lesson.course_id == lesson.course_id,
-            Lesson.status != ContentStatus.ARCHIVED,
-            Module.status != ContentStatus.ARCHIVED,
-        )
-        .order_by(Module.position, Lesson.position)
-    )
-    order = list(rows)
-    if needed_id not in order[: order.index(lesson.id)]:
+    if needed_id not in {lesson.id for lesson in lessons[:at]}:
         raise _invalid("prerequisiteLessonId", "NOT_BEFORE")
+
+
+def _with_settings(outline: Outline, lesson_id: uuid.UUID, settings: dict[str, Any]) -> Outline:
+    return [
+        module.model_copy(
+            update={
+                "lessons": [
+                    lesson.model_copy(update=settings) if lesson.id == lesson_id else lesson
+                    for lesson in module.lessons
+                ]
+            }
+        )
+        for module in outline
+    ]
 
 
 async def _save_body(

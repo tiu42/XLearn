@@ -198,6 +198,7 @@ class ExamCourseRef(ApiModel):
 class AuthoringExamRow(ApiModel):
     id: uuid.UUID
     title: str
+    cover_url: str | None  # its own, else its course's
     course: ExamCourseRef | None
     state: AuthoringExamState
     open_at: datetime | None
@@ -315,6 +316,8 @@ class AuthoringExam(ApiModel):
     id: uuid.UUID
     title: str
     description: str | None
+    cover_url: str | None  # its own
+    course_cover_url: str | None  # shown while it has none
     course: ExamCourseRef | None
     state: AuthoringExamState
     open_at: datetime | None
@@ -411,6 +414,8 @@ class ExamCandidateRow(ApiModel):
     max_score: float | None
     passed: bool | None
     attempts: list[ExamAttemptSummary]
+    # The one the row is about, when listed per attempt; `state` is then its own.
+    attempt: ExamAttemptSummary | None = None
 
 
 class CandidateCounts(ApiModel):

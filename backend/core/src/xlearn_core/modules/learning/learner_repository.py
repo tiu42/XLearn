@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, Row, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import learner_states
 from xlearn_core.common.course_queries import plain_search
 from xlearn_core.common.db.models.core import Department, User, UserStatus
 from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus, EnrollmentType
@@ -49,7 +50,11 @@ def _in_state(state: LearnerState | None, today: date) -> ColumnElement[bool]:
     if state is None:
         return status != EnrollmentStatus.REMOVED
     if state == LearnerState.OVERDUE:
-        return and_(status == EnrollmentStatus.ACTIVE, Enrollment.due_date < today)
+        return learner_states.overdue(today)
+    if state == LearnerState.NOT_STARTED:
+        return learner_states.not_started(today)
+    if state == LearnerState.IN_PROGRESS:
+        return learner_states.in_progress(today)
     return status == EnrollmentStatus(state.value)
 
 
@@ -69,6 +74,8 @@ async def count_states(
                 count(_in_state(LearnerState.COMPLETED, today)),
                 count(_in_state(LearnerState.OVERDUE, today)),
                 count(_in_state(LearnerState.REMOVED, today)),
+                count(_in_state(LearnerState.NOT_STARTED, today)),
+                count(_in_state(LearnerState.IN_PROGRESS, today)),
             )
             .select_from(Enrollment)
             .join(User, User.id == Enrollment.user_id)
@@ -82,6 +89,8 @@ async def count_states(
         completed=row[3],
         overdue=row[4],
         removed=row[5],
+        not_started=row[6],
+        in_progress=row[7],
     )
 
 

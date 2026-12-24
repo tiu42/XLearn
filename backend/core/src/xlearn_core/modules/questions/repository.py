@@ -6,6 +6,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import ColumnElement, exists, func, literal, or_, select
@@ -28,6 +29,15 @@ from xlearn_core.common.db.models.exam import ExamAnswer, ExamAttemptQuestion, E
 from xlearn_core.common.db.models.learning import AttemptOutcome, QuestionAttempt
 from xlearn_core.common.pagination import Cursor, after
 from xlearn_core.common.question_banks import Bank
+from xlearn_core.common.video_checkpoints import ASKED_TYPES
+
+
+class QuestionPlace(StrEnum):
+    """Where questions are being chosen for."""
+
+    QUIZ = "QUIZ"
+    VIDEO = "VIDEO"
+    EXAM = "EXAM"
 
 
 @dataclass(frozen=True)
@@ -39,6 +49,20 @@ class QuestionFilter:
     status: QuestionStatus | None = None
     source: QuestionSource | None = None
     usage: QuestionUsage | None = None
+    usable_in: QuestionPlace | None = None
+    exclude: Collection[uuid.UUID] = ()
+
+
+def _usable_in(place: QuestionPlace) -> list[ColumnElement[bool]]:
+    """By usage and type; whether it is approved is the status filter's."""
+    if place == QuestionPlace.EXAM:
+        return [Question.usage != QuestionUsage.PRACTICE]
+    return [
+        Question.usage != QuestionUsage.EXAM,
+        Question.type.in_(ASKED_TYPES)
+        if place == QuestionPlace.VIDEO
+        else Question.type != QuestionType.SHORT_TEXT,
+    ]
 
 
 @dataclass
@@ -75,6 +99,10 @@ async def list_questions(
         conditions.append(Question.source == flt.source)
     if flt.usage:
         conditions.append(Question.usage == flt.usage)
+    if flt.usable_in:
+        conditions.extend(_usable_in(flt.usable_in))
+    if flt.exclude:
+        conditions.append(Question.id.not_in(flt.exclude))
     if flt.topic_id:
         conditions.append(
             Question.id.in_(

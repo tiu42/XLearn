@@ -140,7 +140,7 @@ components:
         tags: [Courses]
         operationId: updateCourse
         summary: 'Sửa thông tin khóa'
-        description: 'Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ngay (quyết định 21/12/2026). departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN. selfEnrollEnabled, selfEnrollScope, departmentIds, issuesCertificate, certificateValidityMonths chỉ người phụ trách đổi được (22/12/2026): người dạy gửi giá trị khác hiện tại trả 403 NOT_COURSE_OWNER, gửi lại đúng giá trị cũ thì không sao.'
+        description: 'Chỉ đổi các trường được gửi. Khóa đã xuất bản: người học thấy thay đổi ở lần xuất bản tới (24/12/2026), trừ các trường chỉ người phụ trách đổi được thì có hiệu lực ngay. 409 PUBLISH_REQUEST_PENDING khi đang chờ duyệt. departmentIds chỉ giữ khi selfEnrollScope = DEPARTMENTS; finalExamId phải là kỳ thi của khóa này. Mã trùng trả 409 COURSE_CODE_TAKEN. selfEnrollEnabled, selfEnrollScope, departmentIds, issuesCertificate, certificateValidityMonths chỉ người phụ trách đổi được (22/12/2026): người dạy gửi giá trị khác hiện tại trả 403 NOT_COURSE_OWNER, gửi lại đúng giá trị cũ thì không sao.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -177,7 +177,7 @@ components:
         tags: [Courses]
         operationId: setCourseAttachments
         summary: 'Đặt tài liệu của khóa (tab Tài liệu)'
-        description: 'Một phần thông tin khóa: người được mời cũng sửa được, tới người học ngay. Lưu riêng: không cần If-Match, không đổi ETag của khóa.'
+        description: 'Một phần thông tin khóa: người được mời cũng sửa được, khóa đã xuất bản thì chờ lần xuất bản tới (24/12/2026). Lưu riêng: không cần If-Match, không đổi ETag của khóa. 409 PUBLISH_REQUEST_PENDING khi đang chờ duyệt.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -196,7 +196,7 @@ components:
         tags: [Courses]
         operationId: setCourseCover
         summary: 'Đặt ảnh bìa'
-        description: 'Thân request là chính tệp ảnh (JPEG, PNG, WebP; tối đa 5 MB; tối thiểu 1280×720). Hệ thống cắt giữa về 16:9 và lưu WebP 1280×720. Lỗi 422: COVER_UNREADABLE, COVER_TOO_SMALL.'
+        description: 'Thân request là chính tệp ảnh (JPEG, PNG, WebP; tối đa 5 MB; tối thiểu 1280×720). Hệ thống cắt giữa về 16:9 và lưu WebP 1280×720. Khóa đã xuất bản thì chờ lần xuất bản tới. Lỗi 422: COVER_UNREADABLE, COVER_TOO_SMALL.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -235,7 +235,7 @@ components:
         tags: [Courses]
         operationId: checkCoursePublishing
         summary: 'Kiểm tra trước khi xuất bản (UC-15 6a)'
-        description: 'Bổ sung ngoài 8.9: cùng cách kiểm tra với publishCourse, trên bản mới nhất của từng bài (bản nháp nếu có), kèm chi tiết để hiển thị. issues chặn xuất bản; skipped là lỗi của bài tùy chọn, không chặn: bài đó giữ nguyên trạng thái, bản nháp của nó chưa đến người học.'
+        description: 'Bổ sung ngoài 8.9: cùng cách kiểm tra với publishCourse, trên bản mới nhất của từng bài (bản nháp nếu có), kèm chi tiết để hiển thị. issues chặn xuất bản; skipped là lỗi của bài tùy chọn, không chặn: bài đó giữ nguyên trạng thái, bản nháp của nó chưa đến người học. changes: những gì người học sẽ thấy khác đi khi xuất bản lại (24/12/2026).'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -252,7 +252,7 @@ components:
         tags: [Courses]
         operationId: publishCourse
         summary: 'Xuất bản hoặc xuất bản lại khóa (UC-15 bước 6, 6a, 6b)'
-        description: 'Chỉ người phụ trách (403 NOT_COURSE_OWNER, 22/12/2026); người dạy gửi yêu cầu duyệt (requestCoursePublishing). Yêu cầu đang chờ được duyệt luôn. Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.'
+        description: 'Chỉ người phụ trách (403 NOT_COURSE_OWNER, 22/12/2026); người dạy gửi yêu cầu duyệt (requestCoursePublishing). Yêu cầu đang chờ được duyệt luôn. Đưa mọi bản nháp đã sẵn sàng đến người học trong một giao dịch: chương và bài (thứ tự, tên, cài đặt, bài bị xóa), thông tin khóa, tài liệu, văn bản, video và quyền tua, câu hỏi giữa video, slide, quiz. Chưa đạt kiểm tra (xem checkCoursePublishing) → 422 PUBLISH_CHECK_FAILED, mỗi lỗi một phần tử errors[] với field = lessons/{lessonId}, hoặc course nếu là lỗi của cả khóa, và không ghi gì. Tiến độ cũ được giữ; bài video hoặc slide chưa học xong mà bị thay tệp thì học lại từ đầu. Khóa đang lưu trữ → 409 COURSE_ARCHIVED.'
         x-roles: [INSTRUCTOR]
         x-uc: [UC-15]
         x-scope: course
@@ -459,11 +459,27 @@ components:
     PublishCheck:
       type: object
       x-db-table: content.courses, content.lessons
-      required: [canPublish, issues, skipped]
+      required: [canPublish, issues, skipped, changes]
       properties:
         canPublish: { type: boolean }
         issues: { type: array, items: { $ref: '#/components/schemas/PublishIssue' } }
         skipped: { type: array, items: { $ref: '#/components/schemas/PublishIssue' }, description: 'Của bài tùy chọn: không chặn xuất bản' }
+        changes: { type: array, items: { $ref: '#/components/schemas/PublishChange' }, description: 'Rỗng với khóa chưa từng xuất bản' }
+    PublishChange:
+      type: object
+      x-db-table: content.courses, content.modules, content.lessons
+      required: [kind, title, lessonId, previousTitle, moduleTitle, previousModuleTitle, fields, learnerCount]
+      properties:
+        kind:
+          type: string
+          enum: [COURSE_INFO, MODULE_RENAMED, MODULE_MOVED, LESSON_ADDED, LESSON_REMOVED, LESSON_RENAMED, LESSON_MOVED, LESSON_CONTENT, LESSON_SETTINGS]
+        title: { type: string, description: 'Tên khóa, chương hoặc bài sau khi xuất bản' }
+        lessonId: { type: [string, 'null'], format: uuid }
+        previousTitle: { type: [string, 'null'], description: 'MODULE_RENAMED, LESSON_RENAMED' }
+        moduleTitle: { type: [string, 'null'], description: 'LESSON_ADDED; LESSON_MOVED sang chương khác' }
+        previousModuleTitle: { type: [string, 'null'], description: 'LESSON_MOVED từ chương khác; null khi chỉ đổi thứ tự trong chương' }
+        fields: { type: array, items: { type: string }, description: 'COURSE_INFO: title, code, shortDescription, description, categoryId, level, estimatedMinutes, completionRule, finalExamId, coverImageId, attachments. LESSON_SETTINGS: isRequired, estimatedMinutes, prerequisiteLessonId, attachments' }
+        learnerCount: { type: [integer, 'null'], description: 'LESSON_REMOVED: số người đã mở bài' }
     PublishIssue:
       type: object
       x-db-table: content.lessons
@@ -747,7 +763,7 @@ components:
         canDelete: { type: boolean, description: 'false khi đã từng có người học hoặc có kỳ thi (UC-15 6c)' }
         myRole: { $ref: '#/components/schemas/CourseRole' }
         publishRequest: { oneOf: [ { $ref: '#/components/schemas/PublishRequest' }, { type: 'null' } ], description: 'Yêu cầu xuất bản gần nhất, bất kể kết quả; null khi chưa từng có' }
-        attachments: { type: array, items: { $ref: './lessons-media.yaml#/components/schemas/Attachment' }, description: 'Tài liệu của khóa; tới người học ngay khi lưu' }
+        attachments: { type: array, items: { $ref: './lessons-media.yaml#/components/schemas/Attachment' }, description: 'Tài liệu của khóa, bản mới nhất; tới người học khi xuất bản' }
     CourseLevel: { type: string, enum: [BASIC, INTERMEDIATE, ADVANCED] }
     EnrollmentType: { type: string, enum: [SELF, ASSIGNED] }
     EnrollmentStatus: { type: string, enum: [ACTIVE, COMPLETED, REMOVED] }

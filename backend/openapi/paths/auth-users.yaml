@@ -231,6 +231,7 @@ components:
           - { name: jobTitleId, in: query, schema: { $ref: '../common.yaml#/components/schemas/Uuid' } }
           - { name: role, in: query, schema: { $ref: '../common.yaml#/components/schemas/Role' } }
           - { name: status, in: query, schema: { $ref: '#/components/schemas/UserStatus' } }
+          - { name: missing, in: query, description: 'DEPARTMENT: chưa có phòng ban; LOGIN: chưa từng đăng nhập', schema: { type: string, enum: [DEPARTMENT, LOGIN] } }
         responses:
           '200': { description: Một trang người dùng, content: { application/json: { schema: { $ref: '#/components/schemas/AdminUsersPage' } } } }
           '400': { $ref: '../common.yaml#/components/responses/BadRequest' }

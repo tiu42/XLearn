@@ -10,8 +10,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import course_covers
 from xlearn_core.common.auth.deps import CurrentUser, require_roles
-from xlearn_core.common.course_covers import MAX_BYTES
 from xlearn_core.common.course_queries import clean_query
 from xlearn_core.common.db.models.content import CourseStatus
 from xlearn_core.common.db.session import get_session
@@ -37,7 +37,6 @@ from xlearn_core.modules.courses.authoring_schemas import (
 )
 from xlearn_core.modules.courses.publishing_schemas import PublishCheck
 from xlearn_core.modules.courses.schemas import CourseDetail
-from xlearn_shared.problem import ProblemError
 
 router = APIRouter(tags=["Courses"])
 
@@ -125,16 +124,6 @@ async def delete_course(user: Instructor, db: Db, course_id: CourseId) -> None:
     await authoring.delete_course(db, user, course_id)
 
 
-async def _image_body(request: Request) -> bytes:
-    """The raw body, given up as soon as it is over the limit."""
-    data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > MAX_BYTES:
-            raise ProblemError(413, "COVER_TOO_LARGE", "Ảnh bìa tối đa 5 MB")
-    return bytes(data)
-
-
 @router.put(
     "/courses/{courseId}/attachments",
     operation_id="setCourseAttachments",
@@ -152,7 +141,7 @@ async def set_course_attachments(
 async def set_course_cover(
     user: Instructor, db: Db, request: Request, response: Response, course_id: CourseId
 ) -> AuthoringCourse:
-    data = await _image_body(request)
+    data = await course_covers.read_body(request)
     return _tagged(response, await authoring.set_cover(db, user, course_id, data))
 
 

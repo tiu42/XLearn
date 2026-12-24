@@ -22,7 +22,7 @@ from xlearn_core.common.db.session import get_session
 from xlearn_core.common.pagination import DEFAULT_LIMIT, CursorParam, LimitParam
 from xlearn_core.common.question_banks import Bank, exam_bank
 from xlearn_core.modules.questions import importing, service, topics
-from xlearn_core.modules.questions.repository import QuestionFilter
+from xlearn_core.modules.questions.repository import QuestionFilter, QuestionPlace
 from xlearn_core.modules.questions.schemas import (
     QuestionDetail,
     QuestionImportInput,
@@ -73,10 +73,21 @@ class QuestionQuery:
         status: QuestionStatus | None = None,
         source: QuestionSource | None = None,
         usage: QuestionUsage | None = None,
+        usable_in: Annotated[QuestionPlace | None, Query(alias="usableIn")] = None,
+        # As many as a quiz or an exam holds.
+        exclude: Annotated[list[uuid.UUID] | None, Query(max_length=200)] = None,
     ) -> None:
         self.cursor, self.limit = cursor, limit
         self.filter = QuestionFilter(
-            clean_query(q), topic_id, type, difficulty, status, source, usage
+            clean_query(q),
+            topic_id,
+            type,
+            difficulty,
+            status,
+            source,
+            usage,
+            usable_in,
+            exclude or (),
         )
 
 

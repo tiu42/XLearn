@@ -1,4 +1,4 @@
-"""Course reports (UC-21; Figma 351:19203, 351:19651, 351:20106). Read-only aggregates over
+"""Course reports (UC-21; Figma 351:20106 for one learner). Read-only aggregates over
 enrolments, lesson progress, quiz and question attempts and exam attempts, for who manages the
 course (owner, invited instructor, admin)."""
 
@@ -14,22 +14,23 @@ from typing import Any
 from sqlalchemy import (
     ColumnElement,
     Subquery,
-    and_,
     distinct,
     func,
+    not_,
     or_,
     select,
+    true,
 )
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import audit, xlsx
+from xlearn_core.common import audit, learner_states, xlsx
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.certificates import state_of
 from xlearn_core.common.db.models.bank import Question, QuestionTopic, QuestionVersion
 from xlearn_core.common.db.models.content import (
     CheckpointStatus,
     ContentStatus,
-    Course,
     Lesson,
     LessonType,
     Module,
@@ -57,13 +58,8 @@ from xlearn_core.common.managed_courses import managed_course
 from xlearn_core.modules.learning import certificate_admin
 from xlearn_core.modules.reports.schemas import (
     CheckpointResult,
-    ComplianceCounts,
-    ComplianceReport,
-    ComplianceRow,
-    ComplianceState,
-    ComplianceStats,
-    CourseOverview,
-    DepartmentRate,
+    CourseReport,
+    DepartmentLine,
     ExamAttemptLine,
     HardQuestion,
     LearnerCertificate,
@@ -71,16 +67,16 @@ from xlearn_core.modules.reports.schemas import (
     LearnerExam,
     LearnerInfo,
     LearnerReport,
+    LearnerStates,
     LessonLine,
-    LessonRate,
-    OverviewStats,
     QuizAttemptLine,
     ShortQuiz,
-    TopicRate,
+    StuckLesson,
 )
 from xlearn_shared.problem import ProblemError
 
-HARD_QUESTIONS = 10
+WORST = 5  # lessons and questions listed
+MIN_ANSWERS = 5
 EXPORT_LIMIT = 10_000
 
 
@@ -157,76 +153,133 @@ def _validate(flt: ReportFilter) -> None:
         )
 
 
-# ── Overview ──────────────────────────────────────────────────────────────────────────────
+# ── The course ────────────────────────────────────────────────────────────────────────────
 
 
-async def overview(
+async def course_report(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, flt: ReportFilter
-) -> CourseOverview:
+) -> CourseReport:
+    """Is the course on track, which departments are behind, what in it needs work (24/12/2026,
+    replaces the overview and compliance pages of UC-21)."""
     await managed_course(db, user, course_id)
     _validate(flt)
     learners = _learners(course_id, flt)
-    counted = (
+    today = today_in_vietnam()
+
+    def count(condition: ColumnElement[bool]) -> ColumnElement[int]:
+        return func.count().filter(condition)
+
+    total, completed, in_progress, not_started, overdue = (
         await db.execute(
             select(
                 func.count(),
-                func.count().filter(Enrollment.type == EnrollmentType.ASSIGNED),
-                func.count().filter(Enrollment.type == EnrollmentType.SELF),
-                func.count().filter(Enrollment.status == EnrollmentStatus.COMPLETED),
+                count(learner_states.completed()),
+                count(learner_states.in_progress(today)),
+                count(learner_states.not_started(today)),
+                count(learner_states.overdue(today)),
             )
             .select_from(learners)
             .join(Enrollment, Enrollment.id == learners.c.id)
         )
     ).one()
-    total, assigned, self_enrolled, completed = (int(v) for v in counted)
-
-    lessons = list(await db.scalars(_published_lessons(course_id)))
-    quiz_avg, quiz_attempts = (
-        await db.execute(
-            select(
-                func.avg(QuizAttempt.score * 10 / QuizAttempt.max_score),
-                func.count(),
-            )
-            .join(learners, learners.c.id == QuizAttempt.enrollment_id)
-            .where(QuizAttempt.status == QuizAttemptStatus.SUBMITTED, QuizAttempt.max_score > 0)
+    departments = await db.execute(
+        select(
+            Department.id,
+            Department.name,
+            func.count(),
+            count(learner_states.completed()),
+            count(learner_states.overdue(today)),
         )
-    ).one()
-    best = (
-        select(ExamAttempt.user_id, func.bool_or(ExamAttempt.passed).label("passed"))
-        .join(Exam, Exam.id == ExamAttempt.exam_id)
-        .join(learners, learners.c.user_id == ExamAttempt.user_id)
-        .where(Exam.course_id == course_id, ExamAttempt.status == ExamAttemptStatus.GRADED)
-        .group_by(ExamAttempt.user_id)
-        .subquery()
+        .select_from(learners)
+        .join(Enrollment, Enrollment.id == learners.c.id)
+        .join(User, User.id == Enrollment.user_id)
+        .outerjoin(Department, Department.id == User.department_id)
+        .group_by(Department.id, Department.name)
     )
-    graded, passed = (
-        await db.execute(select(func.count(), func.count().filter(best.c.passed)).select_from(best))
-    ).one()
-
-    return CourseOverview(
-        stats=OverviewStats(
-            learners=total,
-            assigned=assigned,
-            self_enrolled=self_enrolled,
-            completed=completed,
-            completed_pct=_pct(completed, total),
-            quiz_average=round(float(quiz_avg), 1) if quiz_avg is not None else None,
-            quiz_count=sum(1 for lesson in lessons if lesson.type == LessonType.QUIZ),
-            quiz_attempts=int(quiz_attempts),
-            exam_graded=int(graded),
-            exam_passed_pct=_pct(passed, graded) if graded else None,
+    lines = [
+        DepartmentLine(
+            department_id=id_,
+            name=name,
+            learners=n,
+            completed=done,
+            completed_pct=_pct(done, n),
+            overdue=late,
+        )
+        for id_, name, n, done, late in departments
+    ]
+    return CourseReport(
+        learners=total,
+        states=LearnerStates(
+            completed=completed, in_progress=in_progress, not_started=not_started, overdue=overdue
         ),
-        lessons=await _lesson_rates(db, lessons, learners, total),
-        topics=await _topic_rates(db, course_id, learners),
+        departments=sorted(
+            lines, key=lambda d: (d.completed_pct, -d.overdue, -d.learners, d.name or "~")
+        ),
+        stuck_lessons=await _stuck_lessons(db, course_id, learners),
         questions=await _hard_questions(db, course_id, learners),
         warnings=await _short_quizzes(db, course_id),
         generated_at=datetime.now(UTC),
     )
 
 
+async def _stuck_lessons(
+    db: AsyncSession, course_id: uuid.UUID, learners: Subquery
+) -> list[StuckLesson]:
+    """Where those who started but did not finish are: the first required lesson, in the order
+    of the outline, that each has not completed."""
+    lessons = (
+        select(
+            Lesson.id,
+            func.row_number().over(order_by=(Module.position, Lesson.position)).label("place"),
+        )
+        .join(Module, Module.id == Lesson.module_id)
+        .where(
+            Lesson.course_id == course_id,
+            Lesson.is_required.is_(True),
+            Lesson.status == ContentStatus.PUBLISHED,
+            Module.status == ContentStatus.PUBLISHED,
+        )
+        .subquery("lessons")
+    )
+    done = (
+        select(LessonProgress.lesson_id)
+        .where(
+            LessonProgress.enrollment_id == Enrollment.id,
+            LessonProgress.lesson_id == lessons.c.id,
+            LessonProgress.status == ProgressStatus.COMPLETED,
+        )
+        .exists()
+    )
+    following = (
+        select(Enrollment.id, lessons.c.id.label("lesson_id"), lessons.c.place)
+        .ext(distinct_on(Enrollment.id))
+        .select_from(learners)
+        .join(Enrollment, Enrollment.id == learners.c.id)
+        .join(lessons, true())
+        .where(
+            Enrollment.status == EnrollmentStatus.ACTIVE,
+            not_(learner_states.untouched()),
+            not_(done),
+        )
+        .order_by(Enrollment.id, lessons.c.place)
+        .subquery("following")
+    )
+    people = func.count()
+    rows = await db.execute(
+        select(Lesson.id, Lesson.title, Lesson.type, people)
+        .join(following, following.c.lesson_id == Lesson.id)
+        .group_by(Lesson.id, Lesson.title, Lesson.type, following.c.place)
+        .order_by(people.desc(), following.c.place)
+        .limit(WORST)
+    )
+    return [StuckLesson(lesson_id=i, title=t, type=k, learners=n) for i, t, k, n in rows]
+
+
 async def _lesson_rates(
-    db: AsyncSession, lessons: list[Lesson], learners: Subquery, total: int
-) -> list[LessonRate]:
+    db: AsyncSession, course_id: uuid.UUID, learners: Subquery, total: int
+) -> list[list[Any]]:
+    """Rows of "Theo bài", in the order of the outline."""
+    lessons = list(await db.scalars(_published_lessons(course_id)))
     done = dict(
         (
             await db.execute(
@@ -241,13 +294,12 @@ async def _lesson_rates(
         ).all()
     )
     return [
-        LessonRate(
-            lesson_id=lesson.id,
-            title=lesson.title,
-            type=lesson.type,
-            completed=done.get(lesson.id, 0),
-            completed_pct=_pct(done.get(lesson.id, 0), total),
-        )
+        [
+            lesson.title,
+            _LESSON[lesson.type],
+            done.get(lesson.id, 0),
+            _pct(done.get(lesson.id), total),
+        ]
         for lesson in lessons
     ]
 
@@ -262,11 +314,11 @@ def _course_answers(course_id: uuid.UUID, learners: Subquery) -> list[ColumnElem
 
 async def _topic_rates(
     db: AsyncSession, course_id: uuid.UUID, learners: Subquery
-) -> list[TopicRate]:
-    """Quiz and in-video answers together (UC-21, D-19); skipped ones do not count."""
+) -> list[list[Any]]:
+    """Rows of "Theo topic": quiz and in-video answers together (UC-21, D-19), without the
+    skipped ones."""
     rows = await db.execute(
         select(
-            Topic.id,
             Topic.name,
             func.count(),
             func.count().filter(QuestionAttempt.is_correct.is_(True)),
@@ -281,20 +333,16 @@ async def _topic_rates(
         .group_by(Topic.id, Topic.name, Topic.position)
         .order_by(Topic.position, Topic.name)
     )
-    return [
-        TopicRate(topic_id=id_, name=name, answers=answers, correct_pct=_pct(correct, answers))
-        for id_, name, answers, correct in rows
-    ]
+    return [[name, answers, _pct(correct, answers)] for name, answers, correct in rows]
 
 
 async def _hard_questions(
     db: AsyncSession, course_id: uuid.UUID, learners: Subquery
 ) -> list[HardQuestion]:
+    """The highest share of wrong answers. Skipped ones do not count, and a question few have
+    answered says nothing yet."""
     answers = func.count()
-    wrong = func.count().filter(
-        QuestionAttempt.outcome == AttemptOutcome.ANSWERED, QuestionAttempt.is_correct.is_(False)
-    )
-    skipped = func.count().filter(QuestionAttempt.outcome == AttemptOutcome.SKIPPED)
+    wrong = func.count().filter(QuestionAttempt.is_correct.is_(False))
     grouped = (
         select(
             QuestionAttempt.question_id,
@@ -303,31 +351,32 @@ async def _hard_questions(
             QuestionAttempt.source,
             answers.label("answers"),
             wrong.label("wrong"),
-            skipped.label("skipped"),
         )
-        .where(*_course_answers(course_id, learners))
+        .where(
+            *_course_answers(course_id, learners),
+            QuestionAttempt.outcome == AttemptOutcome.ANSWERED,
+        )
         .group_by(
             QuestionAttempt.question_id,
             QuestionAttempt.lesson_id,
             QuestionAttempt.checkpoint_id,
             QuestionAttempt.source,
         )
+        .having(answers >= MIN_ANSWERS, wrong > 0)
         .subquery()
     )
-    worst = func.greatest(grouped.c.wrong, grouped.c.skipped)
     rows = await db.execute(
         select(grouped, QuestionVersion.stem, Lesson.title, VideoCheckpoint.at_ms)
         .join(Question, Question.id == grouped.c.question_id)
         .join(QuestionVersion, QuestionVersion.id == Question.current_version_id)
         .join(Lesson, Lesson.id == grouped.c.lesson_id)
         .outerjoin(VideoCheckpoint, VideoCheckpoint.id == grouped.c.checkpoint_id)
-        .where(worst > 0)
         .order_by(
-            (worst * 1.0 / grouped.c.answers).desc(),
+            (grouped.c.wrong * 1.0 / grouped.c.answers).desc(),
             grouped.c.answers.desc(),
             grouped.c.question_id,
         )
-        .limit(HARD_QUESTIONS)
+        .limit(WORST)
     )
     return [
         HardQuestion(
@@ -339,7 +388,6 @@ async def _hard_questions(
             at_ms=r.at_ms,
             answers=r.answers,
             wrong_pct=_pct(r.wrong, r.answers),
-            skipped_pct=_pct(r.skipped, r.answers),
         )
         for r in rows
     ]
@@ -354,128 +402,6 @@ async def _short_quizzes(db: AsyncSession, course_id: uuid.UUID) -> list[ShortQu
         .order_by(Lesson.title)
     )
     return [ShortQuiz(lesson_id=id_, title=title, attempts=n) for id_, title, n in rows]
-
-
-# ── Compliance (UC-21 2a) ─────────────────────────────────────────────────────────────────
-
-
-def _assigned(course_id: uuid.UUID, flt: ReportFilter) -> list[ColumnElement[bool]]:
-    """Only assigned learners; the "how they joined" filter does not apply."""
-    return [
-        *_scope(course_id, ReportFilter(flt.department_id, None, flt.joined_from, flt.joined_to)),
-        Enrollment.type == EnrollmentType.ASSIGNED,
-    ]
-
-
-def _state_of(state: ComplianceState, today: date) -> ColumnElement[bool]:
-    active = Enrollment.status == EnrollmentStatus.ACTIVE
-    return {
-        ComplianceState.OVERDUE: and_(active, Enrollment.due_date < today),
-        ComplianceState.NOT_COMPLETED: active,
-        ComplianceState.COMPLETED: Enrollment.status == EnrollmentStatus.COMPLETED,
-    }[state]
-
-
-async def compliance(
-    db: AsyncSession,
-    user: CurrentUser,
-    course_id: uuid.UUID,
-    flt: ReportFilter,
-    state: ComplianceState,
-    *,
-    page: int,
-    page_size: int,
-) -> ComplianceReport:
-    await managed_course(db, user, course_id)
-    _validate(flt)
-    today = today_in_vietnam()
-    base = _assigned(course_id, flt)
-    active = Enrollment.status == EnrollmentStatus.ACTIVE
-    row = (
-        await db.execute(
-            select(
-                func.count(),
-                func.count(Enrollment.due_date),
-                func.count().filter(Enrollment.status == EnrollmentStatus.COMPLETED),
-                func.count().filter(_state_of(ComplianceState.OVERDUE, today)),
-                func.count().filter(active),
-                func.min(Enrollment.due_date).filter(active, Enrollment.due_date >= today),
-            )
-            .select_from(Enrollment)
-            .join(User, User.id == Enrollment.user_id)
-            .where(*base)
-        )
-    ).one()
-    assigned, with_due, completed, overdue, not_completed, nearest = row
-    departments = await db.execute(
-        select(
-            Department.id,
-            Department.name,
-            func.count(),
-            func.count().filter(Enrollment.status == EnrollmentStatus.COMPLETED),
-        )
-        .select_from(Enrollment)
-        .join(User, User.id == Enrollment.user_id)
-        .outerjoin(Department, Department.id == User.department_id)
-        .where(*base)
-        .group_by(Department.id, Department.name)
-    )
-    rates = sorted(
-        (
-            DepartmentRate(department_id=d_id, name=name, assigned=n, completed_pct=_pct(done, n))
-            for d_id, name, n, done in departments
-        ),
-        key=lambda r: (-r.completed_pct, r.name or "~"),
-    )
-    orders: dict[ComplianceState, list[Any]] = {
-        ComplianceState.OVERDUE: [Enrollment.due_date.asc(), User.full_name],
-        ComplianceState.NOT_COMPLETED: [Enrollment.due_date.asc().nulls_last(), User.full_name],
-        ComplianceState.COMPLETED: [Enrollment.completed_at.desc(), User.full_name],
-    }
-    order = orders[state]
-    rows = await db.execute(
-        select(Enrollment, User, Department.name)
-        .join(User, User.id == Enrollment.user_id)
-        .outerjoin(Department, Department.id == User.department_id)
-        .where(*base, _state_of(state, today))
-        .order_by(*order, Enrollment.id)
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    )
-    counts = ComplianceCounts(overdue=overdue, not_completed=not_completed, completed=completed)
-    return ComplianceReport(
-        stats=ComplianceStats(
-            assigned=assigned,
-            with_due=with_due,
-            without_due=assigned - with_due,
-            completed=completed,
-            on_track=not_completed - overdue,
-            overdue=overdue,
-            nearest_due=nearest,
-        ),
-        departments=rates,
-        counts=counts,
-        items=[
-            ComplianceRow(
-                enrollment_id=e.id,
-                user_id=u.id,
-                full_name=u.full_name,
-                email=u.email,
-                department_name=department,
-                due_date=e.due_date,
-                overdue_days=_overdue_days(e, today),
-                progress_pct=float(e.progress_pct),
-                completed_at=e.completed_at,
-            )
-            for e, u, department in rows
-        ],
-        total_count={
-            ComplianceState.OVERDUE: counts.overdue,
-            ComplianceState.NOT_COMPLETED: counts.not_completed,
-            ComplianceState.COMPLETED: counts.completed,
-        }[state],
-        generated_at=datetime.now(UTC),
-    )
 
 
 def _overdue_days(enrollment: Enrollment, today: date) -> int | None:
@@ -703,10 +629,10 @@ _LESSON = {
 async def export(
     db: AsyncSession, user: CurrentUser, course_id: uuid.UUID, flt: ReportFilter
 ) -> tuple[bytes, str]:
-    """The overview and every learner counted, as a workbook; audited (personal data)."""
-    report = await overview(db, user, course_id, flt)
-    course = await db.get(Course, course_id)
-    assert course is not None
+    """Every learner counted, the lessons and the topics, as a workbook; audited (personal
+    data)."""
+    course = await managed_course(db, user, course_id)
+    _validate(flt)
     today = today_in_vietnam()
     learners = _learners(course_id, flt)
     quiz = (
@@ -746,6 +672,8 @@ async def export(
             .limit(EXPORT_LIMIT)
         )
     ).all()
+
+    total = await db.scalar(select(func.count()).select_from(learners)) or 0
 
     def number(value: Decimal | None) -> float | None:
         return round(float(value), 1) if value is not None else None
@@ -794,13 +722,13 @@ async def export(
             xlsx.Sheet(
                 "Theo bài",
                 ["Bài học", "Loại", "Số người hoàn thành", "Tỉ lệ hoàn thành (%)"],
-                [[r.title, _LESSON[r.type], r.completed, r.completed_pct] for r in report.lessons],
+                await _lesson_rates(db, course_id, learners, total),
                 widths=[48, 12, 18, 18],
             ),
             xlsx.Sheet(
                 "Theo topic",
                 ["Topic", "Số câu trả lời", "Tỉ lệ đúng (%)"],
-                [[t.name, t.answers, t.correct_pct] for t in report.topics],
+                await _topic_rates(db, course_id, learners),
                 widths=[40, 16, 14],
             ),
         ]

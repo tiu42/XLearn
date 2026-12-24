@@ -1,9 +1,10 @@
 """Files attached to a course or a lesson (UC-06 2a, UC-16 step 2, Figma 318:17999 "Tài liệu").
 
 Rows of ``content.resources`` (kind ATTACHMENT) pointing at media uploaded with the purpose
-ATTACHMENT, which are READY as soon as their upload completes. A list is saved whole and
-reaches learners at once, like a course's information. Downloading never counts towards
-completion. Shared by the Courses and Lessons modules.
+ATTACHMENT, which are READY as soon as their upload completes. A list is saved whole. Of a
+published course it waits for the next publishing (24/12/2026): ``courses.draft_info`` and
+``lessons.draft_attachments`` hold it until then. Downloading never counts towards completion.
+Shared by the Courses and Lessons modules.
 """
 
 from __future__ import annotations
@@ -11,12 +12,15 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from pathlib import PurePath
+from typing import Any
 
+from pydantic import TypeAdapter
 from sqlalchemy import ColumnElement, delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import storage
 from xlearn_core.common.db.models.content import (
+    Course,
     Lesson,
     MediaAsset,
     MediaKind,
@@ -47,6 +51,21 @@ class AttachmentItem(ApiModel):
     title: str | None = None
 
 
+_ITEMS = TypeAdapter(list[AttachmentItem])
+
+
+def load(items: Any) -> list[AttachmentItem]:
+    return _ITEMS.validate_python(items)
+
+
+def dump(items: Sequence[AttachmentItem]) -> list[dict[str, Any]]:
+    """For a draft."""
+    return [
+        {"media_id": str(item.media_id), "title": (item.title or "").strip() or None}
+        for item in items
+    ]
+
+
 def _owner(course_id: uuid.UUID | None, lesson_id: uuid.UUID | None) -> ColumnElement[bool]:
     if course_id is not None:
         return Resource.course_id == course_id
@@ -69,39 +88,50 @@ async def list_views(
         )
         .order_by(Resource.position, Resource.created_at)
     )
+    return [_view(resource.id, resource.title, asset, links=links) for resource, asset in rows]
+
+
+async def draft_views(db: AsyncSession, items: Sequence[AttachmentItem]) -> list[AttachmentView]:
+    """A list still in a draft, for who teaches the course. The files have no row of their own
+    yet: they go by the id of the media."""
+    ids = [item.media_id for item in items]
+    assets = {
+        asset.id: asset
+        for asset in await db.scalars(select(MediaAsset).where(MediaAsset.id.in_(ids)))
+    }
     return [
-        AttachmentView(
-            id=resource.id,
-            media_id=asset.id,
-            title=resource.title or asset.original_filename or "Tài liệu",
-            file_name=asset.original_filename,
-            mime_type=asset.mime_type,
-            size_bytes=asset.size_bytes,
-            url=storage.signed_url(asset.storage_key, filename=_download_name(resource, asset))
-            if links
-            else None,
-        )
-        for resource, asset in rows
+        _view(item.media_id, item.title, assets[item.media_id], links=True)
+        for item in items
+        if item.media_id in assets
     ]
 
 
-def _download_name(resource: Resource, asset: MediaAsset) -> str:
+async def newest_of_lesson(db: AsyncSession, lesson: Lesson) -> list[AttachmentView]:
+    """For who teaches the course: the draft, else what learners have."""
+    if lesson.draft_attachments is not None:
+        return await draft_views(db, load(lesson.draft_attachments))
+    return await list_views(db, lesson_id=lesson.id, links=True)
+
+
+def _view(id_: uuid.UUID, title: str | None, asset: MediaAsset, *, links: bool) -> AttachmentView:
+    return AttachmentView(
+        id=id_,
+        media_id=asset.id,
+        title=title or asset.original_filename or "Tài liệu",
+        file_name=asset.original_filename,
+        mime_type=asset.mime_type,
+        size_bytes=asset.size_bytes,
+        url=storage.signed_url(asset.storage_key, filename=_download_name(title, asset))
+        if links
+        else None,
+    )
+
+
+def _download_name(title: str | None, asset: MediaAsset) -> str:
     """The title, with the file's extension when it lacks one."""
     extension = PurePath(asset.storage_key).suffix
-    name = resource.title or asset.original_filename or "tai-lieu"
+    name = title or asset.original_filename or "tai-lieu"
     return name if name.lower().endswith(extension.lower()) else name + extension
-
-
-async def count_for_course(db: AsyncSession, course_id: uuid.UUID) -> int:
-    return len(
-        (
-            await db.scalars(
-                select(Resource.id).where(
-                    Resource.course_id == course_id, Resource.kind == ResourceKind.ATTACHMENT
-                )
-            )
-        ).all()
-    )
 
 
 def _invalid(code: str) -> ProblemError:
@@ -110,17 +140,14 @@ def _invalid(code: str) -> ProblemError:
     )
 
 
-async def replace(
+async def check(
     db: AsyncSession,
     user_id: uuid.UUID,
     course_id: uuid.UUID,
-    *,
-    lesson_id: uuid.UUID | None,
     items: Sequence[AttachmentItem],
 ) -> None:
-    """The whole ordered list of the course (``lesson_id`` None) or of one of its lessons. A
-    file must be READY, uploaded as an attachment, by the caller or already used in this
-    course. Nothing is committed."""
+    """A list for the course or one of its lessons. A file must be READY, uploaded as an
+    attachment, by the caller or already used in this course, a draft included."""
     if len({i.media_id for i in items}) != len(items):
         raise _invalid("DUPLICATE_ATTACHMENT")
     wanted = {i.media_id for i in items}
@@ -135,7 +162,7 @@ async def replace(
                     or_(Resource.course_id == course_id, Resource.lesson_id.in_(lessons))
                 )
             )
-        )
+        ) | await _in_drafts(db, course_id)
         for media_id in wanted:
             asset = assets.get(media_id)
             if (
@@ -146,12 +173,51 @@ async def replace(
                 raise _invalid("UNKNOWN_ATTACHMENT")
             if asset.status != MediaStatus.READY:
                 raise _invalid("ATTACHMENT_NOT_READY")
-    target = _owner(None if lesson_id else course_id, lesson_id)
+
+
+async def _in_drafts(db: AsyncSession, course_id: uuid.UUID) -> set[uuid.UUID]:
+    of_course = await db.scalar(
+        select(Course.draft_info["attachments"]).where(Course.id == course_id)
+    )
+    of_lessons = await db.scalars(
+        select(Lesson.draft_attachments).where(
+            Lesson.course_id == course_id, Lesson.draft_attachments.is_not(None)
+        )
+    )
+    return {item.media_id for items in (of_course, *of_lessons) for item in load(items or [])}
+
+
+async def differs(
+    db: AsyncSession,
+    items: Sequence[AttachmentItem],
+    *,
+    course_id: uuid.UUID | None = None,
+    lesson_id: uuid.UUID | None = None,
+) -> bool:
+    """From what learners have."""
+    rows = await db.execute(
+        select(Resource.media_asset_id, Resource.title)
+        .where(_owner(course_id, lesson_id), Resource.kind == ResourceKind.ATTACHMENT)
+        .order_by(Resource.position, Resource.created_at)
+    )
+    live = [AttachmentItem(media_id=media_id, title=title) for media_id, title in rows]
+    return dump(items) != dump(live)
+
+
+async def write(
+    db: AsyncSession,
+    items: Sequence[AttachmentItem],
+    *,
+    course_id: uuid.UUID | None = None,
+    lesson_id: uuid.UUID | None = None,
+) -> None:
+    """The whole ordered list learners have from now on. Nothing is committed."""
+    target = _owner(course_id, lesson_id)
     await db.execute(delete(Resource).where(target, Resource.kind == ResourceKind.ATTACHMENT))
     db.add_all(
         Resource(
             id=uuid7(),
-            course_id=course_id if lesson_id is None else None,
+            course_id=course_id,
             lesson_id=lesson_id,
             kind=ResourceKind.ATTACHMENT,
             media_asset_id=item.media_id,

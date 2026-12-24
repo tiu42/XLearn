@@ -7,8 +7,8 @@ from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import attachments, video_checkpoints
-from xlearn_core.common.course_covers import cover_urls
+from xlearn_core.common import attachments, draft_info, draft_outline, video_checkpoints
+from xlearn_core.common.course_covers import cover_urls, signed_urls
 from xlearn_core.common.course_queries import count_lessons, instructor_names
 from xlearn_core.common.db.models.content import (
     ContentStatus,
@@ -152,15 +152,36 @@ async def _detail(
 ) -> CourseDetail:
     member = enrollment is not None and enrollment.status != EnrollmentStatus.REMOVED
 
-    rows = await repository.list_outline(db, course.id, user_id, drafts=drafts)
+    rows = [
+        (
+            draft_outline.of_module(module, []),
+            draft_outline.of_lesson(lesson),
+            lesson,
+            module,
+            state,
+        )
+        for module, lesson, state in await repository.list_outline(
+            db, course.id, user_id, drafts=drafts
+        )
+    ]
+    info = draft_info.published(course)
+    files = None
+    if drafts:
+        info, files = draft_info.current(course), draft_info.draft_attachments(course)
+        by_id = {row[1].id: row for row in rows}
+        rows = [
+            (module, item, *by_id[item.id][2:])
+            for module in await draft_outline.current(db, course)
+            for item in module.lessons
+        ]
     question_counts = await repository.count_quiz_questions(db, course.id)
     question_counts |= await video_checkpoints.count_by_lesson(db, course.id)
-    visible = {lesson.id for _, lesson, _ in rows}
+    visible = {item.id for _, item, *_ in rows}
     completed = {
-        lesson.id for _, lesson, status in rows if member and status == ProgressStatus.COMPLETED
+        item.id for _, item, *_, status in rows if member and status == ProgressStatus.COMPLETED
     }
     modules: list[ModuleOutline] = []
-    for module, lesson, status in rows:
+    for module, item, lesson, stored_in, status in rows:
         if not modules or modules[-1].id != module.id:
             modules.append(
                 ModuleOutline(
@@ -168,16 +189,16 @@ async def _detail(
                 )
             )
         # A prerequisite learners can no longer open must not block them for good.
-        needs = lesson.prerequisite_lesson_id
+        needs = item.prerequisite_lesson_id
         prerequisite = needs if needs in visible else None
         modules[-1].lessons.append(
             LessonOutline(
                 id=lesson.id,
-                title=lesson.title,
+                title=item.title,
                 type=lesson.type,
-                is_required=lesson.is_required,
-                is_draft=ContentStatus.DRAFT in (lesson.status, module.status),
-                estimated_minutes=lesson.estimated_minutes,
+                is_required=item.is_required,
+                is_draft=ContentStatus.DRAFT in (lesson.status, stored_in.status),
+                estimated_minutes=item.estimated_minutes,
                 question_count=question_counts.get(lesson.id, 0)
                 if lesson.type in (LessonType.QUIZ, LessonType.VIDEO)
                 else None,
@@ -191,17 +212,17 @@ async def _detail(
     return CourseDetail(
         id=course.id,
         slug=course.slug,
-        title=course.title,
-        short_description=course.short_description,
-        description=course.description,
-        cover_url=(await cover_urls(db, [course])).get(course.id),
-        level=course.level,
-        estimated_minutes=course.estimated_minutes,
+        title=info.title,
+        short_description=info.short_description,
+        description=info.description,
+        cover_url=(await signed_urls(db, {course.id: info.cover_image_id})).get(course.id),
+        level=info.level,
+        estimated_minutes=info.estimated_minutes,
         published_at=course.published_at,
         self_enroll_enabled=course.self_enroll_enabled,
         self_enroll_scope=course.self_enroll_scope,
         can_self_enroll=can_self_enroll,
-        completion_rule=course.completion_rule,
+        completion_rule=info.completion_rule,
         issues_certificate=course.issues_certificate,
         certificate_validity_months=course.certificate_validity_months,
         lesson_count=len(lessons),
@@ -227,5 +248,9 @@ async def _detail(
         )
         if enrollment
         else None,
-        attachments=await attachments.list_views(db, course_id=course.id, links=member or drafts),
+        attachments=(
+            await attachments.list_views(db, course_id=course.id, links=member or drafts)
+            if files is None
+            else await attachments.draft_views(db, files)
+        ),
     )

@@ -95,6 +95,9 @@ async def duplicate_course(
         final_exam_id=None,
         duplicated_from_id=source.id,
         has_unpublished_changes=False,
+        # What learners have is copied, not what waits to be published.
+        draft_outline=None,
+        draft_info=None,
         published_at=None,
         published_by=None,
         archived_at=None,
@@ -241,6 +244,7 @@ async def _copy_lessons(
             draft_revision_id=None,
             draft_checkpoints=None,  # _copy_checkpoints
             draft_quiz=None,  # _copy_quizzes
+            draft_attachments=None,
         )
         for lesson in originals
     }

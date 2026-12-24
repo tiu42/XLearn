@@ -39,6 +39,8 @@ class CourseMessageInput(ApiModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     body: Annotated[str | None, StringConstraints(strip_whitespace=True, max_length=1000)] = None
     audience: Audience = Audience.ALL
+    # Only the people of this very department, not of those below it (a row of the report).
+    department_id: uuid.UUID | None = None
 
 
 class CourseMessageResult(ApiModel):

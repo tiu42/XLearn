@@ -4,17 +4,23 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import and_, func, literal, select, update
+from sqlalchemy import ColumnElement, and_, func, literal, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from xlearn_core.common import audit
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import CourseStatus
+from xlearn_core.common.db.models.core import User
 from xlearn_core.common.db.models.learning import Enrollment, EnrollmentStatus
 from xlearn_core.common.db.models.ops import Notification
 from xlearn_core.common.due import today_in_vietnam
 from xlearn_core.common.managed_courses import managed_course
-from xlearn_core.common.notifications import NotificationType, notify
+from xlearn_core.common.notifications import (
+    TEACHING_TYPES,
+    NotificationSpace,
+    NotificationType,
+    notify,
+)
 from xlearn_core.common.pagination import Cursor, PageInfo, after
 from xlearn_core.modules.notifications.schemas import (
     Audience,
@@ -28,11 +34,25 @@ from xlearn_shared.problem import ProblemError
 MAX_LIMIT = 50
 
 
+def _in_space(space: NotificationSpace | None) -> ColumnElement[bool]:
+    """None: every space."""
+    if space is None:
+        return true()
+    teaching = Notification.type.in_(TEACHING_TYPES)
+    return teaching if space == NotificationSpace.TEACH else ~teaching
+
+
 async def list_mine(
-    db: AsyncSession, user_id: uuid.UUID, *, cursor: str | None, limit: int, unread: bool
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    cursor: str | None,
+    limit: int,
+    unread: bool,
+    space: NotificationSpace | None,
 ) -> NotificationsPage:
-    """Newest first."""
-    query = select(Notification).where(Notification.user_id == user_id)
+    """Newest first; the unread ones are counted in the same space."""
+    query = select(Notification).where(Notification.user_id == user_id, _in_space(space))
     if unread:
         query = query.where(Notification.read_at.is_(None))
     if cursor:
@@ -54,7 +74,7 @@ async def list_mine(
     unread_count = await db.scalar(
         select(func.count())
         .select_from(Notification)
-        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None), _in_space(space))
     )
     last = rows[-1] if rows else None
     return NotificationsPage(
@@ -95,10 +115,12 @@ async def mark_read(db: AsyncSession, user_id: uuid.UUID, notification_id: uuid.
     await db.commit()
 
 
-async def mark_all_read(db: AsyncSession, user_id: uuid.UUID) -> None:
+async def mark_all_read(
+    db: AsyncSession, user_id: uuid.UUID, *, space: NotificationSpace | None
+) -> None:
     await db.execute(
         update(Notification)
-        .where(Notification.user_id == user_id, Notification.read_at.is_(None))
+        .where(Notification.user_id == user_id, Notification.read_at.is_(None), _in_space(space))
         .values(read_at=func.now())
     )
     await db.commit()
@@ -119,9 +141,12 @@ async def send_course_message(
             Enrollment.due_date < today_in_vietnam(),
         ),
     }[data.audience]
-    learners = list(
-        await db.scalars(select(Enrollment.user_id).where(Enrollment.course_id == course.id, who))
-    )
+    query = select(Enrollment.user_id).where(Enrollment.course_id == course.id, who)
+    if data.department_id:
+        query = query.join(User, User.id == Enrollment.user_id).where(
+            User.department_id == data.department_id
+        )
+    learners = list(await db.scalars(query))
     sent = await notify(
         db,
         learners,
@@ -136,7 +161,12 @@ async def send_course_message(
         "course.notify",
         "course",
         course.id,
-        after={"audience": str(data.audience), "title": data.title, "sent": sent},
+        after={
+            "audience": str(data.audience),
+            "departmentId": str(data.department_id) if data.department_id else None,
+            "title": data.title,
+            "sent": sent,
+        },
     )
     await db.commit()
     return CourseMessageResult(sent=sent)

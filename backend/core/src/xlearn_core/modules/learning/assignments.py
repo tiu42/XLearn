@@ -22,6 +22,7 @@ from xlearn_core.common.db.models.learning import (
     EnrollmentType,
 )
 from xlearn_core.common.due import DueState, due_state, today_in_vietnam
+from xlearn_core.common.learner_states import is_untouched
 from xlearn_core.common.managed_courses import managed_course, owned_course
 from xlearn_core.common.notifications import notify_assigned
 from xlearn_core.common.pagination import Cursor, PageInfo
@@ -73,6 +74,7 @@ def _learner(
         progress_pct=float(enrollment.progress_pct),
         due_date=enrollment.due_date,
         due_state=due_state(enrollment, today),
+        not_started=enrollment.status == EnrollmentStatus.ACTIVE and is_untouched(enrollment),
         enrolled_at=enrollment.enrolled_at,
         completed_at=enrollment.completed_at,
         removed_at=enrollment.removed_at,
@@ -112,6 +114,8 @@ async def list_learners(
         LearnerState.COMPLETED: counts.completed,
         LearnerState.OVERDUE: counts.overdue,
         LearnerState.REMOVED: counts.removed,
+        LearnerState.NOT_STARTED: counts.not_started,
+        LearnerState.IN_PROGRESS: counts.in_progress,
     }
     return CourseLearnersPage(
         items=[_learner(r.enrollment, r.user, r.department_name, today) for r in rows],

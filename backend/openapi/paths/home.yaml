@@ -1,0 +1,168 @@
+# openapi/paths/home.yaml — Tag Home (SCR-L01, SCR-I01, SCR-A01). Served by Core API (module home).
+openapi: 3.1.0
+info: { title: 'Xlearn API — Home', version: 1.0.0 }
+paths: {}
+components:
+  pathItems:
+    learnerHome:
+      get:
+        tags: [Home]
+        operationId: getLearnerHome
+        summary: 'Trang chủ không gian Học tập (SCR-L01)'
+        description: 'resume: khóa học gần nhất còn dở (chưa mở khóa nào thì khóa gấp nhất) và bài học tiếp. todo: các khóa chưa hoàn thành còn lại, gấp nhất trước, tối đa 5. exams: kỳ thi còn làm được rồi kỳ thi sắp mở, tối đa 4. suggestions: khóa mới nhất tự đăng ký được mà người học chưa từng tham gia; không dùng AI.'
+        x-roles: [LEARNER]
+        responses:
+          '200': { description: Trang chủ, content: { application/json: { schema: { $ref: '#/components/schemas/LearnerHome' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+    teachingHome:
+      get:
+        tags: [Home]
+        operationId: getTeachingHome
+        summary: 'Trang chủ không gian Giảng dạy (SCR-I01)'
+        description: 'Khóa và kỳ thi người gọi phụ trách hoặc được mời; Admin thấy tất cả. tasks: việc đang chờ người gọi, theo thứ tự của TeachingTaskKind, tối đa 20 (taskCount là tổng). courses: khóa đã xuất bản có người học, nhiều người quá hạn trước, tối đa 6. exams: đang mở rồi sắp mở, tối đa 5.'
+        x-roles: [INSTRUCTOR, ADMIN]
+        responses:
+          '200': { description: Trang chủ, content: { application/json: { schema: { $ref: '#/components/schemas/TeachingHome' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+    adminOverview:
+      get:
+        tags: [Home]
+        operationId: getAdminOverview
+        summary: 'Tổng quan không gian Quản trị (SCR-A01)'
+        description: 'Chỉ số liệu vận hành, không có số liệu đào tạo. logins: 14 ngày gần nhất theo ngày Việt Nam. locked: tài khoản đang bị khóa tạm vì sai mật khẩu. activity: 8 thao tác quản trị gần nhất trong ops.audit_logs.'
+        x-roles: [ADMIN]
+        responses:
+          '200': { description: Tổng quan, content: { application/json: { schema: { $ref: '#/components/schemas/AdminOverview' } } } }
+          '401': { $ref: '../common.yaml#/components/responses/Unauthorized' }
+          '403': { $ref: '../common.yaml#/components/responses/Forbidden' }
+  schemas:
+    HomeLesson:
+      type: object
+      required: [id, title, type, estimatedMinutes]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { type: string, enum: [VIDEO, TEXT, SLIDES, QUIZ] }
+        estimatedMinutes: { type: [integer, 'null'] }
+    HomeResume:
+      type: object
+      required: [enrollment, lesson]
+      properties:
+        enrollment: { $ref: './learning.yaml#/components/schemas/EnrollmentRow' }
+        lesson: { oneOf: [{ $ref: '#/components/schemas/HomeLesson' }, { type: 'null' }] }
+    HomeExam:
+      allOf:
+        - { $ref: './exams.yaml#/components/schemas/MyExamRow' }
+        - type: object
+          required: [taking]
+          properties:
+            taking: { type: boolean, description: Đang có lượt làm dở }
+    LearnerHome:
+      type: object
+      required: [resume, todo, todoCount, overdue, dueSoon, exams, certificates, certificateCount, expiringCertificates, suggestions]
+      properties:
+        resume: { oneOf: [{ $ref: '#/components/schemas/HomeResume' }, { type: 'null' }] }
+        todo: { type: array, items: { $ref: './learning.yaml#/components/schemas/EnrollmentRow' } }
+        todoCount: { type: integer, description: Không tính khóa ở resume }
+        overdue: { type: integer, description: Tính cả khóa ở resume }
+        dueSoon: { type: integer, description: 'Còn tối đa 7 ngày, tính cả khóa ở resume' }
+        exams: { type: array, items: { $ref: '#/components/schemas/HomeExam' } }
+        certificates: { type: array, items: { $ref: './learning.yaml#/components/schemas/MyCertificateRow' } }
+        certificateCount: { type: integer }
+        expiringCertificates: { type: integer }
+        suggestions: { type: array, items: { $ref: './courses.yaml#/components/schemas/CourseCard' } }
+    TeachingTaskKind:
+      type: string
+      enum: [APPROVE_COURSE, GRADE_EXAM, REQUEST_REJECTED, PUBLISH_RESULTS, PUBLISH_CHANGES]
+      description: 'APPROVE_COURSE: yêu cầu xuất bản chờ chủ khóa duyệt. GRADE_EXAM: bài chờ chấm tay. REQUEST_REJECTED: yêu cầu của chính người gọi bị từ chối, chưa gửi lại. PUBLISH_RESULTS: kỳ thi đã đóng, đã chấm xong, chưa công bố điểm (chủ kỳ thi). PUBLISH_CHANGES: khóa đã xuất bản có thay đổi người học chưa thấy.'
+    TeachingTask:
+      type: object
+      required: [kind, id, title, count, person, at, isOwner]
+      properties:
+        kind: { $ref: '#/components/schemas/TeachingTaskKind' }
+        id: { type: string, format: uuid, description: Khóa học hoặc kỳ thi }
+        title: { type: string }
+        count: { type: [integer, 'null'], description: Số bài làm (kỳ thi) }
+        person: { type: [string, 'null'], description: Người gửi yêu cầu hoặc người từ chối }
+        at: { type: [string, 'null'], format: date-time }
+        isOwner: { type: boolean }
+    TeachingCourse:
+      type: object
+      required: [id, title, code, learners, states]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        code: { type: string }
+        learners: { type: integer }
+        states: { $ref: './reports.yaml#/components/schemas/LearnerStates' }
+    TeachingExam:
+      type: object
+      required: [id, title, courseCode, state, openAt, closeAt, candidates, submitted]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        courseCode: { type: [string, 'null'] }
+        state: { $ref: './exam-authoring.yaml#/components/schemas/AuthoringExamState' }
+        openAt: { type: [string, 'null'], format: date-time }
+        closeAt: { type: [string, 'null'], format: date-time }
+        candidates: { type: integer }
+        submitted: { type: integer, description: Số thí sinh đã nộp ít nhất một lượt }
+    TeachingHome:
+      type: object
+      required: [published, drafts, tasks, taskCount, courses, exams]
+      properties:
+        published: { type: integer }
+        drafts: { type: integer }
+        tasks: { type: array, items: { $ref: '#/components/schemas/TeachingTask' } }
+        taskCount: { type: integer }
+        courses: { type: array, items: { $ref: '#/components/schemas/TeachingCourse' } }
+        exams: { type: array, items: { $ref: '#/components/schemas/TeachingExam' } }
+    AccountFigures:
+      type: object
+      required: [active, disabled, learnersOnly, instructors, trainingManagers, admins, noDepartment, neverSignedIn]
+      description: 'Trừ disabled, mọi số chỉ đếm tài khoản đang hoạt động. Một người có thể giữ nhiều vai trò.'
+      properties:
+        active: { type: integer }
+        disabled: { type: integer }
+        learnersOnly: { type: integer }
+        instructors: { type: integer }
+        trainingManagers: { type: integer }
+        admins: { type: integer }
+        noDepartment: { type: integer }
+        neverSignedIn: { type: integer }
+    LoginDay:
+      type: object
+      required: [day, users, failed]
+      properties:
+        day: { type: string, format: date }
+        users: { type: integer, description: Số người khác nhau đã đăng nhập }
+        failed: { type: integer, description: Số lần đăng nhập bị từ chối }
+    LockedAccount:
+      type: object
+      required: [userId, fullName, secondsLeft]
+      properties:
+        userId: { type: string, format: uuid }
+        fullName: { type: string }
+        secondsLeft: { type: integer }
+    AdminActivity:
+      type: object
+      required: [id, at, actorName, action, entityType, entityId, subject]
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        actorName: { type: [string, 'null'] }
+        action: { type: string }
+        entityType: { type: string }
+        entityId: { type: [string, 'null'], format: uuid }
+        subject: { type: [string, 'null'], description: Tên đối tượng bị thay đổi hoặc tên tệp nhập }
+    AdminOverview:
+      type: object
+      required: [accounts, logins, locked, certificateLayoutSet, activity, generatedAt]
+      properties:
+        accounts: { $ref: '#/components/schemas/AccountFigures' }
+        logins: { type: array, items: { $ref: '#/components/schemas/LoginDay' } }
+        locked: { type: array, items: { $ref: '#/components/schemas/LockedAccount' } }
+        certificateLayoutSet: { type: boolean }
+        activity: { type: array, items: { $ref: '#/components/schemas/AdminActivity' } }
+        generatedAt: { type: string, format: date-time }

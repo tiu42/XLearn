@@ -49,65 +49,49 @@ def report_world(world: World) -> tuple[QuizWorld, dict[str, Any]]:
     return qw, {"late": late, "done": done}
 
 
-def test_overview(world: World) -> None:
+def test_course_report(world: World) -> None:
     qw, _ = report_world(world)
-    report = world.get(f"/reports/courses/{qw.course}/overview")
-    stats = report["stats"]
-    assert (stats["learners"], stats["assigned"], stats["selfEnrolled"]) == (3, 2, 1)
-    assert (stats["completed"], stats["completedPct"]) == (1, 33.3)
-    assert (stats["quizAverage"], stats["quizCount"], stats["quizAttempts"]) == (4.0, 1, 1)
-    assert (stats["examGraded"], stats["examPassedPct"]) == (0, None)
+    path = f"/reports/courses/{qw.course}/overview"
+    report = world.get(path)
+    assert report["learners"] == 3
+    assert report["states"] == {"completed": 1, "inProgress": 1, "notStarted": 0, "overdue": 1}
+    # The learners tab shows the same people under the same names.
+    counts = world.get(f"/courses/{qw.course}/learners")["counts"]
+    assert {key: counts[key] for key in report["states"]} == report["states"]
 
-    rates = {r["lessonId"]: r for r in report["lessons"]}
-    assert len(rates) == 2
-    assert rates[str(qw.lesson)]["completed"] == 1  # 4 ≥ pass score 4
-    assert rates[str(qw.lesson)]["type"] == "QUIZ"
-    [topic] = report["topics"]
-    assert (topic["name"], topic["answers"], topic["correctPct"]) == ("Phishing", 4, 25.0)
-    assert len(report["questions"]) == 3  # the three answered wrong
-    assert all(q["wrongPct"] == 100.0 and q["source"] == "QUIZ" for q in report["questions"])
+    lines = [(d["learners"], d["completedPct"], d["overdue"]) for d in report["departments"]]
+    assert lines == [(2, 0.0, 1), (1, 100.0, 0)]  # the slowest first
+    assert report["departments"][1]["departmentId"] is None
+
+    # The learner did the quiz; the other required lesson is next. "late" has not started.
+    [stuck] = report["stuckLessons"]
+    assert stuck["lessonId"] != str(qw.lesson) and stuck["learners"] == 1
     assert report["warnings"] == []
 
-    # Filters: how they joined, department, joining dates.
-    assigned = world.get(f"/reports/courses/{qw.course}/overview", type="ASSIGNED")
-    assert assigned["stats"]["learners"] == 2 and assigned["stats"]["quizAttempts"] == 0
-    assert assigned["topics"] == []
-    by_department = world.get(
-        f"/reports/courses/{qw.course}/overview", departmentId=str(world.sales)
-    )
-    assert by_department["stats"]["learners"] == 2  # the learner and "late", both in sales HN
-    future = world.get(f"/reports/courses/{qw.course}/overview", **{"from": day(1)})
-    assert future["stats"]["learners"] == 0
-    res = world.client.get(
-        f"/reports/courses/{qw.course}/overview", params={"from": day(2), "to": day(1)}
-    )
+    by_department = world.get(path, departmentId=str(world.sales))
+    assert by_department["learners"] == 2  # the learner and "late", both in sales HN
+    assert world.get(path, type="ASSIGNED")["stuckLessons"] == []
+    assert world.get(path, **{"from": day(1)})["learners"] == 0
+    res = world.client.get(path, params={"from": day(2), "to": day(1)})
     assert res.status_code == 400
 
 
-def test_compliance(world: World) -> None:
-    qw, people = report_world(world)
-    path = f"/reports/courses/{qw.course}/compliance"
-    report = world.get(path)
-    stats = report["stats"]
-    assert (stats["assigned"], stats["withDue"], stats["withoutDue"]) == (2, 2, 0)
-    assert (stats["completed"], stats["overdue"], stats["onTrack"]) == (1, 1, 0)
-    assert stats["nearestDue"] is None  # the only one still due is overdue
-    assert report["counts"] == {"overdue": 1, "notCompleted": 1, "completed": 1}
-    [row] = report["items"]
-    assert (row["userId"], row["overdueDays"], row["fullName"]) == (
-        str(people["late"]),
-        2,
-        "Lê Trễ",
-    )
-    assert report["totalCount"] == 1
-    names = {d["name"]: d for d in report["departments"]}
-    assert names[None]["completedPct"] == 100.0 and names[None]["assigned"] == 1
-
-    completed = world.get(path, state="COMPLETED")
-    assert [r["userId"] for r in completed["items"]] == [str(people["done"])]
-    assert completed["items"][0]["overdueDays"] is None
-    second = world.get(path, state="NOT_COMPLETED", page=2, pageSize=1)
-    assert second["items"] == [] and second["totalCount"] == 1
+def test_hard_questions_need_enough_answers(world: World) -> None:
+    qw, _ = report_world(world)
+    path = f"/reports/courses/{qw.course}/overview"
+    assert world.get(path)["questions"] == []  # one answer each
+    for _ in range(4):
+        world.execute(
+            "INSERT INTO learning.question_attempts (id, user_id, question_id, "
+            "question_version_id, source, outcome, lesson_id, quiz_attempt_id, is_correct) "
+            "SELECT DISTINCT ON (question_id) gen_random_uuid(), user_id, question_id, "
+            "question_version_id, source, outcome, lesson_id, quiz_attempt_id, is_correct "
+            "FROM learning.question_attempts"
+        )
+    questions = world.get(path)["questions"]
+    assert [(q["wrongPct"], q["answers"], q["source"]) for q in questions] == [
+        (100.0, 5, "QUIZ")
+    ] * 3
 
 
 def test_learner_detail(world: World) -> None:
@@ -167,7 +151,6 @@ def test_who_may_read(world: World) -> None:
     qw = QuizWorld(world)
     paths = [
         f"/reports/courses/{qw.course}/overview",
-        f"/reports/courses/{qw.course}/compliance",
         f"/reports/courses/{qw.course}/export",
         f"/reports/courses/{qw.course}/learners/{world.learner}",
         f"/courses/{qw.course}/learners/export",

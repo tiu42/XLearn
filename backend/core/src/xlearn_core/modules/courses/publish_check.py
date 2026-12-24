@@ -1,6 +1,6 @@
 """What must be put right before a course can be published (UC-15 6a), judged on the newest
-content of each lesson: its draft where there is one. A lesson that may be left out (not
-required) never blocks: it stays as learners have it, or out of their sight."""
+content of the course and of each lesson: its draft where there is one. A lesson that may be left
+out (not required) never blocks: it stays as learners have it, or out of their sight."""
 
 from __future__ import annotations
 
@@ -12,22 +12,21 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from xlearn_core.common import draft_checkpoints, draft_quiz, slide_decks
+from xlearn_core.common import draft_checkpoints, draft_info, draft_outline, draft_quiz, slide_decks
 from xlearn_core.common.db.models.bank import Question
 from xlearn_core.common.db.models.content import (
     CompletionRule,
-    ContentStatus,
     Course,
     Lesson,
     LessonRevision,
     LessonType,
     MediaAsset,
     MediaStatus,
-    Module,
     Slide,
     Topic,
 )
 from xlearn_core.common.db.models.exam import Exam, ExamStatus
+from xlearn_core.common.draft_info import CourseInfo
 from xlearn_core.common.lesson_video import draft_video, is_playable, published_video
 
 
@@ -61,7 +60,8 @@ class Issue:
 
 @dataclass(frozen=True)
 class Check:
-    lessons: Sequence[Lesson]  # in course order, archived ones left out
+    lessons: Sequence[Lesson]  # in course order, without those that go
+    titles: dict[uuid.UUID, str]  # as they will be
     blocking: list[Issue]
     # Of lessons that are not required: they are not published this time.
     skipped: list[Issue]
@@ -74,35 +74,34 @@ class Check:
 
 
 async def check(db: AsyncSession, course: Course) -> Check:
-    lessons = (
-        await db.scalars(
+    items = draft_outline.lessons_of(await draft_outline.current(db, course))
+    rows = {
+        lesson.id: lesson
+        for lesson in await db.scalars(
             select(Lesson)
-            .join(Module, Module.id == Lesson.module_id)
-            .where(
-                Lesson.course_id == course.id,
-                Lesson.status != ContentStatus.ARCHIVED,
-                Module.status != ContentStatus.ARCHIVED,
-            )
-            .order_by(Module.position, Lesson.position)
+            .where(Lesson.id.in_([item.id for item in items]))
             .execution_options(populate_existing=True)
         )
-    ).all()
+    }
+    lessons = [rows[item.id] for item in items]
+    required = {item.id for item in items if item.is_required}
+    info = draft_info.current(course)
     blocking = []
-    if not any(lesson.is_required for lesson in lessons):
+    if not required:
         blocking.append(Issue(PublishIssueCode.NO_REQUIRED_LESSON))
-    needs_exam = course.completion_rule != CompletionRule.ALL_LESSONS
-    if needs_exam and not await _has_final_exam(db, course):
+    needs_exam = info.completion_rule != CompletionRule.ALL_LESSONS
+    if needs_exam and not await _has_final_exam(db, course.id, info):
         blocking.append(Issue(PublishIssueCode.FINAL_EXAM_MISSING))
     skipped: list[Issue] = []
     for lesson in lessons:
         issues = await _lesson_issues(db, lesson)
-        (blocking if lesson.is_required else skipped).extend(issues)
-    return Check(lessons, blocking, skipped)
+        (blocking if lesson.id in required else skipped).extend(issues)
+    return Check(lessons, {item.id: item.title for item in items}, blocking, skipped)
 
 
-async def _has_final_exam(db: AsyncSession, course: Course) -> bool:
-    exam = await db.get(Exam, course.final_exam_id) if course.final_exam_id else None
-    return exam is not None and exam.course_id == course.id and exam.status != ExamStatus.ARCHIVED
+async def _has_final_exam(db: AsyncSession, course_id: uuid.UUID, info: CourseInfo) -> bool:
+    exam = await db.get(Exam, info.final_exam_id) if info.final_exam_id else None
+    return exam is not None and exam.course_id == course_id and exam.status != ExamStatus.ARCHIVED
 
 
 async def _lesson_issues(db: AsyncSession, lesson: Lesson) -> list[Issue]:

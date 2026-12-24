@@ -43,6 +43,7 @@ from xlearn_core.modules.users.schemas import (
     AdminUser,
     AdminUserRow,
     AdminUsersPage,
+    MissingFilter,
     RoleFilter,
     StoredRole,
     UserCounts,
@@ -66,6 +67,7 @@ class UsersFilter:
     job_title_id: uuid.UUID | None = None
     role: RoleFilter | None = None
     status: UserStatus | None = None
+    missing: MissingFilter | None = None
 
 
 def _has_role(role: str) -> ColumnElement[bool]:
@@ -84,6 +86,10 @@ def _filters(flt: UsersFilter) -> list[ColumnElement[bool]]:
         conditions.append(~exists().where(UserRole.user_id == User.id))
     elif flt.role:
         conditions.append(_has_role(flt.role.value))
+    if flt.missing == MissingFilter.DEPARTMENT:
+        conditions.append(User.department_id.is_(None))
+    elif flt.missing == MissingFilter.LOGIN:
+        conditions.append(User.last_login_at.is_(None))
     return conditions
 
 

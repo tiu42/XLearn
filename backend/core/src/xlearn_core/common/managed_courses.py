@@ -13,6 +13,7 @@ from datetime import datetime
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from xlearn_core.common import draft_outline
 from xlearn_core.common.auth.deps import CurrentUser
 from xlearn_core.common.db.models.content import (
     ContentStatus,
@@ -135,23 +136,28 @@ async def pending_request(db: AsyncSession, course_id: uuid.UUID) -> CoursePubli
 
 
 async def lock_for_editing(db: AsyncSession, user: CurrentUser, course_id: uuid.UUID) -> Course:
-    """``lock_content``, for changing the chapters and lessons: refused while a request to
-    publish them waits (409 PUBLISH_REQUEST_PENDING), so the owner publishes what was asked
-    for (22/12/2026). The information of the course and its question bank stay open."""
+    """``lock_content``, for changing the chapters and lessons, or the information of the
+    course: refused while a request to publish them waits (409 PUBLISH_REQUEST_PENDING), so the
+    owner publishes what was asked for (22/12 and 24/12/2026). The question bank stays open."""
     course = await lock_content(db, user, course_id)
+    await refuse_while_pending(db, course)
+    return course
+
+
+async def refuse_while_pending(db: AsyncSession, course: Course) -> None:
     if await pending_request(db, course.id):
         raise ProblemError(
             409,
             "PUBLISH_REQUEST_PENDING",
             "Khóa học đang chờ duyệt xuất bản, rút yêu cầu để sửa tiếp",
         )
-    return course
 
 
 async def managed_lesson(
     db: AsyncSession, user: CurrentUser, lesson_id: uuid.UUID, *, visible: bool = False
 ) -> Lesson:
-    """A lesson of a course the user manages, published or not; archived ones are gone.
+    """A lesson of a course the user manages, published or not; archived ones are gone, and
+    those the next publishing takes away.
     ``visible``: of any course the user may preview (``visible_to``)."""
     lesson: Lesson | None = await db.scalar(
         select(Lesson)
@@ -164,7 +170,7 @@ async def managed_lesson(
             visible_to(user) if visible else managed_by(user),
         )
     )
-    if lesson is None:
+    if lesson is None or await draft_outline.place_of(db, lesson) is None:
         raise ProblemError(404, "NOT_FOUND", "Không tìm thấy bài học")
     return lesson
 
@@ -181,15 +187,19 @@ def has_unpublished_changes() -> ColumnElement[bool]:
         Lesson.draft_allow_seek_forward.is_not(None),
         Lesson.draft_checkpoints.is_not(None),
         Lesson.draft_quiz.is_not(None),
+        Lesson.draft_attachments.is_not(None),
         waits_for_publishing(),
     )
 
 
-async def content_changed(db: AsyncSession, course: Course) -> datetime:
-    """After any change to the chapters and lessons, before the commit. Returns the time by the
-    database's clock."""
+async def differs_from_published(db: AsyncSession, course: Course) -> bool:
+    """Whether publishing the course again would change something. Never of a draft course."""
     await db.flush()
-    course.has_unpublished_changes = course.status != CourseStatus.DRAFT and bool(
+    if course.status == CourseStatus.DRAFT:
+        return False
+    if course.draft_outline is not None or course.draft_info is not None:
+        return True
+    return bool(
         await db.scalar(
             select(
                 exists().where(
@@ -200,6 +210,12 @@ async def content_changed(db: AsyncSession, course: Course) -> datetime:
             )
         )
     )
+
+
+async def content_changed(db: AsyncSession, course: Course) -> datetime:
+    """After any change to the course, before the commit. Returns the time by the database's
+    clock."""
+    course.has_unpublished_changes = await differs_from_published(db, course)
     now: datetime = (await db.scalars(select(func.clock_timestamp()))).one()
     course.updated_at = now
     await db.flush()
